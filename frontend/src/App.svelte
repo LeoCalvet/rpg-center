@@ -13,13 +13,14 @@
 
   let role = $state<Role>()
   let sessionName = $state('')
+  let table = $state('')
   let snapshot = $state.raw<Snapshot>()
   let publicQueue = $state.raw<Roll[]>([])
   let privateQueue = $state.raw<Roll[]>([])
   let publicHistory = $state.raw<Roll[]>([])
   let privateHistory = $state.raw<Roll[]>([])
   let maxDice = $state(0)
-  let password = $state('')
+  let accessCode = $state('')
   let loginName = $state('')
   let newName = $state('')
   let menuOpen = $state(false)
@@ -88,9 +89,9 @@
 
   function resetSession() {
     generation++
-    pollEnabled = false
     role = undefined
     sessionName = ''
+    table = ''
     snapshot = undefined
     cursor = 0
     privateCursor = 0
@@ -101,6 +102,8 @@
     privateHistory = []
     menuOpen = false
     renameOpen = false
+    accessCode = ''
+    loginName = ''
     newName = ''
     connecting = false
     syncError = ''
@@ -130,13 +133,18 @@
         const marker = response.headers.get(sessionHeader)
         if (role && (role !== view.role || sessionMarker !== marker)) {
           resetSession()
-          pollEnabled = true
           connecting = true
           return
+        }
+        if (!role) {
+          accessCode = ''
+          loginName = ''
+          actionError = ''
         }
         sessionMarker = marker
         role = view.role
         sessionName = view.name
+        table = view.table
         maxDice = view.maxDice
         if (view.state) snapshot = view.state
         cursor = view.cursor
@@ -155,9 +163,12 @@
       } catch (error) {
         if (activeGeneration !== generation) return
         if (error instanceof ApiError && error.status === 401) {
-          const expired = Boolean(role)
-          resetSession()
-          if (expired) actionError = 'Sua sessão terminou. Entre de novo para continuar.'
+          if (role) {
+            resetSession()
+            actionError = 'Sua sessão terminou. Entre de novo para continuar.'
+          }
+          connecting = false
+          syncError = ''
         } else {
           syncError = errorText(error)
         }
@@ -174,10 +185,10 @@
     busy = true
     actionError = ''
     try {
-      await sendJSON('/sessao', { password, name: loginName })
-      password = ''
-      loginName = ''
-      pollEnabled = true
+      await sendJSON('/sessao', { code: accessCode, name: loginName })
+      resetSession()
+      connecting = true
+      await pollInFlight
       await synchronize()
     } catch (error) {
       actionError = errorText(error)
@@ -215,7 +226,7 @@
     if (busy) return
     busy = true
     try {
-      const updated = await changeBoard(() => sendJSON('/sessao', { name: newName }, 'PATCH'))
+      const updated = await changeBoard(() => sessionJSON('/sessao', { name: newName }, 'PATCH'))
       if (updated) closeMenu()
     } finally {
       busy = false
@@ -226,9 +237,10 @@
     if (busy) return
     busy = true
     try {
-      await request('/sessao', { method: 'DELETE' })
+      await request('/sessao', { method: 'DELETE' }, sessionMarker)
       resetSession()
     } catch (error) {
+      if (error instanceof ApiError && error.status === 401) resetSession()
       actionError = errorText(error)
     } finally {
       busy = false
@@ -259,8 +271,12 @@
     })
   }
 
+  function sessionJSON(path: string, body: object, method?: 'POST' | 'PATCH') {
+    return sendJSON(path, body, method, sessionMarker)
+  }
+
   function roll(dice: DiceGroup[], isPrivate: boolean) {
-    return changeBoard(() => sendJSON(`/dados/${isPrivate ? 'privados' : 'publicos'}`, { dice }))
+    return changeBoard(() => sessionJSON(`/dados/${isPrivate ? 'privados' : 'publicos'}`, { dice }))
   }
 
   function completePublicRoll(result: Roll) {
@@ -274,7 +290,7 @@
   }
 
   function move(id: string, point: Point) {
-    return changeBoard(() => sendJSON(`/tokens/${id}/mover`, point))
+    return changeBoard(() => sessionJSON(`/tokens/${id}/mover`, point))
   }
 </script>
 
@@ -300,7 +316,7 @@
 <header class="topbar">
   <div class="brand">
     <span class="sigil" aria-hidden="true">✦</span>
-    <h1>{diceWindow ? 'Dados da mesa' : 'Mesa de RPG'}</h1>
+    <h1>{table ? `${diceWindow ? 'Dados' : 'Mesa'}: ${table}` : diceWindow ? 'Dados da mesa' : 'Mesa de RPG'}</h1>
   </div>
   {#if role}
     <details class="session-menu" bind:open={menuOpen}>
@@ -354,35 +370,36 @@
         </div>
         {#if isMaster && snapshot.library && snapshot.tokenSizeOptions}
           <Library library={snapshot.library} tokens={snapshot.board.tokens} tokenSizeOptions={snapshot.tokenSizeOptions}
-            onsetbackground={(image) => changeBoard(() => request('/fundo', { method: 'POST', body: image }))}
-            oncreatefolder={(name) => changeBoard(() => sendJSON('/pastas', { name }))}
-            onrenamefolder={(id, name) => changeBoard(() => sendJSON(`/pastas/${id}`, { name }, 'PATCH'))}
-            onremovefolder={(id) => changeBoard(() => request(`/pastas/${id}`, { method: 'DELETE' }))}
-            oncreatetoken={(body) => changeBoard(() => request('/tokens', { method: 'POST', body }))}
-            onfolder={(id, folderId) => changeBoard(() => sendJSON(`/tokens/${id}/pasta`, { folderId }))}
-            onplace={(id) => changeBoard(() => sendJSON(`/tokens/${id}/colocar`, { x: 50, y: 50 }))}
-            onlock={(id, locked) => changeBoard(() => sendJSON(`/tokens/${id}/trava`, { locked }))}
-            onresize={(id, sizePercent) => changeBoard(() => sendJSON(`/tokens/${id}/tamanho`, { sizePercent }))}
-            onremove={(id) => changeBoard(() => request(`/tokens/${id}/tabuleiro`, { method: 'DELETE' }))} />
+            onsetbackground={(image) => changeBoard(() => request('/fundo', { method: 'POST', body: image }, sessionMarker))}
+            oncreatefolder={(name) => changeBoard(() => sessionJSON('/pastas', { name }))}
+            onrenamefolder={(id, name) => changeBoard(() => sessionJSON(`/pastas/${id}`, { name }, 'PATCH'))}
+            onremovefolder={(id) => changeBoard(() => request(`/pastas/${id}`, { method: 'DELETE' }, sessionMarker))}
+            oncreatetoken={(body) => changeBoard(() => request('/tokens', { method: 'POST', body }, sessionMarker))}
+            onfolder={(id, folderId) => changeBoard(() => sessionJSON(`/tokens/${id}/pasta`, { folderId }))}
+            onplace={(id) => changeBoard(() => sessionJSON(`/tokens/${id}/colocar`, { x: 50, y: 50 }))}
+            onlock={(id, locked) => changeBoard(() => sessionJSON(`/tokens/${id}/trava`, { locked }))}
+            onresize={(id, sizePercent) => changeBoard(() => sessionJSON(`/tokens/${id}/tamanho`, { sizePercent }))}
+            onremove={(id) => changeBoard(() => request(`/tokens/${id}/tabuleiro`, { method: 'DELETE' }, sessionMarker))} />
         {/if}
       </div>
     {/if}
   {:else if connecting}
     <p class="panel login" role="status">Conectando à mesa…</p>
   {:else}
-    <form class="panel login" onsubmit={login}>
+    <form class="panel login" method="post" onsubmit={login}>
       <h2>Entre na mesa</h2>
-      <p>Use a senha de mestre ou a senha de jogadores combinada com seu grupo.</p>
-    <label for="password">Senha da mesa</label>
-    <input id="password" type="password" bind:value={password} autocomplete="current-password" required />
-    <label for="login-name">Seu nome (jogadores)</label>
-    <input id="login-name" bind:value={loginName} autocomplete="nickname" />
+      <p>Use seu código de acesso. Se for jogador, informe também o nome que deve aparecer nas rolagens.</p>
+      <label for="access-code">Código de acesso</label>
+      <input id="access-code" type="password" bind:value={accessCode} autocomplete="off" required />
+      <label for="login-name">Seu nome (jogadores)</label>
+      <input id="login-name" bind:value={loginName} autocomplete="nickname" />
       <button disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
     </form>
   {/if}
 </main>
 
 <style>
+  .brand h1 { overflow-wrap: anywhere; }
   .session-menu { position: relative; min-width: 0; }
   .session-menu summary {
     cursor: pointer;

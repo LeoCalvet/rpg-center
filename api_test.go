@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,19 +17,14 @@ import (
 	"github.com/calvet/mesa-rpg/internal/mesa"
 )
 
-const (
-	masterPassword = "mestre-abcde-Apenas-para-testes"
-	playerPassword = "jogador-xyz-Apenas-para-testes"
-)
-
 func TestSessionsOnlyReceiveTheirOwnPrivateRollAndEveryPublicRoll(t *testing.T) {
-	server := testServer(t)
+	server, masterCode, playerCode := testServer(t)
 	master := testClient(t, server)
 	player := testClient(t, server)
 	otherMaster := testClient(t, server)
-	login(t, master, server.URL, masterPassword, "", http.StatusNoContent)
-	login(t, player, server.URL, playerPassword, "Jogador de teste", http.StatusNoContent)
-	login(t, otherMaster, server.URL, masterPassword, "", http.StatusNoContent)
+	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
+	login(t, player, server.URL, playerCode, "Jogador de teste", http.StatusNoContent)
+	login(t, otherMaster, server.URL, masterCode, "", http.StatusNoContent)
 
 	playerInitial := readView(t, player, server.URL, "/api/mesa")
 	if playerInitial.State == nil || playerInitial.State.Library != nil || playerInitial.Cursor != 0 {
@@ -48,8 +42,8 @@ func TestSessionsOnlyReceiveTheirOwnPrivateRollAndEveryPublicRoll(t *testing.T) 
 	for _, browser := range []*http.Client{player, otherMaster} {
 		// Compare the actual payload: a private roll must not even advance a cursor.
 		body := request(t, browser, server.URL, "GET", "/api/mesa?after=0&revision=1", "", nil, http.StatusOK)
-		if got := strings.TrimSpace(string(body)); got != `{"role":"jogador","name":"Jogador de teste","maxDice":20,"cursor":0,"events":[]}` &&
-			got != `{"role":"mestre","name":"Mestre","maxDice":20,"cursor":0,"events":[]}` {
+		if got := strings.TrimSpace(string(body)); got != `{"role":"jogador","name":"Jogador de teste","table":"teste","maxDice":20,"cursor":0,"events":[]}` &&
+			got != `{"role":"mestre","name":"Mestre","table":"teste","maxDice":20,"cursor":0,"events":[]}` {
 			t.Fatalf("o polling revelou uma rolagem privada: %s", got)
 		}
 	}
@@ -71,13 +65,13 @@ func TestSessionsOnlyReceiveTheirOwnPrivateRollAndEveryPublicRoll(t *testing.T) 
 }
 
 func TestPrivateHistoryIsScopedToTheRollingSession(t *testing.T) {
-	server := testServer(t)
+	server, masterCode, playerCode := testServer(t)
 	master := testClient(t, server)
 	otherMaster := testClient(t, server)
 	player := testClient(t, server)
-	login(t, master, server.URL, masterPassword, "", http.StatusNoContent)
-	login(t, otherMaster, server.URL, masterPassword, "", http.StatusNoContent)
-	login(t, player, server.URL, playerPassword, "Nina", http.StatusNoContent)
+	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
+	login(t, otherMaster, server.URL, masterCode, "", http.StatusNoContent)
+	login(t, player, server.URL, playerCode, "Nina", http.StatusNoContent)
 
 	for range 10 {
 		request(t, master, server.URL, "POST", "/api/dados/privados", "application/json",
@@ -110,16 +104,16 @@ func TestPrivateHistoryIsScopedToTheRollingSession(t *testing.T) {
 		t.Fatalf("rolagem privada enviada ao jogador: %s", body)
 	}
 	request(t, master, server.URL, "DELETE", "/api/sessao", "", nil, http.StatusNoContent)
-	login(t, master, server.URL, masterPassword, "", http.StatusNoContent)
+	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
 	readHistory(master, "0", 0, 0)
 }
 
 func TestMixedRollPublishesOneCompleteEventAndValidatesTheWholeRequest(t *testing.T) {
-	server := testServer(t)
+	server, masterCode, playerCode := testServer(t)
 	player := testClient(t, server)
 	master := testClient(t, server)
-	login(t, player, server.URL, playerPassword, "Nina", http.StatusNoContent)
-	login(t, master, server.URL, masterPassword, "", http.StatusNoContent)
+	login(t, player, server.URL, playerCode, "Nina", http.StatusNoContent)
+	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
 	public := "/api/dados/publicos"
 	mixed := `{"dice":[{"sides":6,"count":2},{"sides":8,"count":1}]}`
 	for _, invalid := range []string{
@@ -174,16 +168,16 @@ func TestMixedRollPublishesOneCompleteEventAndValidatesTheWholeRequest(t *testin
 }
 
 func TestPublicRollAuthorsComeFromTheirSessions(t *testing.T) {
-	server := testServer(t)
+	server, masterCode, playerCode := testServer(t)
 	master := testClient(t, server)
 	player := testClient(t, server)
 	otherPlayer := testClient(t, server)
-	login(t, master, server.URL, masterPassword, "", http.StatusNoContent)
+	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
 	for _, entry := range []struct {
 		client *http.Client
 		name   string
 	}{{player, "  Lívia  "}, {otherPlayer, "João"}} {
-		login(t, entry.client, server.URL, playerPassword, entry.name, http.StatusNoContent)
+		login(t, entry.client, server.URL, playerCode, entry.name, http.StatusNoContent)
 	}
 
 	request(t, player, server.URL, "POST", "/api/dados/publicos", "application/json",
@@ -216,25 +210,25 @@ func TestPublicRollAuthorsComeFromTheirSessions(t *testing.T) {
 }
 
 func TestPlayerLoginValidatesName(t *testing.T) {
-	server := testServer(t)
+	server, _, playerCode := testServer(t)
 	player := testClient(t, server)
 	for _, name := range []string{"", " \t ", "Ana\nLuísa", strings.Repeat("界", 41)} {
-		response := login(t, player, server.URL, playerPassword, name, http.StatusBadRequest)
+		response := login(t, player, server.URL, playerCode, name, http.StatusBadRequest)
 		if !bytes.Contains(response, []byte("nome")) {
 			t.Fatalf("resposta não explica o campo inválido: %s", response)
 		}
 	}
 	request(t, player, server.URL, "GET", "/api/mesa", "", nil, http.StatusUnauthorized)
-	login(t, player, server.URL, playerPassword, strings.Repeat("界", 40), http.StatusNoContent)
+	login(t, player, server.URL, playerCode, strings.Repeat("界", 40), http.StatusNoContent)
 }
 
 func TestMasterManagesBoardAndPlayerOnlyMovesUnlockedTokens(t *testing.T) {
-	server := testServer(t)
+	server, masterCode, playerCode := testServer(t)
 	master := testClient(t, server)
 	player := testClient(t, server)
 	request(t, player, server.URL, "GET", "/api/mesa", "", nil, http.StatusUnauthorized)
-	login(t, master, server.URL, masterPassword, "", http.StatusNoContent)
-	login(t, player, server.URL, playerPassword, "Jogador de teste", http.StatusNoContent)
+	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
+	login(t, player, server.URL, playerCode, "Jogador de teste", http.StatusNoContent)
 
 	send := func(client *http.Client, path, body string, status int) {
 		t.Helper()
@@ -356,19 +350,10 @@ func TestMasterManagesBoardAndPlayerOnlyMovesUnlockedTokens(t *testing.T) {
 	request(t, player, server.URL, "GET", "/api/mesa", "", nil, http.StatusUnauthorized)
 }
 
-func TestAuthenticationRejectsInvalidConfigurationAndUnmarkedWrites(t *testing.T) {
-	store, err := mesa.Open(filepath.Join(t.TempDir(), "mesa.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, credentials := range [][2]string{{"", ""}, {"mestre", playerPassword}, {masterPassword, masterPassword}} {
-		if _, err := newAPI(store, credentials[0], credentials[1]); err == nil {
-			t.Fatal("aceitou configuração insegura")
-		}
-	}
-	server := testServer(t)
+func TestAuthenticationRejectsInvalidCodesAndUnmarkedWrites(t *testing.T) {
+	server, masterCode, _ := testServer(t)
 	client := testClient(t, server)
-	res, err := client.Post(server.URL+"/api/sessao", "application/json", strings.NewReader(`{"password":"`+masterPassword+`"}`))
+	res, err := client.Post(server.URL+"/api/sessao", "application/json", strings.NewReader(`{"code":"`+masterCode+`"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,23 +362,17 @@ func TestAuthenticationRejectsInvalidConfigurationAndUnmarkedWrites(t *testing.T
 		t.Fatalf("escrita sem cabeçalho de mesma origem: %s", res.Status)
 	}
 	request(t, client, server.URL, "POST", "/api/sessao", "application/json",
-		strings.NewReader(`{"password":"senha-errada"}`), http.StatusUnauthorized)
+		strings.NewReader(`{"password":"senha-obsoleta"}`), http.StatusBadRequest)
+	login(t, client, server.URL, strings.Repeat("A", 43), "", http.StatusUnauthorized)
 	request(t, client, server.URL, "GET", "/api/mesa", "", nil, http.StatusUnauthorized)
 }
 
-func testServer(t *testing.T) *httptest.Server {
+func testServer(t *testing.T) (*httptest.Server, string, string) {
 	t.Helper()
-	store, err := mesa.Open(filepath.Join(t.TempDir(), "mesa.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	handler, err := newAPI(store, masterPassword, playerPassword)
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewTLSServer(handler)
-	t.Cleanup(server.Close)
-	return server
+	registry := mesa.NewRegistry(t.TempDir())
+	master := createTestTable(t, registry, "teste")
+	player := issueTestCode(t, registry, "teste", "convite-1")
+	return serveTestRegistry(t, registry), master, player
 }
 
 func testClient(t *testing.T, server *httptest.Server) *http.Client {
@@ -407,12 +386,12 @@ func testClient(t *testing.T, server *httptest.Server) *http.Client {
 	return &client
 }
 
-func login(t *testing.T, client *http.Client, base, password, name string, status int) []byte {
+func login(t *testing.T, client *http.Client, base, code, name string, status int) []byte {
 	t.Helper()
 	body, err := json.Marshal(struct {
-		Password string `json:"password"`
-		Name     string `json:"name,omitempty"`
-	}{password, name})
+		Code string `json:"code"`
+		Name string `json:"name,omitempty"`
+	}{code, name})
 	if err != nil {
 		t.Fatal(err)
 	}

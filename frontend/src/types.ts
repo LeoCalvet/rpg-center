@@ -13,6 +13,7 @@ export type Snapshot = { revision: number; board: Board; library?: Library; toke
 export type TableView = {
   role: Role
   name: string
+  table: string
   maxDice: number
   state?: Snapshot
   cursor: number

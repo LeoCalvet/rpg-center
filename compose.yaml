@@ -3,9 +3,6 @@ name: mesa-rpg
 services:
   mesa:
     build: .
-    env_file:
-      - path: "${XDG_CONFIG_HOME:-${HOME}/.config}/mesa-rpg/credenciais.env"
-        format: raw
     ports:
       - "127.0.0.1:8081:8080"
     volumes:

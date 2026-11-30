@@ -14,13 +14,6 @@ import (
 )
 
 func main() {
-	frontend := os.Getenv("MESA_FRONTEND_DIR")
-	if frontend == "" {
-		frontend = "frontend/dist"
-	}
-	if _, err := os.Stat(filepath.Join(frontend, "index.html")); err != nil {
-		log.Fatalf("interface não encontrada em %s; compile o frontend: %v", frontend, err)
-	}
 	dataDir := os.Getenv("MESA_DATA_DIR")
 	if dataDir == "" {
 		config, err := os.UserConfigDir()
@@ -29,15 +22,22 @@ func main() {
 		}
 		dataDir = filepath.Join(config, "mesa-rpg", "dados")
 	}
-	store, err := mesa.Open(filepath.Join(dataDir, "mesa.json"))
-	if err != nil {
-		log.Fatal(err)
-	}
-	api, err := newAPI(store, os.Getenv("MESA_SENHA_MESTRE"), os.Getenv("MESA_SENHA_JOGADORES"))
-	if err != nil {
-		log.Fatal(err)
+	registry := mesa.NewRegistry(dataDir)
+	if len(os.Args) > 1 {
+		if err := runAdmin(registry, os.Args[1:], os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 
+	frontend := os.Getenv("MESA_FRONTEND_DIR")
+	if frontend == "" {
+		frontend = "frontend/dist"
+	}
+	if _, err := os.Stat(filepath.Join(frontend, "index.html")); err != nil {
+		log.Fatalf("interface não encontrada em %s; compile o frontend: %v", frontend, err)
+	}
+	api := newAPI(registry)
 	app := application.New(application.Options{
 		Name:   "Mesa de RPG",
 		Server: application.ServerOptions{Host: "127.0.0.1", Port: 8080},

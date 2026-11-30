@@ -2,8 +2,6 @@ package main
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
 	"errors"
 	"net/http"
 	"sync"
@@ -21,7 +19,8 @@ const (
 var errSessionExpired = errors.New("entre na mesa para continuar")
 
 type session struct {
-	role         mesa.Role
+	mesa.Access
+	store        *mesa.Store
 	name         string
 	expires      time.Time
 	privateRolls []mesa.Roll
@@ -30,49 +29,35 @@ type session struct {
 }
 
 type sessions struct {
-	mu     sync.Mutex
-	master [sha256.Size]byte
-	player [sha256.Size]byte
-	active map[string]session
+	registry *mesa.Registry
+	mu       sync.Mutex
+	active   map[string]session
 }
 
-func newSessions(masterPassword, playerPassword string) (*sessions, error) {
-	if len(masterPassword) < 24 || len(masterPassword) > 256 || len(playerPassword) < 24 ||
-		len(playerPassword) > 256 || masterPassword == playerPassword {
-		return nil, errors.New("defina MESA_SENHA_MESTRE e MESA_SENHA_JOGADORES com senhas distintas de 24 a 256 bytes")
-	}
-	return &sessions{
-		master: sha256.Sum256([]byte(masterPassword)),
-		player: sha256.Sum256([]byte(playerPassword)),
-		active: make(map[string]session),
-	}, nil
+func newSessions(registry *mesa.Registry) *sessions {
+	return &sessions{registry: registry, active: make(map[string]session)}
 }
 
-func (s *sessions) authenticate(password string) mesa.Role {
-	hash := sha256.Sum256([]byte(password))
-	master := subtle.ConstantTimeCompare(hash[:], s.master[:])
-	player := subtle.ConstantTimeCompare(hash[:], s.player[:])
-	if master == 1 {
-		return mesa.RoleMaster
-	}
-	if player == 1 {
-		return mesa.RolePlayer
-	}
-	return ""
-}
-
-func (s *sessions) get(r *http.Request) session {
+func (s *sessions) get(r *http.Request) (session, error) {
 	cookie, err := r.Cookie(cookieName)
 	if err != nil {
-		return session{}
+		return session{}, errSessionExpired
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	found := s.active[cookie.Value]
-	if time.Now().Before(found.expires) {
-		return found
+	s.mu.Unlock()
+	if !time.Now().Before(found.expires) {
+		return session{}, errSessionExpired
 	}
-	return session{}
+	valid, err := s.registry.Valid(found.Access)
+	if err != nil {
+		return session{}, err
+	}
+	if !valid {
+		_ = s.remove(r, "")
+		return session{}, errSessionExpired
+	}
+	return found, nil
 }
 
 func (s *sessions) update(r *http.Request, change func(*session)) error {
@@ -91,8 +76,8 @@ func (s *sessions) update(r *http.Request, change func(*session)) error {
 	return nil
 }
 
-func (s *sessions) start(w http.ResponseWriter, r *http.Request, role mesa.Role, name string) {
-	s.remove(r)
+func (s *sessions) start(w http.ResponseWriter, r *http.Request, current session) {
+	_ = s.remove(r, "")
 	token := rand.Text()
 	now := time.Now()
 	s.mu.Lock()
@@ -101,20 +86,24 @@ func (s *sessions) start(w http.ResponseWriter, r *http.Request, role mesa.Role,
 			delete(s.active, id)
 		}
 	}
-	s.active[token] = session{
-		role: role, name: name, expires: now.Add(sessionLifetime), marker: rand.Text(),
-		privateRolls: []mesa.Roll{},
-	}
+	current.expires = now.Add(sessionLifetime)
+	current.marker = rand.Text()
+	current.privateRolls = []mesa.Roll{}
+	s.active[token] = current
 	s.mu.Unlock()
 	http.SetCookie(w, sessionCookie(token, int(sessionLifetime/time.Second)))
 }
 
-func (s *sessions) remove(r *http.Request) {
+func (s *sessions) remove(r *http.Request, marker string) error {
 	if cookie, err := r.Cookie(cookieName); err == nil {
 		s.mu.Lock()
+		defer s.mu.Unlock()
+		if marker != "" && marker != s.active[cookie.Value].marker {
+			return errSessionExpired
+		}
 		delete(s.active, cookie.Value)
-		s.mu.Unlock()
 	}
+	return nil
 }
 
 func sessionCookie(value string, maxAge int) *http.Cookie {

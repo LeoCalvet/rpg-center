@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -17,18 +18,20 @@ import (
 )
 
 type api struct {
-	store    *mesa.Store
+	registry *mesa.Registry
 	sessions *sessions
+	storesMu sync.Mutex
+	stores   map[string]*mesa.Store
 }
 
 var errPlayerName = errors.New("informe um nome de jogador com até 40 caracteres, em uma única linha")
 
-func newAPI(store *mesa.Store, masterPassword, playerPassword string) (http.Handler, error) {
-	sessions, err := newSessions(masterPassword, playerPassword)
-	if err != nil {
-		return nil, err
+func newAPI(registry *mesa.Registry) http.Handler {
+	a := &api{
+		registry: registry,
+		sessions: newSessions(registry),
+		stores:   make(map[string]*mesa.Store),
 	}
-	a := &api{store: store, sessions: sessions}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/sessao", a.login)
 	mux.HandleFunc("PATCH /api/sessao", a.authorized(false, a.changeName))
@@ -41,8 +44,8 @@ func newAPI(store *mesa.Store, masterPassword, playerPassword string) (http.Hand
 	mux.HandleFunc("DELETE /api/pastas/{id}", a.authorized(true, a.removeFolder))
 	mux.HandleFunc("POST /api/tokens", a.authorized(true, a.createToken))
 	mux.HandleFunc("POST /api/tokens/{id}/pasta", a.authorized(true, a.changeFolder))
-	mux.HandleFunc("POST /api/tokens/{id}/colocar", a.authorized(true, changePosition(store.PlaceToken)))
-	mux.HandleFunc("POST /api/tokens/{id}/mover", a.authorized(false, changePosition(store.MoveToken)))
+	mux.HandleFunc("POST /api/tokens/{id}/colocar", a.authorized(true, changePosition((*mesa.Store).PlaceToken)))
+	mux.HandleFunc("POST /api/tokens/{id}/mover", a.authorized(false, changePosition((*mesa.Store).MoveToken)))
 	mux.HandleFunc("POST /api/tokens/{id}/trava", a.authorized(true, a.changeLock))
 	mux.HandleFunc("POST /api/tokens/{id}/tamanho", a.authorized(true, a.resizeToken))
 	mux.HandleFunc("DELETE /api/tokens/{id}/tabuleiro", a.authorized(true, a.removeToken))
@@ -57,19 +60,39 @@ func newAPI(store *mesa.Store, masterPassword, playerPassword string) (http.Hand
 			return
 		}
 		mux.ServeHTTP(w, r)
-	}), nil
+	})
+}
+
+func (a *api) storeFor(access mesa.Access) (*mesa.Store, error) {
+	path := a.registry.StorePath(access)
+	a.storesMu.Lock()
+	defer a.storesMu.Unlock()
+	store := a.stores[path]
+	if store == nil {
+		var err error
+		store, err = mesa.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		a.stores[path] = store
+	}
+	return store, nil
 }
 
 type endpoint func(http.ResponseWriter, *http.Request, session) error
 
 func (a *api) authorized(masterOnly bool, next endpoint) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		session := a.sessions.get(r)
-		if session.role == "" {
+		session, err := a.sessions.get(r)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if marker := r.Header.Get(sessionHeader); marker != "" && marker != session.marker {
 			fail(w, errSessionExpired)
 			return
 		}
-		if masterOnly && session.role != mesa.RoleMaster {
+		if masterOnly && session.Role != mesa.RoleMaster {
 			fail(w, mesa.ErrForbidden)
 			return
 		}
@@ -81,30 +104,39 @@ func (a *api) authorized(masterOnly bool, next endpoint) http.HandlerFunc {
 }
 
 func (a *api) login(w http.ResponseWriter, r *http.Request) {
-	input, err := readJSON[struct{ Password, Name string }](w, r)
+	input, err := readJSON[struct{ Code, Name string }](w, r)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	role := a.sessions.authenticate(input.Password)
-	if role == "" {
-		jsonError(w, http.StatusUnauthorized, "senha incorreta")
+	access, err := a.registry.Authenticate(strings.TrimSpace(input.Code))
+	if errors.Is(err, mesa.ErrForbidden) {
+		jsonError(w, http.StatusUnauthorized, "código de acesso inválido")
+		return
+	}
+	if err != nil {
+		fail(w, err)
 		return
 	}
 	name := "Mestre"
-	if role == mesa.RolePlayer {
+	if access.Role == mesa.RolePlayer {
 		name, err = playerName(input.Name)
 		if err != nil {
 			fail(w, err)
 			return
 		}
 	}
-	a.sessions.start(w, r, role, name)
+	store, err := a.storeFor(access)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	a.sessions.start(w, r, session{Access: access, store: store, name: name})
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *api) changeName(w http.ResponseWriter, r *http.Request, active session) error {
-	if active.role != mesa.RolePlayer {
+	if active.Role != mesa.RolePlayer {
 		return mesa.ErrForbidden
 	}
 	input, err := readJSON[struct{ Name string }](w, r)
@@ -127,7 +159,10 @@ func playerName(input string) (string, error) {
 }
 
 func (a *api) logout(w http.ResponseWriter, r *http.Request) {
-	a.sessions.remove(r)
+	if err := a.sessions.remove(r, r.Header.Get(sessionHeader)); err != nil {
+		fail(w, err)
+		return
+	}
 	http.SetCookie(w, sessionCookie("", -1))
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -150,7 +185,7 @@ func (a *api) view(w http.ResponseWriter, r *http.Request, session session) erro
 		}
 		revision = value
 	}
-	view, err := a.store.View(session.role, after, revision)
+	view, err := session.store.View(session.Role, after, revision)
 	if err != nil {
 		return err
 	}
@@ -159,7 +194,7 @@ func (a *api) view(w http.ResponseWriter, r *http.Request, session session) erro
 		Rolls  []mesa.Roll `json:"rolls"`
 	}
 	var private *privateHistory
-	if session.role == mesa.RoleMaster && query.Has("privateAfter") {
+	if session.Role == mesa.RoleMaster && query.Has("privateAfter") {
 		afterPrivate, err := strconv.ParseUint(query.Get("privateAfter"), 10, 64)
 		if err != nil {
 			return mesa.ErrInvalid
@@ -170,16 +205,17 @@ func (a *api) view(w http.ResponseWriter, r *http.Request, session session) erro
 	writeJSON(w, http.StatusOK, struct {
 		Role    mesa.Role `json:"role"`
 		Name    string    `json:"name"`
+		Table   string    `json:"table"`
 		MaxDice int       `json:"maxDice"`
 		mesa.View
 		Private *privateHistory `json:"private,omitempty"`
-	}{session.role, session.name, mesa.MaxDice, view, private})
+	}{Role: session.Role, Name: session.name, Table: session.Table, MaxDice: mesa.MaxDice, View: view, Private: private})
 	return nil
 }
 
 func (a *api) media(w http.ResponseWriter, r *http.Request, session session) error {
 	id := r.PathValue("id")
-	file, err := a.store.OpenMedia(session.role, id)
+	file, err := session.store.OpenMedia(session.Role, id)
 	if err != nil {
 		return err
 	}
@@ -197,7 +233,7 @@ func (a *api) background(w http.ResponseWriter, r *http.Request, session session
 	if err != nil {
 		return badInput(err)
 	}
-	return finish(w, a.store.SetBackground(session.role, contents))
+	return finish(w, session.store.SetBackground(session.Role, contents))
 }
 
 func (a *api) createFolder(w http.ResponseWriter, r *http.Request, session session) error {
@@ -205,7 +241,7 @@ func (a *api) createFolder(w http.ResponseWriter, r *http.Request, session sessi
 	if err != nil {
 		return err
 	}
-	return finish(w, a.store.CreateFolder(session.role, mesa.Folder{ID: rand.Text(), Name: input.Name}))
+	return finish(w, session.store.CreateFolder(session.Role, mesa.Folder{ID: rand.Text(), Name: input.Name}))
 }
 
 func (a *api) renameFolder(w http.ResponseWriter, r *http.Request, session session) error {
@@ -213,11 +249,11 @@ func (a *api) renameFolder(w http.ResponseWriter, r *http.Request, session sessi
 	if err != nil {
 		return err
 	}
-	return finish(w, a.store.RenameFolder(session.role, r.PathValue("id"), input.Name))
+	return finish(w, session.store.RenameFolder(session.Role, r.PathValue("id"), input.Name))
 }
 
 func (a *api) removeFolder(w http.ResponseWriter, r *http.Request, session session) error {
-	return finish(w, a.store.RemoveFolder(session.role, r.PathValue("id")))
+	return finish(w, session.store.RemoveFolder(session.Role, r.PathValue("id")))
 }
 
 func (a *api) createToken(w http.ResponseWriter, r *http.Request, session session) error {
@@ -241,7 +277,7 @@ func (a *api) createToken(w http.ResponseWriter, r *http.Request, session sessio
 		Name:     r.PostFormValue("name"),
 		FolderID: r.PostFormValue("folderId"),
 	}
-	return finish(w, a.store.CreateToken(session.role, token, contents))
+	return finish(w, session.store.CreateToken(session.Role, token, contents))
 }
 
 func (a *api) changeFolder(w http.ResponseWriter, r *http.Request, session session) error {
@@ -249,10 +285,10 @@ func (a *api) changeFolder(w http.ResponseWriter, r *http.Request, session sessi
 	if err != nil {
 		return err
 	}
-	return finish(w, a.store.SetTokenFolder(session.role, r.PathValue("id"), input.FolderID))
+	return finish(w, session.store.SetTokenFolder(session.Role, r.PathValue("id"), input.FolderID))
 }
 
-func changePosition(move func(mesa.Role, string, float64, float64) error) endpoint {
+func changePosition(move func(*mesa.Store, mesa.Role, string, float64, float64) error) endpoint {
 	return func(w http.ResponseWriter, r *http.Request, session session) error {
 		input, err := readJSON[struct{ X, Y *float64 }](w, r)
 		if err != nil {
@@ -261,7 +297,7 @@ func changePosition(move func(mesa.Role, string, float64, float64) error) endpoi
 		if input.X == nil || input.Y == nil {
 			return mesa.ErrInvalid
 		}
-		return finish(w, move(session.role, r.PathValue("id"), *input.X, *input.Y))
+		return finish(w, move(session.store, session.Role, r.PathValue("id"), *input.X, *input.Y))
 	}
 }
 
@@ -273,7 +309,7 @@ func (a *api) changeLock(w http.ResponseWriter, r *http.Request, session session
 	if input.Locked == nil {
 		return mesa.ErrInvalid
 	}
-	return finish(w, a.store.SetTokenLocked(session.role, r.PathValue("id"), *input.Locked))
+	return finish(w, session.store.SetTokenLocked(session.Role, r.PathValue("id"), *input.Locked))
 }
 
 func (a *api) resizeToken(w http.ResponseWriter, r *http.Request, session session) error {
@@ -281,11 +317,11 @@ func (a *api) resizeToken(w http.ResponseWriter, r *http.Request, session sessio
 	if err != nil {
 		return err
 	}
-	return finish(w, a.store.ResizeToken(session.role, r.PathValue("id"), input.SizePercent))
+	return finish(w, session.store.ResizeToken(session.Role, r.PathValue("id"), input.SizePercent))
 }
 
 func (a *api) removeToken(w http.ResponseWriter, r *http.Request, session session) error {
-	return finish(w, a.store.RemoveToken(session.role, r.PathValue("id")))
+	return finish(w, session.store.RemoveToken(session.Role, r.PathValue("id")))
 }
 
 func (a *api) publicRoll(w http.ResponseWriter, r *http.Request, session session) error {
@@ -293,7 +329,7 @@ func (a *api) publicRoll(w http.ResponseWriter, r *http.Request, session session
 	if err != nil {
 		return err
 	}
-	_, err = a.store.PublicRoll(session.role, groups, session.name)
+	_, err = session.store.PublicRoll(session.Role, groups, session.name)
 	return finish(w, err)
 }
 
@@ -302,7 +338,7 @@ func (a *api) privateRoll(w http.ResponseWriter, r *http.Request, active session
 	if err != nil {
 		return err
 	}
-	roll, err := a.store.PrivateRoll(active.role, groups)
+	roll, err := active.store.PrivateRoll(active.Role, groups)
 	if err != nil {
 		return err
 	}

@@ -6,9 +6,10 @@ export class ApiError extends Error {
 
 export const sessionHeader = 'X-Mesa-Sessao'
 
-export async function request(path: string, options: RequestInit = {}): Promise<Response> {
+export async function request(path: string, options: RequestInit = {}, marker?: string | null): Promise<Response> {
   const headers = new Headers(options.headers)
   if (options.method && options.method !== 'GET') headers.set('X-Mesa-Request', '1')
+  if (marker) headers.set(sessionHeader, marker)
   const response = await fetch(`/api${path}`, { ...options, headers })
   if (!response.ok) {
     const body = await response.json().catch(() => null)
@@ -17,12 +18,12 @@ export async function request(path: string, options: RequestInit = {}): Promise<
   return response
 }
 
-export function sendJSON(path: string, body: object, method: 'POST' | 'PATCH' = 'POST'): Promise<Response> {
+export function sendJSON(path: string, body: object, method: 'POST' | 'PATCH' = 'POST', marker?: string | null): Promise<Response> {
   return request(path, {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-  })
+  }, marker)
 }
 
 export function errorText(error: unknown): string {
