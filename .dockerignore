@@ -1,0 +1,7 @@
+frontend/node_modules
+frontend/dist
+.git
+.env
+.env.*
+dados
+mesa-rpg

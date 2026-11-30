@@ -1,0 +1,37 @@
+# Instruções do projeto
+
+Leia o [README.md](README.md) para entender o escopo da mesa e a estrutura do projeto. Responda no idioma da pessoa com quem está trabalhando.
+
+## Princípios
+
+- **KISS (Keep It Simple):** escolha a solução mais simples que preserve as regras da mesa e que seja fácil de ler e testar.
+- **YAGNI (You Aren't Gonna Need It):** implemente somente o que a tarefa pede. Adie configurações, dependências e abstrações até existir uma necessidade concreta.
+- **DRY (Don't Repeat Yourself):** procure regras e operações existentes antes de criar outras. Mantenha uma única fonte para cada regra de jogo. Semelhança entre dois trechos, por si só, não justifica uma abstração.
+
+## Skills
+
+- Carregue `@ponytail` antes de planejar ou alterar o código. Siga o fluxo existente, identifique as regras que já se aplicam e reaproveite os padrões do projeto. Para mudanças maiores, exponha as decisões que afetam a mesa antes de editar. Registre atalhos deliberados como `ponytail: <simplificação>; <limite>; <quando reavaliar>`.
+- Carregue `@i-have-adhd` e `@humanizer` no início da sessão e use as duas juntas. Comece pela resposta ou pela próxima ação, numere passos quando houver mais de um e escreva em linguagem direta, sem fórmulas prontas.
+
+## Estrutura técnica
+
+- Use Go e Wails v3 em modo servidor. Mestre e jogadores acessam a aplicação pelo navegador. A máquina local roda a aplicação em Docker, e o Cloudflare Tunnel publica o endereço da mesa.
+- Use Svelte com TypeScript e Vite em `frontend/src/`. O servidor Go atende a interface e as rotas da mesa, sem SvelteKit.
+- Mantenha o estado e as regras da mesa em `internal/mesa/`, independentes da interface e do Wails. Coloque os testes Go ao lado do código que eles cobrem.
+
+## Interface
+
+- Toda cor criada pela aplicação deve vir da [paleta oficial Flexoki](https://stephango.com/flexoki), nos temas claro e escuro. A regra vale para a interface, tabuleiro, controles, estados, avisos, menus, painéis, dados 3D e bandeja 3D. Transparências e sombras podem derivar dessas cores.
+- Centralize as cores semânticas em `frontend/src/style.css` e reaproveite-as nos componentes e no renderer 3D. Imagens enviadas pelo mestre mantêm as cores originais.
+
+## Regras da primeira versão
+
+1. O mestre escolhe o fundo do tabuleiro, cria tokens circulares de personagens ou objetos com imagens de sua escolha e organiza a biblioteca em pastas. A criação de tokens não tem um limite fixo definido pelo produto.
+2. Jogadores podem arrastar tokens desbloqueados. Só o mestre pode alterar o bloqueio de um token, e pode mover qualquer token independentemente do bloqueio. Todos veem as posições atualizadas.
+3. Rolagens públicas mostram a animação e o resultado para toda a mesa. Apenas o mestre acessa a área privada e recebe a animação e o resultado das rolagens feitas ali.
+
+Valide permissões de movimento, bloqueio e acesso a rolagens no backend. Dados de rolagens privadas nunca devem ser enviados aos clientes dos jogadores.
+
+## Verificação
+
+Ao implementar ou alterar uma regra de jogo, cubra o comportamento com um teste focado. Para mudanças de permissões ou visibilidade, verifique o que o mestre pode fazer e o que os jogadores recebem. Ao concluir, informe quais verificações foram executadas.
