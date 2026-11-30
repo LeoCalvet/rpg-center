@@ -18,6 +18,7 @@ Leia o [README.md](README.md) para entender o escopo da mesa e a estrutura do pr
 - Use Go e Wails v3 em modo servidor. Mestre e jogadores acessam a aplicação pelo navegador. A máquina local roda a aplicação em Docker, e o Cloudflare Tunnel publica o endereço da mesa.
 - Use Svelte com TypeScript e Vite em `frontend/src/`. O servidor Go atende a interface e as rotas da mesa, sem SvelteKit.
 - Mantenha o estado e as regras da mesa em `internal/mesa/`, independentes da interface e do Wails. Coloque os testes Go ao lado do código que eles cobrem.
+- A administração de códigos é local, pelo binário. Grave apenas os digests no registro de acessos e derive mesa, papel e identidade do código autenticado.
 
 ## Interface
 
@@ -31,6 +32,8 @@ Leia o [README.md](README.md) para entender o escopo da mesa e a estrutura do pr
 3. Rolagens públicas mostram a animação e o resultado para toda a mesa. Apenas o mestre acessa a área privada e recebe a animação e o resultado das rolagens feitas ali.
 
 Valide permissões de movimento, bloqueio e acesso a rolagens no backend. Dados de rolagens privadas nunca devem ser enviados aos clientes dos jogadores.
+
+Isole tabuleiro, biblioteca, mídia e rolagens públicas por mesa. Rolagens privadas pertencem à sessão de mestre que as fez. O nome de exibição pertence à sessão; pessoas com o mesmo nome continuam com acessos distintos.
 
 ## Verificação
 

@@ -1,6 +1,6 @@
 # Mesa virtual de RPG
 
-Uma plataforma para jogar RPG de mesa com amigos, hospedada no meu laptop ou no meu PC (Ryzen 7600 e Radeon 7600). A primeira versão tem um tabuleiro compartilhado e rolagens de dados.
+Uma plataforma para jogar RPG de mesa com amigos, hospedada no meu laptop ou no meu PC (Ryzen 7600 e Radeon 7600). A mesma instância pode hospedar várias mesas, cada uma com seu tabuleiro, sua biblioteca e suas rolagens.
 
 ## Tabuleiro
 
@@ -15,7 +15,8 @@ O mapa ocupa o centro da tela, com tokens circulares posicionados sobre a imagem
 
 ## Entrar e navegar
 
-- O jogador entra com a senha do grupo e seu nome. No menu do topo, use **Alterar nome** para mudar o nome nas próximas rolagens. O mestre entra só com a senha.
+- Entre com o código privado daquela mesa. Quem joga também informa o nome de exibição. Dois jogadores podem usar o mesmo nome: cada um entra com seu próprio código. No menu do topo, use **Alterar nome** para mudar o nome na sessão e nas próximas rolagens. As anteriores conservam o nome original.
+- Há uma mesa ativa por perfil de navegador. Para trocar, use **Sair** e entre com o código da outra mesa. A janela **Dados** acompanha a sessão do perfil. Perfis ou navegadores distintos podem entrar em mesas diferentes ao mesmo tempo.
 - O menu do topo tem **Mesa**, **Dados** e **Sair**. O tema segue o sistema até você escolher **Tema claro** ou **Tema escuro**. A escolha fica salva no navegador e muda nas duas janelas.
 - Toda a interface, incluindo os dados 3D e a bandeja, usa a [paleta oficial Flexoki](https://stephango.com/flexoki) nos dois temas. Imagens enviadas pelo mestre mantêm as cores originais.
 
@@ -38,7 +39,7 @@ O mapa ocupa o centro da tela, com tokens circulares posicionados sobre a imagem
 
 | Pasta | Responsabilidade |
 | --- | --- |
-| `main.go`, `api.go`, `sessions.go` | Entrada em modo servidor do Wails, rotas HTTP e sessões. |
+| `main.go`, `admin.go`, `api.go`, `sessions.go` | Entrada do binário, comandos locais, rotas HTTP e sessões. |
 | `internal/mesa/` | Estado persistente e regras da mesa em Go, com os testes ao lado do código. |
 | `frontend/src/` | Interface em Svelte: tabuleiro, biblioteca do mestre e dados. |
 | `Dockerfile`, `compose.yaml` | Compilam a interface e o servidor e rodam a mesa em um contêiner sem GUI. |
@@ -47,36 +48,54 @@ O Wails `v3.1.0` serve a interface e a API no mesmo endereço. O navegador consu
 
 ## Iniciar no Docker
 
-Use Docker com o plugin Compose 2.30 ou posterior.
+Use Docker com o plugin Compose 2.30 ou posterior. Se o volume já tem uma mesa da versão anterior, faça o [backup](#persistência-e-backup) antes de atualizá-la e siga [Registrar a mesa legada](#registrar-a-mesa-legada).
 
-1. Reutilize `${XDG_CONFIG_HOME:-$HOME/.config}/mesa-rpg/credenciais.env` se ele já existir. Para uma instalação nova, gere duas senhas aleatórias e guarde o arquivo fora do projeto. A aplicação exige senhas distintas de pelo menos 24 bytes e não tem senhas padrão. Compartilhe com o grupo só a senha de jogadores.
-
-   ```bash
-   config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/mesa-rpg"
-   mkdir -p "$config_dir"
-   (
-     umask 077
-     set -C
-     {
-       printf 'MESA_SENHA_MESTRE=%s\n' "$(openssl rand -hex 32)"
-       printf 'MESA_SENHA_JOGADORES=%s\n' "$(openssl rand -hex 32)"
-     } > "$config_dir/credenciais.env"
-   )
-   ```
-
-2. Em uma máquina nova, crie o volume externo uma vez. Se `mesa-rpg-dados` já existe, o Compose usa o mesmo volume. Ao migrar de um contêiner manual, pare-o antes de iniciar o Compose e mantenha-o parado.
+1. Em uma máquina nova, crie o volume externo uma vez. Se `mesa-rpg-dados` já existe, o Compose usa o mesmo volume. Ao migrar de um contêiner manual, pare-o antes de iniciar o Compose e mantenha-o parado.
 
    ```bash
    docker volume create mesa-rpg-dados
    ```
 
-3. Na raiz do projeto, inicie a mesa. Use o mesmo comando para aplicar atualizações.
+2. Na raiz do projeto, inicie o servidor. Use o mesmo comando para aplicar atualizações.
 
    ```bash
    docker compose up -d --build
    ```
 
-4. Abra [http://localhost:8081](http://localhost:8081). Use uma janela privativa para entrar com o outro papel no mesmo navegador. O servidor responde em `/health`; `docker compose logs mesa` mostra erros de inicialização.
+3. Crie uma mesa e emita um código para cada jogador como descrito abaixo. Abra [http://localhost:8081](http://localhost:8081). O servidor responde em `/health`; `docker compose logs mesa` mostra erros de inicialização.
+
+### Administrar mesas e códigos
+
+Execute os comandos na máquina que hospeda a mesa. Use referências com até 64 caracteres: letras minúsculas sem acento, algarismos e hífens, começando com letra ou algarismo. A referência `mestre` é reservada ao mestre em cada mesa. Uma referência como `convite-1` identifica um jogador no registro local e pode ser usada com qualquer nome de exibição.
+
+```bash
+docker compose exec mesa /mesa-rpg mesa criar vale
+docker compose exec mesa /mesa-rpg codigo emitir vale convite-1
+docker compose exec mesa /mesa-rpg codigo emitir vale convite-2
+docker compose exec mesa /mesa-rpg mesa listar
+```
+
+`mesa criar` imprime o código de mestre. `codigo emitir` imprime um código por execução. Copie cada código nessa hora e entregue-o em privado à pessoa que vai usá-lo. Os códigos são reutilizáveis e a listagem mostra só as referências e sua situação. Use o formulário para entrar; o código não faz parte do endereço da mesa.
+
+Para cortar um acesso, revogue a referência. As sessões abertas com aquele código perdem acesso na próxima requisição. Se precisar, emita outro código para a mesma referência depois de revogá-la. O tabuleiro, as rolagens e os demais códigos são preservados.
+
+```bash
+docker compose exec mesa /mesa-rpg codigo revogar vale convite-1
+docker compose exec mesa /mesa-rpg codigo emitir vale convite-1
+```
+
+Use `mestre` no lugar de `convite-1` para revogar ou reemitir o código de mestre.
+
+### Registrar a mesa legada
+
+1. Faça o [backup do volume](#persistência-e-backup) e inicie o servidor atualizado no mesmo volume.
+2. Registre a mesa antiga com uma referência que ainda não existe. O comando imprime seu novo código de mestre.
+
+   ```bash
+   docker compose exec mesa /mesa-rpg mesa importar campanha-antiga
+   ```
+
+3. Emita os códigos de jogador para `campanha-antiga`. O registro aponta para os arquivos `mesa.json` e `imagens/` já existentes na raiz do volume. A operação não copia nem regrava esses arquivos e só pode ser feita uma vez por volume. As antigas senhas e o `credenciais.env` deixaram de ser usados; o arquivo que estiver no host pode ficar onde está.
 
 ### Desenvolver com Compose Watch
 
@@ -84,23 +103,31 @@ Use Docker com o plugin Compose 2.30 ou posterior.
 docker compose up --watch
 ```
 
-O Watch recompila a imagem e recria o contêiner quando você salva mudanças no Go, no frontend ou em arquivos do build. Cada recriação reinicia o servidor e expira as sessões; o volume mantém a mesa. Documentação Markdown e os caminhos de `.dockerignore`, como `dados/`, `frontend/dist/` e `frontend/node_modules/`, ficam fora do monitoramento. Para aplicar alterações em `compose.yaml`, encerre e execute o comando novamente.
+O Watch recompila a imagem e recria o contêiner quando você salva mudanças no Go, no frontend ou em arquivos do build. Cada recriação reinicia o servidor e expira as sessões; o volume mantém as mesas e o registro dos acessos. Documentação Markdown e os caminhos de `.dockerignore`, como `dados/`, `frontend/dist/` e `frontend/node_modules/`, ficam fora do monitoramento. Para aplicar alterações em `compose.yaml`, encerre e execute o comando novamente.
 
 ## Rodar localmente sem Docker
 
-Com Go 1.26 ou posterior e Node.js 24, carregue as credenciais do passo 1 e rode na raiz:
+Com Go 1.26 ou posterior e Node.js 24, rode na raiz:
 
 ```bash
-config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/mesa-rpg"
-set -a
-. "$config_dir/credenciais.env"
-set +a
 npm --prefix frontend ci
 npm --prefix frontend run build
-CGO_ENABLED=0 go run -tags server .
+CGO_ENABLED=0 go build -tags server -o mesa-rpg .
+./mesa-rpg
 ```
 
-Abra `http://localhost:8080`. `WAILS_SERVER_PORT` muda a porta local. `MESA_FRONTEND_DIR` pode apontar para outra saída do Vite, e `MESA_DATA_DIR` escolhe onde gravar a mesa. Por padrão os dados ficam em `${XDG_CONFIG_HOME:-$HOME/.config}/mesa-rpg/dados` no Linux. As sessões duram 12 horas e terminam quando o servidor reinicia.
+Em outro terminal, rode os mesmos subcomandos diretamente no binário:
+
+```bash
+./mesa-rpg mesa criar vale
+./mesa-rpg codigo emitir vale convite-1
+./mesa-rpg mesa listar
+./mesa-rpg codigo revogar vale convite-1
+```
+
+Para registrar uma mesa legada, a operação equivalente é `./mesa-rpg mesa importar campanha-antiga`. Faça o backup antes.
+
+Abra `http://localhost:8080`. `WAILS_SERVER_PORT` muda a porta local. `MESA_FRONTEND_DIR` pode apontar para outra saída do Vite. Se definir `MESA_DATA_DIR`, use o mesmo valor no servidor e nos comandos administrativos. Por padrão, no Linux os dados ficam em `${XDG_CONFIG_HOME:-$HOME/.config}/mesa-rpg/dados`. As sessões duram até 12 horas e terminam quando o servidor reinicia.
 
 ## Apontar o Cloudflare Tunnel existente
 
@@ -125,17 +152,14 @@ Nesse caso, use `http://mesa:8080` como destino. Passe ao grupo a URL pública c
 
 ## Persistência e backup
 
-O volume `mesa-rpg-dados` guarda `mesa.json` e `imagens/`. Use um servidor por volume. O Go serializa as escritas e substitui o JSON por renomeação atômica. Trocar o fundo mantém a imagem antiga no diretório de dados. Para mapear uma pasta em vez de usar o volume, dê permissão de escrita ao UID/GID `65532:65532` usado no contêiner.
+O volume `mesa-rpg-dados` guarda `acessos.json` com as referências e os digests e, para cada mesa nova, `mesas/<referência>/mesa.json` e `mesas/<referência>/imagens/`. A mesa legada registrada usa `mesa.json` e `imagens/` na raiz. Use um servidor por volume, em armazenamento local que suporte `flock`. O servidor é o único que grava o estado das mesas. Os comandos locais serializam as mudanças no registro de acessos e o substituem por renomeação atômica. Trocar o fundo mantém a imagem antiga no diretório de dados. Para mapear uma pasta em vez de usar o volume, dê permissão de escrita ao UID/GID `65532:65532` usado no contêiner.
 
-Para copiar o estado e as imagens juntos, pare a mesa durante o backup. Rode os comandos na raiz do projeto; se usa outro volume, ajuste o nome no comando de cópia:
+Para copiar o estado e as imagens juntos, pare o servidor e espere o backup terminar antes de administrar códigos. Rode os comandos na raiz do projeto; se usa outro volume, ajuste o nome no comando de cópia:
 
 ```bash
 docker compose stop
 mkdir -p "$HOME/backups/mesa-rpg"
-(
-  umask 077
-  docker run --rm --mount type=volume,src=mesa-rpg-dados,dst=/dados,readonly alpine:3.23 tar -C /dados -czf - . > "$HOME/backups/mesa-rpg/mesa-$(date +%F-%H%M%S).tar.gz"
-)
+(umask 077; docker run --rm --mount type=volume,src=mesa-rpg-dados,dst=/dados,readonly alpine:3.23 tar -C /dados -czf - . > "$HOME/backups/mesa-rpg/mesa-$(date +%F-%H%M%S).tar.gz")
 docker compose start
 ```
 
@@ -149,7 +173,7 @@ docker run --rm -i --mount type=volume,src=mesa-rpg-restaurado,dst=/dados alpine
 
 Pare a mesa com `docker compose stop`, troque `volumes.dados.name` em `compose.yaml` para `mesa-rpg-restaurado` e inicie com `docker compose up -d --build`. O volume anterior continua disponível.
 
-Sem Docker, pare o servidor e arquive todo o `MESA_DATA_DIR`. Guarde as credenciais separadamente.
+Sem Docker, pare o servidor e arquive todo o `MESA_DATA_DIR`. O backup inclui os digests; os códigos em texto não podem ser recuperados do volume.
 
 ## Verificações
 
@@ -162,8 +186,10 @@ npm --prefix frontend run check
 npm --prefix frontend run build
 ```
 
-O fluxo foi conferido no Chromium contra o binário local e o contêiner, com um jogador e duas sessões de mestre. O jogador não recebeu as rolagens privadas; duas rolagens públicas recebidas na mesma consulta foram animadas em sequência. Um segundo contêiner reabriu a mesa a partir do armazenamento externo e recuperou o fundo, o token movido e bloqueado e as duas rolagens públicas.
+Os testes Go cobrem acessos individuais, revogação, isolamento de estado, mídia e rolagens entre mesas e recuperação de dados após reinício. Também cobrem o registro da mesa legada sem regravar seus arquivos.
 
-ponytail: JSON local e histórico público mantido para uma mesa; cada escrita regrava o arquivo; reavalie se o histórico ou a frequência de gravação começar a afetar o jogo.
+ponytail: um registro JSON local lido a cada requisição autenticada; a leitura cresce com o número de acessos; reavalie se começar a atrasar o polling.
+
+ponytail: um JSON local com o histórico público por mesa; cada escrita regrava seu arquivo; reavalie se o histórico ou a frequência de gravação começar a afetar o jogo.
 
 As instruções para trabalhar no projeto estão em [AGENTS.md](AGENTS.md).
