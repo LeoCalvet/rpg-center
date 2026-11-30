@@ -29,19 +29,28 @@ func Open(path string) (*Store, error) {
 	if err := os.MkdirAll(store.mediaDir, 0700); err != nil {
 		return nil, err
 	}
-	contents, err := os.ReadFile(path)
+	saved, err := readState(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return store, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	store.state = saved
+	return store, nil
+}
+
+func readState(path string) (tableState, error) {
 	var saved tableState
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		return saved, err
+	}
 	if err := json.Unmarshal(contents, &saved); err != nil {
-		return nil, fmt.Errorf("ler estado da mesa: %w", err)
+		return tableState{}, fmt.Errorf("ler estado da mesa: %w", err)
 	}
 	if saved.Revision == 0 || !hasFolder(saved.Library, defaultFolderID) {
-		return nil, errors.New("estado da mesa inválido")
+		return tableState{}, errors.New("estado da mesa inválido")
 	}
 	for i, token := range saved.Board.Tokens {
 		// Older saves do not have a size. Zero is not a valid size.
@@ -54,8 +63,7 @@ func Open(path string) (*Store, error) {
 			saved.Rolls[i].Author = "Autor desconhecido"
 		}
 	}
-	store.state = saved
-	return store, nil
+	return saved, nil
 }
 
 // Mutations clone any slice they change before committing. The in-memory view
