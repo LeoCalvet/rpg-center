@@ -145,10 +145,11 @@
     if (activeGeneration === generation) await synchronize()
   }
 
-  function navigate(event: MouseEvent) {
+  function navigate(event: MouseEvent, fromMenu = false) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     const link = event.currentTarget as HTMLAnchorElement
+    if (fromMenu) closeMenu()
     goTo(link.pathname)
   }
 
@@ -190,17 +191,17 @@
         const response = await request(path)
         const view: TableView = await response.json()
         if (activeGeneration !== generation) return
-        if (view.role !== 'mestre' && (isPrivateDicePage || isSettingsPage ||
-            (isSheetPage && view.rpg.system !== 'assimilacao'))) {
-          const destination = isPrivateDicePage ? '/dados' : '/mesa'
-          window.history.replaceState(null, '', destination)
-          void showScreen(destination)
-          return
-        }
         const marker = response.headers.get(sessionHeader)
         if (role && (role !== view.role || sessionMarker !== marker)) {
           resetSession()
           connecting = true
+          return
+        }
+        if (view.role !== 'mestre' && (isPrivateDicePage || isSettingsPage || isCallPage ||
+            (isSheetPage && view.rpg.system !== 'assimilacao'))) {
+          const destination = isPrivateDicePage ? '/dados' : '/mesa'
+          window.history.replaceState(null, '', destination)
+          void showScreen(destination)
           return
         }
         if (!role) {
@@ -394,7 +395,6 @@
     <nav aria-label="Telas da mesa" class="screen-nav">
       <a href="/mesa" aria-current={pathname === '/mesa' ? 'page' : undefined} onclick={navigate}>Mesa</a>
       <a href="/dados" aria-current={isDicePage ? 'page' : undefined} onclick={navigate}>Dados</a>
-      <a href="/chamada" aria-current={isCallPage ? 'page' : undefined} onclick={navigate}>Chamada</a>
       {#if isMaster || rpg?.system === 'assimilacao'}
         <a href="/ficha" aria-current={isSheetPage ? 'page' : undefined} onclick={navigate}>Ficha</a>
       {/if}
@@ -406,7 +406,9 @@
     <details class="session-menu" bind:open={menuOpen}>
       <summary bind:this={menuSummary}>{sessionName}</summary>
       <div class="menu-options">
-        {#if !isMaster}
+        {#if isMaster}
+          <a href="/chamada" aria-current={isCallPage ? 'page' : undefined} onclick={(event) => navigate(event, true)}>Chamada</a>
+        {:else}
           <button type="button" class="secondary" onclick={showNameForm}>Alterar nome</button>
           {#if renameOpen}
             <form class="rename-form" onsubmit={rename}>
@@ -429,9 +431,9 @@
   {#if syncError}<p class="banner" role="status">{syncError} Tentando reconectar…</p>{/if}
   {#if actionError}<p class="banner" role="alert">{actionError}</p>{/if}
 
-  {#if role}
+  {#if isMaster}
     {#if callActive && !isCallPage}
-      <p class="call-return"><span>Chamada ativa</span> <a href="/chamada" onclick={navigate}>Voltar à chamada</a></p>
+      <p class="call-active">Chamada ativa</p>
     {/if}
     <Call visible={isCallPage} name={sessionName} {isMaster} bind:active={callActive} />
   {/if}
@@ -480,7 +482,7 @@
         {/if}
       </div>
     {/if}
-  {:else if connecting && !(role && isCallPage)}
+  {:else if connecting && !(isMaster && isCallPage)}
     <p class="panel login" role="status">Conectando à mesa…</p>
   {:else if !role}
     <form class="panel login" method="post" onsubmit={login}>
@@ -498,7 +500,7 @@
 <style>
   .dice-modes { display: flex; gap: .4rem; margin-block-end: .65rem; }
   .dice-modes button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-  .call-return { display: flex; flex-wrap: wrap; gap: .65rem; margin-block-end: .75rem; }
+  .call-active { margin-block-end: .75rem; }
   .topbar { flex-wrap: wrap; }
   .topbar.master {
     background: var(--accent);

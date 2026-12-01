@@ -39,7 +39,7 @@ func newAPI(registry *mesa.Registry) http.Handler {
 	mux.HandleFunc("PATCH /api/sessao", a.authorized(false, a.changeName))
 	mux.HandleFunc("DELETE /api/sessao", a.logout)
 	mux.HandleFunc("GET /api/mesa", a.authorized(false, a.view))
-	mux.HandleFunc("GET /api/chamada", a.authorized(false, a.joinCall))
+	mux.HandleFunc("GET /api/chamada", a.authorized(true, a.joinCall))
 	mux.HandleFunc("PUT /api/sistema", a.authorized(true, a.saveRPGSettings))
 	mux.HandleFunc("GET /api/fichas", a.authorized(false, a.listSheets))
 	mux.HandleFunc("GET /api/fichas/regras", a.authorized(false, a.characterRules))
