@@ -15,8 +15,6 @@
   const isCallPage = $derived(pathname === '/chamada')
   const isSheetPage = $derived(pathname === '/ficha')
   const isSettingsPage = $derived(pathname === '/configuracoes')
-  const screenTitle = $derived(isSheetPage ? 'Ficha' : isSettingsPage ? 'Configurações' :
-    isCallPage ? 'Chamada' : isPrivateDicePage ? 'Dados privados' : isDicePage ? 'Dados' : 'Mesa')
   let rpg = $state.raw<RPGSettings>()
   let faceTable = $state.raw<string[]>([])
   let assimilation = $state(false)
@@ -390,8 +388,7 @@
 
 <header class="topbar" class:master={isMaster}>
   <div class="brand">
-    <span class="sigil" aria-hidden="true">✦</span>
-    <h1>{table ? `${screenTitle}: ${table}` : screenTitle === 'Mesa' ? 'Mesa de RPG' : screenTitle}</h1>
+    <h1>{table ? table.toUpperCase() : 'Mesa de RPG'}</h1>
   </div>
   {#if role}
     <nav aria-label="Telas da mesa" class="screen-nav">
@@ -519,7 +516,7 @@
   .screen-nav a { padding: .45rem .65rem; border-radius: .45rem; }
   .screen-nav a[aria-current] { background: var(--control); color: var(--text); font-weight: 650; }
   .screen-nav a:hover, .session-menu summary:hover { background: var(--control-hover); }
-  .topbar.master .sigil, .topbar.master .screen-nav a { color: inherit; }
+  .topbar.master .screen-nav a { color: inherit; }
   .topbar.master .screen-nav, .topbar.master .session-menu summary { border-color: currentColor; }
   .topbar.master .session-menu summary { background: var(--accent); }
   .topbar.master .screen-nav a[aria-current],

@@ -61,8 +61,6 @@ a { color: var(--link); }
 
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: .65rem; padding: .7rem clamp(.7rem, 3vw, 2rem); border-bottom: 1px solid var(--line); background: var(--surface); }
 .brand { display: flex; align-items: center; gap: .65rem; }
-.sigil { color: var(--accent); }
-.sigil { font-size: 1.45rem; }
 .panel { padding: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: .75rem; min-width: 0; }
 .login { margin: 2rem auto; max-width: 26rem; display: grid; gap: .7rem; }
 .login p, .muted { color: var(--muted); }
