@@ -1,8 +1,8 @@
 import {
-  AmbientLight, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DirectionalLight,
-  EdgesGeometry, ExtrudeGeometry, Group, LineBasicMaterial, LineSegments, Mesh,
-  MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, Path, PlaneGeometry,
-  Scene, Shape, SRGBColorSpace, Vector3, WebGLRenderer,
+  AmbientLight, CanvasTexture, CircleGeometry, Color, DirectionalLight,
+  EdgesGeometry, Group, LineBasicMaterial, LineSegments, Mesh,
+  MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PlaneGeometry, Raycaster,
+  Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from 'three'
 import { createDieShape, spinDie } from './dice-shapes'
 import type { Face } from './dice-shapes'
@@ -10,38 +10,16 @@ import type { DiceResult } from './types'
 
 export type DiceScene = {
   play: (roll: DiceResult[], duration: number) => void
+  preview: (sides: number[]) => void
   refreshColors: () => void
   dispose: () => void
 }
 
-const trayRadius = 4.15
-const spinEnd = .74
+const boardWidth = 12
+const boardDepth = 8
+const spinEnd = .68
 const clamp = (value: number) => Math.max(0, Math.min(1, value))
-
-function hexagon(path: Path, radius: number, direction = 1) {
-  for (let i = 0; i < 6; i++) {
-    const angle = direction * i * Math.PI / 3
-    const x = radius * Math.sin(angle)
-    const y = -radius * Math.cos(angle)
-    if (i === 0) path.moveTo(x, y)
-    else path.lineTo(x, y)
-  }
-  path.closePath()
-}
-
-function rimGeometry() {
-  const rim = new Shape()
-  hexagon(rim, trayRadius)
-  const opening = new Path()
-  hexagon(opening, trayRadius - .24, -1)
-  rim.holes.push(opening)
-  const shape = new ExtrudeGeometry(rim, {
-    depth: .42, bevelEnabled: true, bevelSegments: 1, bevelThickness: .05, bevelSize: .055,
-  })
-  shape.rotateX(-Math.PI / 2)
-  shape.translate(0, .05, 0)
-  return shape
-}
+const smoothstep = (value: number) => value * value * (3 - 2 * value)
 
 function textureSurface(width: number, height: number) {
   const canvas = document.createElement('canvas')
@@ -52,24 +30,6 @@ function textureSurface(width: number, height: number) {
   const texture = new CanvasTexture(canvas)
   texture.colorSpace = SRGBColorSpace
   return { canvas, context, texture }
-}
-
-function woodGrain(surface: ReturnType<typeof textureSurface>, wood: string, grain: string) {
-  const { canvas, context } = surface
-  context.fillStyle = wood
-  context.fillRect(0, 0, canvas.width, canvas.height)
-  context.strokeStyle = grain
-  for (let row = 0; row < canvas.height; row += 4) {
-    context.beginPath()
-    context.globalAlpha = .1 + (Math.sin(row * .57) + 1) * .13
-    context.moveTo(0, row)
-    for (let x = 8; x <= canvas.width; x += 8) {
-      context.lineTo(x, row + Math.sin(x * .035 + row * .14) * 2 + Math.sin(x * .011) * 5)
-    }
-    context.stroke()
-  }
-  context.globalAlpha = 1
-  surface.texture.needsUpdate = true
 }
 
 function rollPieces(groups: DiceResult[]) {
@@ -105,9 +65,9 @@ function landingSpots(count: number) {
 }
 
 function dropHeight(progress: number) {
-  if (progress < .46) return 2.85 * (1 - (progress / .46) ** 2)
-  if (progress < .73) return .66 * Math.sin(Math.PI * (progress - .46) / .27)
-  if (progress < .9) return .24 * Math.sin(Math.PI * (progress - .73) / .17)
+  if (progress < .5) return (1 - progress / .5) * (1.3 + 16 * progress)
+  if (progress < .71) return .62 * Math.sin(Math.PI * (progress - .5) / .21)
+  if (progress < .85) return .2 * Math.sin(Math.PI * (progress - .71) / .14)
   return 0
 }
 
@@ -125,26 +85,26 @@ type Piece = {
   settle: ReturnType<typeof spinDie>
 }
 
-export function createDiceScene(viewport: HTMLDivElement): DiceScene {
+export function createDiceScene(viewport: HTMLDivElement, onRemove?: (index: number) => void): DiceScene {
   const renderer = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75))
   const canvas = renderer.domElement
   canvas.style.display = 'block'
   viewport.append(canvas)
   const scene = new Scene()
-  const camera = new OrthographicCamera(-6, 6, 4, -4, .1, 40)
-  camera.position.set(0, 9, 12)
-  camera.lookAt(0, .8, 0)
+  const camera = new OrthographicCamera(-6, 6, 4, -4, .1, 60)
+  camera.up.set(0, 0, -1)
+  camera.position.set(0, 11, 9)
+  camera.lookAt(0, 0, 0)
   const ambient = new AmbientLight(undefined, 1.68)
   const light = new DirectionalLight(undefined, 2.05)
   light.position.set(-4, 9, 7)
   scene.add(ambient, light)
 
-  const wood = textureSurface(256, 256)
-  const floor = new Mesh(new CylinderGeometry(trayRadius, trayRadius, .22, 6), new MeshStandardMaterial({ map: wood.texture }))
-  floor.position.y = -.11
-  const rim = new Mesh(rimGeometry(), new MeshStandardMaterial({ roughness: .86 }))
-  scene.add(floor, rim)
+  const surface = textureSurface(boardWidth * 100, boardDepth * 100)
+  const floor = new Mesh(new PlaneGeometry(boardWidth, boardDepth).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({ map: surface.texture, toneMapped: false }))
+  scene.add(floor)
 
   const bodyTint = new MeshStandardMaterial({ roughness: .68, flatShading: true })
   const pairTint = new MeshStandardMaterial({ roughness: .68, flatShading: true })
@@ -159,6 +119,9 @@ export function createDiceScene(viewport: HTMLDivElement): DiceScene {
   let frame = 0
   let disposed = false
   const point = new Vector3()
+  const raycaster = new Raycaster()
+  const pointer = new Vector2()
+  const previewTargets = new Map<Piece['body']['children'][number], number>()
 
   function render() {
     if (!disposed) renderer.render(scene, camera)
@@ -168,6 +131,26 @@ export function createDiceScene(viewport: HTMLDivElement): DiceScene {
     // Read a resolved color, including light-dark(), in the actual canvas context.
     canvas.style.color = `var(--${name})`
     return getComputedStyle(canvas).color
+  }
+
+  function drawBoard() {
+    const { context, canvas, texture } = surface
+    const { width, height } = canvas
+    context.fillStyle = paletteColor('surface')
+    context.fillRect(0, 0, width, height)
+    context.strokeStyle = paletteColor('line')
+    context.lineWidth = 2
+    context.beginPath()
+    for (let x = 0; x <= width; x += 100) {
+      context.moveTo(x, 0)
+      context.lineTo(x, height)
+    }
+    for (let y = 0; y <= height; y += 100) {
+      context.moveTo(0, y)
+      context.lineTo(width, y)
+    }
+    context.stroke()
+    texture.needsUpdate = true
   }
 
   function drawLabel(value: string, surface: ReturnType<typeof textureSurface>) {
@@ -183,8 +166,7 @@ export function createDiceScene(viewport: HTMLDivElement): DiceScene {
 
   function refreshColors() {
     ink = paletteColor('dice-ink')
-    woodGrain(wood, paletteColor('tray-wood'), paletteColor('tray-grain'))
-    rim.material.color.setStyle(paletteColor('tray-rim'))
+    drawBoard()
     bodyTint.color.setStyle(paletteColor('dice-body'))
     pairTint.color.setStyle(paletteColor('dice-pair'))
     outline.color.setStyle(paletteColor('dice-edge'))
@@ -243,16 +225,18 @@ export function createDiceScene(viewport: HTMLDivElement): DiceScene {
     if (progress < spinEnd) body.quaternion.copy(spinDie(progress, phase))
     else {
       const turn = (progress - spinEnd) / (1 - spinEnd)
-      body.quaternion.copy(settle).slerp(face.landing, turn * turn * (3 - 2 * turn))
+      body.quaternion.copy(settle).slerp(face.landing, smoothstep(turn))
     }
     let bottom = 0
     for (const vertex of shape.vertices) {
       bottom = Math.min(bottom, point.copy(vertex).applyQuaternion(body.quaternion).y)
     }
-    const drift = (1 - progress) ** 2 * scale * .48
+    const travel = 1 - (1 - progress) ** 2.5
     const height = dropHeight(progress)
-    const posX = x + drift * Math.cos(phase)
-    const posZ = z + drift * Math.sin(phase)
+    const launchX = -5.5 + x * .8
+    const launchZ = 2.6 + z * .8
+    const posX = launchX + (x - launchX) * travel
+    const posZ = launchZ + (z - launchZ) * travel
     body.position.set(posX, -bottom * scale + height + .024, posZ)
     shadow.position.set(posX, .015, posZ)
     shadow.scale.setScalar(scale * (.67 + height * .075))
@@ -261,11 +245,70 @@ export function createDiceScene(viewport: HTMLDivElement): DiceScene {
 
   function clearPieces() {
     cancelAnimationFrame(frame)
+    previewTargets.clear()
+    canvas.style.cursor = ''
     for (const { body, shadow } of pieces) {
       scene.remove(body, shadow)
       shadow.material.dispose()
     }
     pieces = []
+  }
+
+  function findPreviewDie(event: MouseEvent) {
+    if (!previewTargets.size) return
+    const bounds = canvas.getBoundingClientRect()
+    pointer.set(2 * (event.clientX - bounds.left) / bounds.width - 1, 1 - 2 * (event.clientY - bounds.top) / bounds.height)
+    raycaster.setFromCamera(pointer, camera)
+    const [hit] = raycaster.intersectObjects([...previewTargets.keys()], false)
+    if (hit) return previewTargets.get(hit.object)
+  }
+
+  function clickDie(event: MouseEvent) {
+    const index = findPreviewDie(event)
+    if (index !== undefined) onRemove?.(index)
+  }
+
+  function hoverDie(event: MouseEvent) {
+    canvas.style.cursor = findPreviewDie(event) === undefined ? '' : 'pointer'
+  }
+
+  if (onRemove) {
+    canvas.addEventListener('click', clickDie)
+    canvas.addEventListener('pointermove', hoverDie)
+  }
+
+  function preview(sides: number[]) {
+    clearPieces()
+    camera.position.set(0, 13, 5.5)
+    camera.lookAt(0, 0, 0)
+    if (!sides.length) {
+      render()
+      return
+    }
+    const dice = sides.flatMap((side, selectedIndex) => side === 100
+      ? [{ side: 10, percent: 'tens', selectedIndex }, { side: 10, percent: 'units', selectedIndex }]
+      : [{ side, percent: '', selectedIndex }])
+    const { spots, scale } = landingSpots(dice.length)
+    pieces = dice.map(({ side, percent, selectedIndex }, index) => {
+      const { x, z } = spots[index]
+      const piece = makePiece(side, 0, percent, x, z, scale, index)
+      previewTargets.set(piece.body.children[0], selectedIndex)
+      return piece
+    })
+    const start = performance.now()
+    function float(now: number) {
+      const elapsed = (now - start) / 1000
+      for (const { body, shadow, x, z, scale, phase } of pieces) {
+        body.quaternion.copy(spinDie(elapsed * .042, phase))
+        body.position.set(x, .88 + .18 * Math.sin(elapsed * 2 + phase), z)
+        shadow.position.set(x, .015, z)
+        shadow.scale.setScalar(scale * .75)
+        shadow.material.opacity = .18
+      }
+      render()
+      frame = requestAnimationFrame(float)
+    }
+    float(start)
   }
 
   function play(roll: DiceResult[], duration: number) {
@@ -277,7 +320,20 @@ export function createDiceScene(viewport: HTMLDivElement): DiceScene {
     function animate(now: number) {
       if (disposed) return
       const elapsed = clamp((now - start) / duration)
-      for (const piece of pieces) pose(piece, elapsed)
+      const progress = clamp(elapsed / .86)
+      let x = 0
+      let z = 0
+      for (const piece of pieces) {
+        pose(piece, progress)
+        x += piece.body.position.x
+        z += piece.body.position.z
+      }
+      const overhead = smoothstep(clamp((progress - .22) / .72))
+      const follow = 1 - smoothstep(clamp((progress - .72) / .28))
+      const targetX = follow * x / pieces.length
+      const targetZ = follow * z / pieces.length
+      camera.position.set(targetX, 12, targetZ + 9 * (1 - overhead))
+      camera.lookAt(targetX, 0, targetZ)
       render()
       if (elapsed < 1) frame = requestAnimationFrame(animate)
     }
@@ -288,7 +344,7 @@ export function createDiceScene(viewport: HTMLDivElement): DiceScene {
     const { width, height } = entry.contentRect
     if (!width || !height) return
     const aspect = width / height
-    const halfHeight = Math.max(3.75, 4.65 / aspect)
+    const halfHeight = Math.max(4.4, 4.15 / aspect)
     camera.left = -halfHeight * aspect
     camera.right = halfHeight * aspect
     camera.top = halfHeight
@@ -312,13 +368,15 @@ export function createDiceScene(viewport: HTMLDivElement): DiceScene {
       material.dispose()
       texture.dispose()
     }
-    for (const geometry of [floor.geometry, rim.geometry, labelPlane, shadowCircle]) geometry.dispose()
-    for (const material of [floor.material, rim.material, bodyTint, pairTint, outline]) material.dispose()
-    wood.texture.dispose()
+    for (const geometry of [floor.geometry, labelPlane, shadowCircle]) geometry.dispose()
+    for (const material of [floor.material, bodyTint, pairTint, outline]) material.dispose()
+    surface.texture.dispose()
     renderer.dispose()
     renderer.forceContextLoss()
+    canvas.removeEventListener('click', clickDie)
+    canvas.removeEventListener('pointermove', hoverDie)
     canvas.remove()
   }
 
-  return { play, refreshColors, dispose }
+  return { play, preview, refreshColors, dispose }
 }

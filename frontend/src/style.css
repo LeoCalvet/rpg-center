@@ -14,9 +14,6 @@
   --die: light-dark(#bc5215, #da702c);
   --danger: light-dark(#af3029, #d14d41);
   --shadow: #100f0f66;
-  --tray-wood: light-dark(#fcc192, #9d4310);
-  --tray-grain: light-dark(#da702c, #71320d);
-  --tray-rim: light-dark(#ec8b49, #bc5215);
   --dice-body: var(--accent);
   --dice-pair: light-dark(#5e409d, #8b7ec8);
   --dice-ink: var(--on-accent);

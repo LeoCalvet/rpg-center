@@ -18,13 +18,14 @@ O mapa ocupa o centro da tela, com tokens circulares posicionados sobre a imagem
 - Entre com o código privado daquela mesa. Quem joga também informa o nome de exibição. Dois jogadores podem usar o mesmo nome: cada um entra com seu próprio código. No menu do topo, use **Alterar nome** para mudar o nome na sessão e nas próximas rolagens. As anteriores conservam o nome original.
 - Há uma mesa ativa por perfil de navegador. Para trocar, use **Sair** e entre com o código da outra mesa. Perfis ou navegadores distintos podem entrar em mesas diferentes ao mesmo tempo.
 - A barra superior tem **Mesa** (`/mesa`) e **Dados** (`/dados`), que abrem na mesma aba. Use o menu do seu nome para sair ou mudar o tema. O tema segue o sistema até você escolher **Tema claro** ou **Tema escuro**. A escolha fica salva no navegador.
-- Toda a interface, incluindo os dados 3D e a bandeja, usa a [paleta oficial Flexoki](https://stephango.com/flexoki) nos dois temas. Imagens enviadas pelo mestre mantêm as cores originais.
+- Toda a interface, incluindo os dados 3D, usa a [paleta oficial Flexoki](https://stephango.com/flexoki) nos dois temas. Imagens enviadas pelo mestre mantêm as cores originais.
 
 ## Dados
 
-- Na barra superior, **Dados** abre a tela de rolagem pública. A tela **Mesa** fica dedicada ao tabuleiro.
-- Escolha quantidades por tipo e clique em **Rolar** para jogar até 20 dados de uma vez. A bandeja 3D mostra os dados caindo e o resultado nas faces. Sem WebGL ou com movimento reduzido, o resultado continua legível em texto.
-- A tela de dados mostra o histórico público completo com nome, combinação, valores individuais e soma. Ao abri-la ou recarregá-la, só as rolagens novas são animadas.
+- Na barra superior, **Dados** abre a tela de rolagem pública e mostra as rolagens ao vivo. A tela **Mesa** fica dedicada ao tabuleiro.
+- Clique nos símbolos de d4, d6, d8, d10, d12, d20 ou d100 para adicionar até 20 dados à rolagem. Para remover um dado, clique em **−** ou no próprio dado flutuante.
+- Clique em **Rolar** para lançar os dados sobre uma superfície quadriculada própria. O mapa fica na tela **Mesa**. A câmera acompanha o lançamento e termina com uma vista de cima para mostrar as faces. Sem WebGL ou com movimento reduzido, o resultado continua legível em texto.
+- O botão **Histórico** mostra as rolagens públicas com nome, combinação, valores individuais e soma. Ao abrir ou recarregar a tela, só as rolagens novas são animadas.
 - **Dados privados** abre na mesma aba, só para o mestre. O histórico privado pertence à sessão que fez as rolagens, expira com o fim da sessão ou reinício do servidor e não é gravado no disco.
 
 ## Base técnica
@@ -191,5 +192,7 @@ Os testes Go cobrem acessos individuais, revogação, isolamento de estado, míd
 ponytail: um registro JSON local lido a cada requisição autenticada; a leitura cresce com o número de acessos; reavalie se começar a atrasar o polling.
 
 ponytail: um JSON local com o histórico público por mesa; cada escrita regrava seu arquivo; reavalie se o histórico ou a frequência de gravação começar a afetar o jogo.
+
+ponytail: trajetória animada até a face sorteada pelo servidor; não simula colisões entre dados; reavalie se colisões fizerem parte da experiência desejada.
 
 As instruções para trabalhar no projeto estão em [AGENTS.md](AGENTS.md).

@@ -1,5 +1,7 @@
 import type { DiceResult, Roll } from './types'
 
+export const rollDuration = 2300
+
 export function diceResults(roll: Roll): DiceResult[] {
   if (roll.dice) return roll.dice
   return [{ sides: roll.sides, values: [roll.value] }]

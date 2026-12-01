@@ -1,6 +1,6 @@
 <script lang="ts">
   import DiceTray from './DiceTray.svelte'
-  import { rollExpression, rollResult } from './roll'
+  import { rollDuration, rollExpression, rollResult } from './roll'
   import type { DiceGroup, Roll } from './types'
 
   let { title, pending, history, maxDice, theme, onroll, oncomplete }: {
@@ -9,22 +9,44 @@
     history: Roll[]
     maxDice: number
     theme: 'light' | 'dark'
-    onroll?: (dice: DiceGroup[]) => Promise<boolean>
+    onroll: (dice: DiceGroup[]) => Promise<boolean>
     oncomplete: (roll: Roll) => void
   } = $props()
 
-  const dice = [4, 6, 8, 10, 12, 20, 100]
-  let counts = $state<Partial<Record<number, number>>>(Object.fromEntries(dice.map(sides => [sides, 0])))
+  const symbols = [
+    { sides: 4, outline: 'M16 2 30 28H2Z', facets: 'M16 2v18L2 28m14-8 14 8' },
+    { sides: 6, outline: 'M16 2 29 9v14l-13 7-13-7V9Z', facets: 'm3 9 13 7 13-7M16 16v14' },
+    { sides: 8, outline: 'M16 2 29 16 16 30 3 16Z', facets: 'M3 16h26M16 2l5 14-5 14' },
+    { sides: 10, outline: 'M16 2 29 13 25 22 16 30 7 22 3 13Z', facets: 'm16 2 7 17-7 11-7-11Zm-13 11 6 6 7 4 7-4 6-6' },
+    { sides: 12, outline: 'M16 2 25 5 30 13 28 23 20 29H12L4 23 2 13 7 5Z', facets: 'm16 8 9 6-4 10H11L7 14Zm0-6v6M2 13l5 1m18 0 5-1M4 23l7 1m10 0 7-1' },
+    { sides: 20, outline: 'M16 2 29 9v14l-13 7-13-7V9Z', facets: 'M16 7 25 22H7Zm0-5v5M3 9l13-2 13 2M3 23l4-1 9 8 9-8 4 1M3 9l4 13m18 0 4-13' },
+    { sides: 100, outline: 'M10 3 20 8 20 19 10 25 1 19 1 8ZM23 12l8 5v8l-8 5-8-5v-3l5-3v-5Z', facets: 'm1 8 9 5 10-5m-10 5v12m10-6 3 2 8-4m-8 4v9' },
+  ]
+  let selected = $state<{ id: number; symbol: (typeof symbols)[number] }[]>([])
+  let nextId = 0
   let submitting = $state(false)
-  const groups = $derived(dice.map(sides => ({ sides, count: counts[sides] ?? 0 })))
-  const total = $derived(groups.reduce((sum, group) => sum + group.count, 0))
-  const invalid = $derived(groups.some(group => group.count < 0 || !Number.isInteger(group.count)))
+  const selectedSides = $derived(selected.map(die => die.symbol.sides))
+  const groups = $derived(symbols.map(({ sides }) => ({
+    sides, count: selectedSides.filter(selectedSide => selectedSide === sides).length,
+  })))
   const current = $derived(pending[0])
-  const duration = $derived(onroll ? 1450 : 550)
+
+  function addDie(symbol: (typeof symbols)[number]) {
+    if (!current && !submitting && selected.length < maxDice) selected.push({ id: nextId++, symbol })
+  }
+
+  function removeDie(id: number) {
+    if (!current && !submitting) selected = selected.filter(die => die.id !== id)
+  }
+
+  function removeLastDie(sides: number) {
+    const die = selected.filter(die => die.symbol.sides === sides).at(-1)
+    if (die) removeDie(die.id)
+  }
 
   async function submitRoll(event: SubmitEvent) {
     event.preventDefault()
-    if (!onroll || submitting || invalid || total < 1 || total > maxDice) return
+    if (submitting || current || selected.length === 0) return
     submitting = true
     try {
       await onroll(groups.filter(group => group.count > 0))
@@ -36,75 +58,173 @@
   $effect(() => {
     const result = current
     if (!result) return
-    const timer = window.setTimeout(() => oncomplete(result), duration)
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const timer = window.setTimeout(() => oncomplete(result), reducedMotion ? 0 : rollDuration)
     return () => window.clearTimeout(timer)
   })
 </script>
 
-<section class="panel" aria-label={title}>
-  <h2>{title}</h2>
-  {#if onroll}
-    <form onsubmit={submitRoll}>
-      <fieldset>
-        <legend>Quantidade por tipo de dado</legend>
-        <div class="dice-counts">
-          {#each dice as sides}
-            <label>
-              d{sides}
-              <input type="number" min="0" max={maxDice} step="1" aria-label={`Quantidade de d${sides}`} bind:value={counts[sides]} />
-            </label>
+{#snippet dieIcon(symbol: (typeof symbols)[number])}
+  <svg viewBox="0 0 32 32" aria-hidden="true">
+    <path d={symbol.outline} fill="var(--dice-body)" stroke="var(--dice-edge)" />
+    <path d={symbol.facets} fill="none" stroke="var(--dice-ink)" opacity=".65" />
+  </svg>
+{/snippet}
+
+  <section class="workbench" aria-label={title}>
+    <header class="dice-header">
+      <h2>{title}</h2>
+      <details class="history">
+        <summary>Histórico</summary>
+        <div class="history-panel">
+          <h3>Histórico de rolagens</h3>
+          {#if history.length}
+            <ul class="results" aria-label="Histórico de rolagens">
+              {#each history as result (result)}
+                <li>{result.author} · {rollExpression(result)} · {rollResult(result)}</li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="muted">Nenhuma rolagem para mostrar.</p>
+          {/if}
+        </div>
+      </details>
+    </header>
+    <div class="roll-table" role="group" aria-label="Tabuleiro de dados">
+      <DiceTray roll={current} {theme} {selectedSides}
+        onremove={(index) => {
+          const die = selected[index]
+          if (die) removeDie(die.id)
+        }}>
+        {#snippet fallback()}
+          {#if selected.length && !current}
+            <ul class="selected-dice" aria-label="Dados selecionados">
+              {#each selected as die (die.id)}
+                <li>
+                  <button type="button" class="secondary selected-die" style:--float-delay={`${-(die.id % 7) * .23}s`}
+                    aria-label={`Remover este d${die.symbol.sides}`} onclick={() => removeDie(die.id)}>
+                    {@render dieIcon(die.symbol)}
+                    <span>d{die.symbol.sides}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        {/snippet}
+      </DiceTray>
+      {#if current}
+        <p class="table-caption">{current.author} rolando {rollExpression(current)}…</p>
+      {:else if history[0]}
+        {@const result = history[0]}
+        <div class="table-caption result-badge">
+          <strong>{result.value}</strong>
+          <span>{result.author} · {rollExpression(result)}</span>
+        </div>
+      {:else if !selected.length}
+        <p class="table-caption">Adicione um dado para começar.</p>
+      {/if}
+    </div>
+    <form class="dice-dock" onsubmit={submitRoll}>
+      <fieldset aria-label="Tipos de dado" disabled={submitting || Boolean(current)}>
+        <div class="dice-picker">
+          {#each symbols as symbol, index (symbol.sides)}
+            <div class="die-option">
+              <button type="button" class="secondary add-die" aria-label={`Adicionar d${symbol.sides}`}
+                disabled={selected.length >= maxDice} onclick={() => addDie(symbol)}>
+                {@render dieIcon(symbol)}
+                <span>d{symbol.sides}</span>
+              </button>
+              {#if groups[index].count}
+                <button type="button" class="subtract-die remove-action" aria-label={`Remover um d${symbol.sides}`}
+                  onclick={() => removeLastDie(symbol.sides)}>−</button>
+              {/if}
+            </div>
           {/each}
         </div>
       </fieldset>
-      <p class="muted">Selecione até {maxDice} dados por rolagem. Selecionados: {total}.</p>
-      <button disabled={submitting || invalid || total < 1 || total > maxDice}>Rolar</button>
+      <div class="dice-actions">
+        <button class="roll-button" disabled={submitting || Boolean(current) || selected.length === 0}>Rolar</button>
+        <button type="button" class="remove-action" disabled={submitting || Boolean(current) || selected.length === 0}
+          onclick={() => selected = []}>Remover todos</button>
+      </div>
+      <p class="muted" aria-live="polite">
+        {selected.length} de {maxDice} dados selecionados
+        {#if selected.length}· Clique num dado flutuante para removê-lo{/if}
+      </p>
     </form>
-    <DiceTray roll={current} {theme} {duration} />
-  {/if}
-  <div class="roll-status">
-    {#if current}
-      {#key current}
-        <span class="die spinning" aria-hidden="true">◆</span>
-        <span>{current.author} rolando {rollExpression(current)}…</span>
-      {/key}
-    {:else if history.length === 0}
-      <span class="muted">Nenhuma rolagem para mostrar.</span>
-    {/if}
-  </div>
-  {#if onroll}
-    <h3>Histórico de rolagens</h3>
-    {#if history.length}
-      <ul class="results" aria-label="Histórico de rolagens">
-        {#each history as result (result)}
-          <li>{result.author} · {rollExpression(result)} · {rollResult(result)}</li>
-        {/each}
-      </ul>
-    {/if}
-  {/if}
-  <p class:sr-only={Boolean(onroll)} class="latest" aria-live="polite">
-    {#if history[0]}{history[0].author} · {rollExpression(history[0])} · {rollResult(history[0])}{/if}
-  </p>
-</section>
+    <p class="sr-only" aria-live="polite">
+      {#if history[0]}{history[0].author} · {rollExpression(history[0])} · {rollResult(history[0])}{/if}
+    </p>
+  </section>
 
 <style>
-  form { display: grid; gap: .45rem; margin-block: .65rem; }
-  fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-  legend { margin-bottom: .35rem; }
-  .dice-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.6rem, 1fr)); gap: .4rem; }
-  .dice-counts label { display: grid; gap: .2rem; }
-  .roll-status { display: flex; align-items: center; gap: .65rem; min-height: 2rem; overflow-wrap: anywhere; }
-  .die { color: var(--die); font-size: 1.35rem; display: inline-block; }
-  .spinning { animation: roll 550ms ease-out; }
-  @keyframes roll {
-    0% { transform: rotate(0) scale(.7); }
-    55% { transform: rotate(245deg) scale(1.45); }
-    100% { transform: rotate(360deg) scale(1); }
+  .workbench {
+    display: grid;
+    grid-template-rows: auto minmax(19rem, 1fr) auto;
+    min-height: calc(100svh - 7rem);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
   }
-  @media (prefers-reduced-motion: reduce) { .spinning { animation: none; } }
+  .dice-header, .dice-dock { padding: .7rem clamp(.55rem, 2vw, 1.25rem); background: var(--background); }
+  .dice-header { display: flex; align-items: center; justify-content: space-between; gap: .7rem; border-radius: 1rem 1rem 0 0; }
+  .history { position: relative; }
+  .history summary { cursor: pointer; padding: .4rem .8rem; border-radius: 2rem; background: var(--control); }
+  .history-panel {
+    position: absolute;
+    z-index: 1;
+    inset-inline-end: 0;
+    top: calc(100% + .65rem);
+    width: min(25rem, 78vw);
+    max-height: min(29rem, 60svh);
+    overflow: auto;
+    padding: .85rem;
+    background: var(--background);
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    box-shadow: 0 .25rem 1rem var(--shadow);
+  }
+  .roll-table {
+    display: grid;
+    position: relative;
+    place-items: center;
+    isolation: isolate;
+    background-image: radial-gradient(ellipse at center, var(--background), var(--surface));
+  }
+  .table-caption {
+    position: absolute;
+    inset-block-start: .75rem;
+    max-width: 85%;
+    padding: .4rem .85rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--background);
+    text-align: center;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+  }
+  .result-badge { display: grid; gap: .1rem; }
+  .result-badge strong { color: var(--accent); font-size: 1.55rem; line-height: 1; }
+  .result-badge span { font-size: .8rem; }
+  .dice-dock { display: grid; justify-items: center; gap: .55rem; border-radius: 0 0 1rem 1rem; text-align: center; }
+  fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+  .dice-picker, .selected-dice { display: flex; justify-content: center; flex-wrap: wrap; gap: .4rem; }
+  .die-option { display: flex; align-items: center; gap: .2rem; }
+  .die-option button { padding: .3rem .55rem; border-radius: 2rem; border-color: var(--line); }
+  .die-option .subtract-die { min-width: 2.2rem; }
+  .dice-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; }
+  .remove-action { background: var(--danger); color: var(--on-accent); border-radius: 2rem; }
+  button.remove-action:hover:not(:disabled) { background: var(--danger); text-decoration: underline; }
+  .roll-button { min-height: 3rem; min-width: min(12rem, 100%); border-radius: 2rem; font-size: 1.15rem; }
+  .add-die, .selected-die { display: inline-flex; align-items: center; gap: .2rem; }
+  svg { width: 1.7rem; height: 1.7rem; }
+  .selected-dice { z-index: 0; padding: 4rem .4rem .55rem; margin: 0; list-style: none; }
+  .selected-die { padding: .22rem .45rem; }
+  .selected-die svg { animation: float-die 2s ease-in-out var(--float-delay) infinite; }
+  @keyframes float-die { 50% { transform: translateY(-.28rem); } }
+  @media (prefers-reduced-motion: reduce) { .selected-die svg { animation: none; } }
   .results { display: grid; gap: .4rem; padding: 0; margin: .35rem 0 0; }
-  .results li, .latest { padding: .3rem .55rem; overflow-wrap: anywhere; }
-  .results li { list-style-position: inside; border-radius: .4rem; border: 1px solid var(--line); }
+  .results li { padding: .3rem .55rem; overflow-wrap: anywhere; list-style-position: inside; border-radius: .4rem; border: 1px solid var(--line); }
   .results li:first-child { border-color: var(--accent); font-weight: 700; }
-  .latest:empty { padding: 0; }
   .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>
