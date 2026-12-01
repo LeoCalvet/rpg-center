@@ -6,11 +6,12 @@ Uma plataforma para jogar RPG de mesa com amigos, hospedada no meu laptop ou no 
 
 O mapa ocupa o centro da tela, com tokens circulares posicionados sobre a imagem de fundo. Cada token representa um personagem ou objeto e pode usar uma imagem escolhida pelo mestre.
 
-- O mestre escolhe o fundo e cria tokens de personagens e objetos sem um limite fixo de quantidade. Na biblioteca lateral dá para criar pastas, mover tokens entre elas e colocar ou retirar tokens do tabuleiro. Cada token entra no centro; arraste-o para a posição desejada.
+- O mestre escolhe o fundo e cria tokens de personagens e objetos sem um limite fixo de quantidade. Na biblioteca abaixo do tabuleiro dá para criar pastas, mover tokens entre elas e colocar ou retirar tokens do tabuleiro. Cada token entra no centro; arraste-o para a posição desejada.
 - Na biblioteca, o mestre pode renomear as pastas que criou e excluir as que estiverem vazias. Para excluir uma pasta ocupada, mova os tokens pelo seletor de pasta. A pasta **Geral** é fixa.
 - Os jogadores podem arrastar os tokens desbloqueados. A posição é enviada ao soltar e aparece para os demais em seguida. Com o teclado, selecione um token e use as setas.
 - Só o mestre pode bloquear ou desbloquear cada token. O mestre pode mover qualquer token, inclusive os bloqueados.
 - O mestre muda o **Tamanho** de cada token colocado, inclusive se estiver bloqueado. Todos veem a mudança. Ao retirar e recolocar, o tamanho volta a 100%.
+- Use **−** e **+** acima do tabuleiro para ajustar o zoom da sua vista. Arraste o fundo para navegar pelo mapa. Clique na porcentagem para voltar a 100%.
 - O fundo e os tokens aceitam PNG, JPEG e GIF de até 10 MiB, 8192 pixels por lado e 24 megapixels.
 
 ## Entrar e navegar

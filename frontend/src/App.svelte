@@ -346,7 +346,7 @@
       <Dice title="Dados" pending={publicQueue} history={publicHistory} {maxDice} {theme}
         onroll={(dice) => roll(dice, false)} oncomplete={completePublicRoll} />
     {:else}
-      <div class="layout" class:master={isMaster}>
+      <div class="layout">
         <Board board={snapshot.board} {isMaster} onmove={move} />
         {#if isMaster && snapshot.library && snapshot.tokenSizeOptions}
           <Library library={snapshot.library} tokens={snapshot.board.tokens} tokenSizeOptions={snapshot.tokenSizeOptions}
