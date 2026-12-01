@@ -22,6 +22,7 @@ type api struct {
 	sessions *sessions
 	storesMu sync.Mutex
 	stores   map[string]*mesa.Store
+	calls    *calls
 }
 
 var errPlayerName = errors.New("informe um nome de jogador com até 40 caracteres, em uma única linha")
@@ -31,12 +32,14 @@ func newAPI(registry *mesa.Registry) http.Handler {
 		registry: registry,
 		sessions: newSessions(registry),
 		stores:   make(map[string]*mesa.Store),
+		calls:    newCalls(),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/sessao", a.login)
 	mux.HandleFunc("PATCH /api/sessao", a.authorized(false, a.changeName))
 	mux.HandleFunc("DELETE /api/sessao", a.logout)
 	mux.HandleFunc("GET /api/mesa", a.authorized(false, a.view))
+	mux.HandleFunc("GET /api/chamada", a.authorized(false, a.joinCall))
 	mux.HandleFunc("GET /api/imagens/{id}", a.authorized(false, a.media))
 	mux.HandleFunc("POST /api/fundo", a.authorized(true, a.background))
 	mux.HandleFunc("POST /api/pastas", a.authorized(true, a.createFolder))

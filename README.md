@@ -18,7 +18,7 @@ O mapa ocupa o centro da tela, com tokens circulares posicionados sobre a imagem
 
 - Entre com o código privado daquela mesa. Quem joga também informa o nome de exibição. Dois jogadores podem usar o mesmo nome: cada um entra com seu próprio código. No menu do topo, use **Alterar nome** para mudar o nome na sessão e nas próximas rolagens. As anteriores conservam o nome original.
 - Há uma mesa ativa por perfil de navegador. Para trocar, use **Sair** e entre com o código da outra mesa. Perfis ou navegadores distintos podem entrar em mesas diferentes ao mesmo tempo.
-- A barra superior tem **Mesa** (`/mesa`) e **Dados** (`/dados`), que abrem na mesma aba. Use o menu do seu nome para sair ou mudar o tema. O tema segue o sistema até você escolher **Tema claro** ou **Tema escuro**. A escolha fica salva no navegador.
+- A barra superior tem **Mesa** (`/mesa`), **Dados** (`/dados`) e **Chamada** (`/chamada`), que abrem na mesma aba. Use o menu do seu nome para sair ou mudar o tema. O tema segue o sistema até você escolher **Tema claro** ou **Tema escuro**. A escolha fica salva no navegador.
 - Toda a interface, incluindo os dados 3D, usa a [paleta oficial Flexoki](https://stephango.com/flexoki) nos dois temas. Imagens enviadas pelo mestre mantêm as cores originais.
 
 ## Dados
@@ -28,6 +28,14 @@ O mapa ocupa o centro da tela, com tokens circulares posicionados sobre a imagem
 - Clique em **Rolar** para lançar os dados sobre uma superfície quadriculada própria. O mapa fica na tela **Mesa**. A câmera acompanha o lançamento e termina com uma vista de cima para mostrar as faces. Sem WebGL ou com movimento reduzido, o resultado continua legível em texto.
 - O botão **Histórico** mostra as rolagens públicas com nome, combinação, valores individuais e soma. Ao abrir ou recarregar a tela, só as rolagens novas são animadas.
 - **Dados privados** abre na mesma aba, só para o mestre. O histórico privado pertence à sessão que fez as rolagens, expira com o fim da sessão ou reinício do servidor e não é gravado no disco.
+
+## Chamada
+
+- Abra **Chamada** e clique em **Entrar na chamada**. Microfone e câmera começam desligados. Na grade, o contorno destaca quem está falando; os cartões indicam o estado de cada dispositivo.
+- O mestre pode silenciar o microfone ou desligar a câmera de outro participante. A pessoa continua ouvindo e pode religar os próprios dispositivos a qualquer momento.
+- O chat só envia mensagens a quem está na chamada daquela mesa naquele momento. Ele não é gravado nem recuperado ao sair e entrar novamente.
+- Ao navegar para **Mesa** ou **Dados** na mesma aba, a chamada continua ativa. Use **Voltar à chamada** para ver a grade e o chat. Recarregar ou fechar a aba encerra a conexão.
+- Câmera e microfone precisam de HTTPS ou `localhost`. O servidor usa WebSocket para a sinalização e WebRTC entre os navegadores para áudio e vídeo. Algumas redes precisam de um relay TURN; configure `MESA_ICE_SERVERS` no ambiente do servidor ou do Docker Compose com uma lista JSON de servidores ICE. Exemplo: `[{"urls":["stun:stun.l.google.com:19302"]},{"urls":["turns:turn.exemplo.com:5349"],"username":"mesa","credential":"…"}]`. Use credenciais próprias para o relay. A configuração padrão usa apenas STUN.
 
 ## Base técnica
 
@@ -195,5 +203,7 @@ ponytail: um registro JSON local lido a cada requisição autenticada; a leitura
 ponytail: um JSON local com o histórico público por mesa; cada escrita regrava seu arquivo; reavalie se o histórico ou a frequência de gravação começar a afetar o jogo.
 
 ponytail: trajetória animada até a face sorteada pelo servidor; não simula colisões entre dados; reavalie se colisões fizerem parte da experiência desejada.
+
+ponytail: mídia WebRTC direta entre participantes e moderação aplicada pelo cliente autorizado; cada pessoa envia mídia para cada par; reavalie se o tamanho das chamadas começar a saturar o upload ou se for necessário cortar mídia no servidor.
 
 As instruções para trabalhar no projeto estão em [AGENTS.md](AGENTS.md).

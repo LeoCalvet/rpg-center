@@ -14,7 +14,7 @@ func TestScreenRoutes(t *testing.T) {
 	assets := http.FileServerFS(fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte(index)}})
 	handler := routeRequests(http.NotFoundHandler(), assets)
 
-	for _, path := range []string{"/mesa", "/dados", "/dados/privados"} {
+	for _, path := range []string{"/mesa", "/dados", "/dados/privados", "/chamada"} {
 		t.Run(path, func(t *testing.T) {
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))

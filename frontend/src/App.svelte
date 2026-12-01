@@ -2,14 +2,17 @@
   import { onMount, tick } from 'svelte'
   import { ApiError, errorText, sendJSON, request, sessionHeader } from './api'
   import Board from './Board.svelte'
+  import Call from './Call.svelte'
   import Dice from './Dice.svelte'
   import Library from './Library.svelte'
   import type { DiceGroup, Point, Role, Roll, Snapshot, TableView } from './types'
 
-  const pathname = window.location.pathname
-  const isDicePage = pathname === '/dados'
-  const isPrivateDicePage = pathname === '/dados/privados'
-  const screenTitle = isPrivateDicePage ? 'Dados privados' : isDicePage ? 'Dados' : 'Mesa'
+  let pathname = $state(window.location.pathname)
+  const isDicePage = $derived(pathname === '/dados')
+  const isPrivateDicePage = $derived(pathname === '/dados/privados')
+  const isCallPage = $derived(pathname === '/chamada')
+  const screenTitle = $derived(isCallPage ? 'Chamada' : isPrivateDicePage ? 'Dados privados' : isDicePage ? 'Dados' : 'Mesa')
+  let callActive = $state(false)
   const themeKey = 'mesa-rpg-tema'
   const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
 
@@ -89,27 +92,52 @@
     }
   }
 
-  function resetSession() {
+  function resetScreen() {
     generation++
-    role = undefined
-    sessionName = ''
-    table = ''
     snapshot = undefined
     cursor = 0
     privateCursor = 0
-    sessionMarker = null
     publicQueue = []
     privateQueue = []
     publicHistory = []
     privateHistory = []
     menuOpen = false
     renameOpen = false
+    syncError = ''
+    actionError = ''
+  }
+
+  function resetSession() {
+    resetScreen()
+    role = undefined
+    sessionName = ''
+    table = ''
+    sessionMarker = null
+    callActive = false
     accessCode = ''
     loginName = ''
     newName = ''
     connecting = false
-    syncError = ''
-    actionError = ''
+  }
+
+  async function showScreen(path: string) {
+    if (pathname === path) return
+    pathname = path
+    resetScreen()
+    connecting = true
+    const activeGeneration = generation
+    await pollInFlight
+    if (activeGeneration === generation) await synchronize()
+  }
+
+  function navigate(event: MouseEvent) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    const link = event.currentTarget as HTMLAnchorElement
+    if (link.pathname === pathname) return
+    window.history.pushState(null, '', link.href)
+    window.scrollTo(0, 0)
+    void showScreen(link.pathname)
   }
 
   function synchronize(): Promise<void> {
@@ -285,7 +313,7 @@
   }
 </script>
 
-<svelte:window onstorage={syncTheme} onkeydown={(event) => {
+<svelte:window onstorage={syncTheme} onpopstate={() => showScreen(window.location.pathname)} onkeydown={(event) => {
   if (menuOpen && event.key === 'Escape') closeMenu(event)
 }} />
 
@@ -306,10 +334,11 @@
   </div>
   {#if role}
     <nav aria-label="Telas da mesa" class="screen-nav">
-      <a href="/mesa" aria-current={pathname === '/mesa' ? 'page' : undefined}>Mesa</a>
-      <a href="/dados" aria-current={isDicePage ? 'page' : undefined}>Dados</a>
+      <a href="/mesa" aria-current={pathname === '/mesa' ? 'page' : undefined} onclick={navigate}>Mesa</a>
+      <a href="/dados" aria-current={isDicePage ? 'page' : undefined} onclick={navigate}>Dados</a>
+      <a href="/chamada" aria-current={isCallPage ? 'page' : undefined} onclick={navigate}>Chamada</a>
       {#if isMaster}
-        <a href="/dados/privados" aria-current={isPrivateDicePage ? 'page' : undefined}>Dados privados</a>
+        <a href="/dados/privados" aria-current={isPrivateDicePage ? 'page' : undefined} onclick={navigate}>Dados privados</a>
       {/if}
     </nav>
     <details class="session-menu" bind:open={menuOpen}>
@@ -338,7 +367,14 @@
   {#if syncError}<p class="banner" role="status">{syncError} Tentando reconectar…</p>{/if}
   {#if actionError}<p class="banner" role="alert">{actionError}</p>{/if}
 
-  {#if snapshot && role}
+  {#if role}
+    {#if callActive && !isCallPage}
+      <p class="call-return"><span>Chamada ativa</span> <a href="/chamada" onclick={navigate}>Voltar à chamada</a></p>
+    {/if}
+    <Call visible={isCallPage} name={sessionName} {isMaster} bind:active={callActive} />
+  {/if}
+
+  {#if snapshot && role && !isCallPage}
     {#if isPrivateDicePage}
       <Dice title="Dados privados" pending={privateQueue} history={privateHistory} {maxDice} {theme}
         onroll={(dice) => roll(dice, true)} oncomplete={completePrivateRoll} />
@@ -363,9 +399,9 @@
         {/if}
       </div>
     {/if}
-  {:else if connecting}
+  {:else if connecting && !(role && isCallPage)}
     <p class="panel login" role="status">Conectando à mesa…</p>
-  {:else}
+  {:else if !role}
     <form class="panel login" method="post" onsubmit={login}>
       <h2>Entre na mesa</h2>
       <p>Use seu código de acesso. Se for jogador, informe também o nome que deve aparecer nas rolagens.</p>
@@ -379,6 +415,7 @@
 </main>
 
 <style>
+  .call-return { display: flex; flex-wrap: wrap; gap: .65rem; margin-block-end: .75rem; }
   .topbar { flex-wrap: wrap; }
   .topbar.master {
     background: var(--accent);
