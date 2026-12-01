@@ -68,7 +68,7 @@ func routeRequests(api, assets http.Handler) http.Handler {
 				}
 				http.Redirect(w, r, destination, http.StatusFound)
 				return
-			case "/mesa", "/dados", "/dados/privados", "/chamada":
+			case "/mesa", "/dados", "/dados/privados", "/chamada", "/ficha", "/configuracoes":
 				r = r.Clone(r.Context())
 				r.URL.Path = "/"
 			}

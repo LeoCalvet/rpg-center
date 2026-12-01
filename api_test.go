@@ -33,18 +33,22 @@ func TestSessionsOnlyReceiveTheirOwnPrivateRollAndEveryPublicRoll(t *testing.T) 
 	if masterInitial := readView(t, master, server.URL, "/api/mesa"); masterInitial.State.Library == nil {
 		t.Fatalf("biblioteca ausente para o mestre: %+v", masterInitial)
 	}
+	browsers := []*http.Client{player, otherMaster}
+	beforePrivate := make([][]byte, len(browsers))
+	for i, browser := range browsers {
+		beforePrivate[i] = request(t, browser, server.URL, "GET", "/api/mesa?after=0&revision=1", "", nil, http.StatusOK)
+	}
 	privateBody := request(t, master, server.URL, "POST", "/api/dados/privados", "application/json",
 		strings.NewReader(`{"sides":100}`), http.StatusOK)
 	var private mesa.Roll
 	if err := json.Unmarshal(privateBody, &private); err != nil || private.Sides != 100 || private.Value < 1 || private.Value > 100 || private.Author != "Mestre" {
 		t.Fatalf("rolagem privada inválida: %s (%v)", privateBody, err)
 	}
-	for _, browser := range []*http.Client{player, otherMaster} {
+	for i, browser := range browsers {
 		// Compare the actual payload: a private roll must not even advance a cursor.
 		body := request(t, browser, server.URL, "GET", "/api/mesa?after=0&revision=1", "", nil, http.StatusOK)
-		if got := strings.TrimSpace(string(body)); got != `{"role":"jogador","name":"Jogador de teste","table":"teste","maxDice":20,"cursor":0,"events":[]}` &&
-			got != `{"role":"mestre","name":"Mestre","table":"teste","maxDice":20,"cursor":0,"events":[]}` {
-			t.Fatalf("o polling revelou uma rolagem privada: %s", got)
+		if !bytes.Equal(body, beforePrivate[i]) {
+			t.Fatalf("o polling revelou uma rolagem privada: %s", body)
 		}
 	}
 	request(t, player, server.URL, "POST", "/api/dados/privados", "application/json",

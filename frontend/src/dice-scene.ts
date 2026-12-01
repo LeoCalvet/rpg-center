@@ -7,10 +7,11 @@ import {
 import { createDieShape, spinDie } from './dice-shapes'
 import type { Face } from './dice-shapes'
 import type { DiceResult } from './types'
+import { faceSymbol } from './roll'
 
 export type DiceScene = {
-  play: (roll: DiceResult[], duration: number) => void
-  preview: (sides: number[]) => void
+  play: (roll: DiceResult[], duration: number, faces?: string[]) => void
+  preview: (sides: number[], faces?: string[]) => void
   refreshColors: () => void
   dispose: () => void
 }
@@ -192,7 +193,7 @@ export function createDiceScene(viewport: HTMLDivElement, onRemove?: (index: num
     return label.material
   }
 
-  function makePiece(sides: number, faceIndex: number, percent: string, x: number, z: number, scale: number, index: number): Piece {
+  function makePiece(sides: number, faceIndex: number, percent: string, x: number, z: number, scale: number, index: number, faces?: string[]): Piece {
     let shape = shapes.get(sides)
     if (!shape) {
       const die = createDieShape(sides)
@@ -204,7 +205,8 @@ export function createDiceScene(viewport: HTMLDivElement, onRemove?: (index: num
     body.add(new Mesh(shape.geometry, percent === 'tens' ? pairTint : bodyTint))
     body.add(new LineSegments(shape.edges, outline))
     for (const [index, face] of shape.faces.entries()) {
-      const label = new Mesh(labelPlane, labelMaterial(labelValue(index, percent)))
+      const value = faces?.[index]
+      const label = new Mesh(labelPlane, labelMaterial(value === undefined ? labelValue(index, percent) : faceSymbol(value)))
       label.scale.setScalar(face.size)
       label.position.copy(face.center).addScaledVector(face.normal, .014)
       label.quaternion.copy(face.labelRotation)
@@ -277,7 +279,7 @@ export function createDiceScene(viewport: HTMLDivElement, onRemove?: (index: num
     canvas.addEventListener('pointermove', hoverDie)
   }
 
-  function preview(sides: number[]) {
+  function preview(sides: number[], faces?: string[]) {
     clearPieces()
     camera.position.set(0, 13, 5.5)
     camera.lookAt(0, 0, 0)
@@ -291,7 +293,7 @@ export function createDiceScene(viewport: HTMLDivElement, onRemove?: (index: num
     const { spots, scale } = landingSpots(dice.length)
     pieces = dice.map(({ side, percent, selectedIndex }, index) => {
       const { x, z } = spots[index]
-      const piece = makePiece(side, 0, percent, x, z, scale, index)
+      const piece = makePiece(side, 0, percent, x, z, scale, index, faces)
       previewTargets.set(piece.body.children[0], selectedIndex)
       return piece
     })
@@ -311,11 +313,11 @@ export function createDiceScene(viewport: HTMLDivElement, onRemove?: (index: num
     float(start)
   }
 
-  function play(roll: DiceResult[], duration: number) {
+  function play(roll: DiceResult[], duration: number, faces?: string[]) {
     clearPieces()
     const dice = rollPieces(roll)
     const { spots, scale } = landingSpots(dice.length)
-    pieces = dice.map(({ sides, index, percent }, i) => makePiece(sides, index, percent, spots[i].x, spots[i].z, scale, i))
+    pieces = dice.map(({ sides, index, percent }, i) => makePiece(sides, index, percent, spots[i].x, spots[i].z, scale, i, faces))
     const start = performance.now()
     function animate(now: number) {
       if (disposed) return

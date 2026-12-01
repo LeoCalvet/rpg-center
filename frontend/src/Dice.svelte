@@ -1,19 +1,26 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import DiceTray from './DiceTray.svelte'
-  import { rollDuration, rollExpression, rollResult } from './roll'
+  import { diceResults, faceSymbol, rollDuration, rollExpression, rollResult, symbolCounts } from './roll'
   import type { DiceGroup, Roll } from './types'
 
-  let { title, pending, history, maxDice, theme, onroll, oncomplete }: {
+  let { title, pending, history, maxDice, theme, accent = 'blue', assimilation = false, faceTable = [], initialDice = [],
+    ownRoll, onroll, oncomplete }: {
     title: string
     pending: Roll[]
     history: Roll[]
     maxDice: number
     theme: 'light' | 'dark'
+    accent?: string
+    assimilation?: boolean
+    faceTable?: string[]
+    initialDice?: DiceGroup[]
+    ownRoll?: Roll
     onroll: (dice: DiceGroup[]) => Promise<boolean>
     oncomplete: (roll: Roll) => void
   } = $props()
 
-  const symbols = [
+  const allSymbols = [
     { sides: 4, outline: 'M16 2 30 28H2Z', facets: 'M16 2v18L2 28m14-8 14 8' },
     { sides: 6, outline: 'M16 2 29 9v14l-13 7-13-7V9Z', facets: 'm3 9 13 7 13-7M16 16v14' },
     { sides: 8, outline: 'M16 2 29 16 16 30 3 16Z', facets: 'M3 16h26M16 2l5 14-5 14' },
@@ -22,16 +29,32 @@
     { sides: 20, outline: 'M16 2 29 9v14l-13 7-13-7V9Z', facets: 'M16 7 25 22H7Zm0-5v5M3 9l13-2 13 2M3 23l4-1 9 8 9-8 4 1M3 9l4 13m18 0 4-13' },
     { sides: 100, outline: 'M10 3 20 8 20 19 10 25 1 19 1 8ZM23 12l8 5v8l-8 5-8-5v-3l5-3v-5Z', facets: 'm1 8 9 5 10-5m-10 5v12m10-6 3 2 8-4m-8 4v9' },
   ]
-  let selected = $state<{ id: number; symbol: (typeof symbols)[number] }[]>([])
+  const symbols = $derived(assimilation ? allSymbols.filter(symbol => [6, 10, 12].includes(symbol.sides)) : allSymbols)
+  let selected = $state<{ id: number; symbol: (typeof allSymbols)[number] }[]>([])
   let nextId = 0
+  untrack(() => {
+    for (const { sides, count } of initialDice) {
+      const symbol = symbols.find(item => item.sides === sides)
+      if (symbol) for (let index = 0; index < count && selected.length < maxDice; index++) {
+        selected.push({ id: nextId++, symbol })
+      }
+    }
+  })
   let submitting = $state(false)
+  let selection = $state<{ kept: number[]; limit: number; adjustments: { S: number; A: number; P: number } }>()
+  const ownFaces = $derived(ownRoll ? diceResults(ownRoll).flatMap(group =>
+    (group.symbols ?? []).map(face => ({ sides: group.sides, face }))) : [])
   const selectedSides = $derived(selected.map(die => die.symbol.sides))
   const groups = $derived(symbols.map(({ sides }) => ({
     sides, count: selectedSides.filter(selectedSide => selectedSide === sides).length,
   })))
   const current = $derived(pending[0])
+  $effect(() => {
+    const result = ownRoll
+    selection = result ? { kept: [], limit: 1, adjustments: { S: 0, A: 0, P: 0 } } : undefined
+  })
 
-  function addDie(symbol: (typeof symbols)[number]) {
+  function addDie(symbol: (typeof allSymbols)[number]) {
     if (!current && !submitting && selected.length < maxDice) selected.push({ id: nextId++, symbol })
   }
 
@@ -64,7 +87,7 @@
   })
 </script>
 
-{#snippet dieIcon(symbol: (typeof symbols)[number])}
+{#snippet dieIcon(symbol: (typeof allSymbols)[number])}
   <svg viewBox="0 0 32 32" aria-hidden="true">
     <path d={symbol.outline} fill="var(--dice-body)" stroke="var(--dice-edge)" />
     <path d={symbol.facets} fill="none" stroke="var(--dice-ink)" opacity=".65" />
@@ -91,7 +114,7 @@
       </details>
     </header>
     <div class="roll-table" role="group" aria-label="Tabuleiro de dados">
-      <DiceTray roll={current} {theme} {selectedSides}
+      <DiceTray roll={current} {theme} {accent} {selectedSides} {assimilation} {faceTable}
         onremove={(index) => {
           const die = selected[index]
           if (die) removeDie(die.id)
@@ -117,7 +140,7 @@
       {:else if history[0]}
         {@const result = history[0]}
         <div class="table-caption result-badge">
-          <strong>{result.value}</strong>
+          <strong>{result.assimilation ? rollResult(result) : result.value}</strong>
           <span>{result.author} · {rollExpression(result)}</span>
         </div>
       {:else if !selected.length}
@@ -151,13 +174,50 @@
         {selected.length} de {maxDice} dados selecionados
         {#if selected.length}· Clique num dado flutuante para removê-lo{/if}
       </p>
+      {#if assimilation}<p class="muted">✦ Sucesso · ◆ Adaptação · ▲ Pressão · · Face vazia</p>{/if}
     </form>
+    {#if assimilation && selection && ownFaces.length && !current}
+      {@const kept = selection.kept}
+      <section class="private-result" aria-label="Resultado privado">
+        <h3>Seus dados mantidos</h3>
+        <p class="muted">A seleção e o resultado abaixo só aparecem para você.</p>
+        <label>Limite de dados a manter
+          <input type="number" min="1" max={ownFaces.length} value={selection.limit}
+            onchange={(event) => {
+              if (!selection) return
+              selection.limit = Math.min(ownFaces.length, Math.max(1, Number(event.currentTarget.value) || 1))
+              selection.kept = selection.kept.slice(0, selection.limit)
+            }} />
+        </label>
+        <div class="dice-picker">
+          {#each ownFaces as die, index}
+            <button type="button" class="secondary" aria-pressed={kept.includes(index)}
+              disabled={!kept.includes(index) && kept.length >= selection.limit}
+              onclick={() => {
+                if (!selection) return
+                selection.kept = kept.includes(index) ? kept.filter(item => item !== index) : [...kept, index]
+              }}>d{die.sides} · {faceSymbol(die.face)}</button>
+          {/each}
+        </div>
+        {#if kept.length}
+          <details>
+            <summary>Ajustar símbolos manualmente</summary>
+            <label>Sucessos <input type="number" step="1" bind:value={selection.adjustments.S} /></label>
+            <label>Adaptações <input type="number" step="1" bind:value={selection.adjustments.A} /></label>
+            <label>Pressões <input type="number" step="1" bind:value={selection.adjustments.P} /></label>
+          </details>
+          <p role="status"><strong>{symbolCounts(kept.map(index => ownFaces[index].face), selection.adjustments)}</strong></p>
+        {/if}
+      </section>
+    {/if}
     <p class="sr-only" aria-live="polite">
       {#if history[0]}{history[0].author} · {rollExpression(history[0])} · {rollResult(history[0])}{/if}
     </p>
   </section>
 
 <style>
+  .private-result { display: grid; justify-items: start; gap: .5rem; border-top: 1px solid var(--line); padding: .8rem; }
+  .private-result button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .workbench {
     display: grid;
     grid-template-rows: auto minmax(19rem, 1fr) auto;

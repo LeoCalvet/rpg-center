@@ -18,7 +18,7 @@ export async function request(path: string, options: RequestInit = {}, marker?: 
   return response
 }
 
-export function sendJSON(path: string, body: object, method: 'POST' | 'PATCH' = 'POST', marker?: string | null): Promise<Response> {
+export function sendJSON(path: string, body: object, method: 'POST' | 'PATCH' | 'PUT' = 'POST', marker?: string | null): Promise<Response> {
   return request(path, {
     method,
     headers: { 'Content-Type': 'application/json' },

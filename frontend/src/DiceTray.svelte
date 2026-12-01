@@ -5,9 +5,12 @@
   import type { DiceScene } from './dice-scene'
   import type { Roll } from './types'
 
-  let { roll, theme, selectedSides, onremove, fallback }: {
+  let { roll, theme, accent, assimilation, faceTable, selectedSides, onremove, fallback }: {
     roll?: Roll
     theme: 'light' | 'dark'
+    accent: string
+    assimilation: boolean
+    faceTable: string[]
     selectedSides?: number[]
     onremove?: (index: number) => void
     fallback?: Snippet
@@ -40,15 +43,15 @@
   })
 
   $effect(() => {
-    if (theme) scene?.refreshColors()
+    if (theme && accent) scene?.refreshColors()
   })
 
   $effect(() => {
-    if (selectedSides) scene?.preview(selectedSides)
+    if (selectedSides) scene?.preview(selectedSides, assimilation ? faceTable : undefined)
   })
 
   $effect(() => {
-    if (roll) scene?.play(diceResults(roll), rollDuration)
+    if (roll) scene?.play(diceResults(roll), rollDuration, roll.assimilation ? faceTable : undefined)
   })
 </script>
 

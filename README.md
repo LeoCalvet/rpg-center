@@ -28,6 +28,15 @@ O mapa ocupa o centro da tela, com tokens circulares posicionados sobre a imagem
 - Clique em **Rolar** para lançar os dados sobre uma superfície quadriculada própria. O mapa fica na tela **Mesa**. A câmera acompanha o lançamento e termina com uma vista de cima para mostrar as faces. Sem WebGL ou com movimento reduzido, o resultado continua legível em texto.
 - O botão **Histórico** mostra as rolagens públicas com nome, combinação, valores individuais e soma. Ao abrir ou recarregar a tela, só as rolagens novas são animadas.
 - **Dados privados** abre na mesma aba, só para o mestre. O histórico privado pertence à sessão que fez as rolagens, expira com o fim da sessão ou reinício do servidor e não é gravado no disco.
+- Com **Assimilação** ativo, a opção **Assimilação** em **Dados** permite rolar d6, d10 e d12 com faces de Sucesso, Adaptação e Pressão. A mesa vê o lançamento e o histórico bruto. Quem rolou escolhe os dados mantidos e pode ajustar os símbolos manualmente; essa seleção fica no próprio navegador.
+
+## Sistema de RPG e fichas
+
+- Em **Configurações → Sistema de RPG**, o mestre escolhe o sistema ativo da mesa: **Assimilação** (padrão) ou **Genérico**. Voltar para um sistema recupera suas fichas. Os dados numéricos ficam disponíveis nos dois modos.
+- Cada sistema tem uma cor de destaque Flexoki salva na mesa. O azul é o padrão. Claro e escuro continuam sendo preferências individuais. Em Assimilação, o mestre também pode definir o equilíbrio inicial do Cabo de Guerra e as permissões de equipamentos extras.
+- Com **Assimilação** ativo, cada jogador cria sua ficha pelo link **Ficha**, com o mesmo código individual da mesa. É possível salvar rascunhos e retomar a criação. Com a ficha concluída, **Preparar teste** abre Dados com uma sugestão editável. Registre manualmente as mutações iniciais e combine os Propósitos Coletivos com o grupo.
+- O mestre tem uma biblioteca em **Ficha**. Pode criar personagens, abrir fichas dos jogadores, organizar cartões em pastas e incluir um retrato opcional. A biblioteca de fichas tem pastas próprias, separadas das pastas de tokens.
+- No modo **Genérico**, **Ficha** é exclusiva do mestre. Os módulos podem ser reorganizados, recolhidos, ampliados ou estreitados, com campos de texto e categorias.
 
 ## Chamada
 

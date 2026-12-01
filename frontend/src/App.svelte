@@ -5,13 +5,25 @@
   import Call from './Call.svelte'
   import Dice from './Dice.svelte'
   import Library from './Library.svelte'
-  import type { DiceGroup, Point, Role, Roll, Snapshot, TableView } from './types'
+  import Settings from './RPGSettings.svelte'
+  import Sheets from './Sheets.svelte'
+  import type { DiceGroup, Point, Role, Roll, RPGSettings, Snapshot, TableView } from './types'
 
   let pathname = $state(window.location.pathname)
   const isDicePage = $derived(pathname === '/dados')
   const isPrivateDicePage = $derived(pathname === '/dados/privados')
   const isCallPage = $derived(pathname === '/chamada')
-  const screenTitle = $derived(isCallPage ? 'Chamada' : isPrivateDicePage ? 'Dados privados' : isDicePage ? 'Dados' : 'Mesa')
+  const isSheetPage = $derived(pathname === '/ficha')
+  const isSettingsPage = $derived(pathname === '/configuracoes')
+  const screenTitle = $derived(isSheetPage ? 'Ficha' : isSettingsPage ? 'Configurações' :
+    isCallPage ? 'Chamada' : isPrivateDicePage ? 'Dados privados' : isDicePage ? 'Dados' : 'Mesa')
+  let rpg = $state.raw<RPGSettings>()
+  let faceTable = $state.raw<string[]>([])
+  let assimilation = $state(false)
+  let preparedDice = $state.raw<DiceGroup[]>([])
+  let ownRoll = $state.raw<Roll>()
+  const accent = $derived(rpg?.colors[rpg.system] ?? 'blue')
+  $effect(() => { document.documentElement.dataset.accent = accent })
   let callActive = $state(false)
   const themeKey = 'mesa-rpg-tema'
   const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
@@ -39,7 +51,7 @@
   let actionError = $state('')
   let cursor = 0
   let privateCursor = 0
-  let sessionMarker: string | null = null
+  let sessionMarker = $state<string | null>(null)
   let generation = 0
   let pollEnabled = true
   let pollInFlight: Promise<void> | undefined
@@ -113,6 +125,11 @@
     sessionName = ''
     table = ''
     sessionMarker = null
+    rpg = undefined
+    faceTable = []
+    assimilation = false
+    preparedDice = []
+    ownRoll = undefined
     callActive = false
     accessCode = ''
     loginName = ''
@@ -134,10 +151,27 @@
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     const link = event.currentTarget as HTMLAnchorElement
-    if (link.pathname === pathname) return
-    window.history.pushState(null, '', link.href)
+    goTo(link.pathname)
+  }
+
+  function goTo(path: string) {
+    if (path === pathname) return
+    window.history.pushState(null, '', path)
     window.scrollTo(0, 0)
-    void showScreen(link.pathname)
+    void showScreen(path)
+  }
+
+  function prepareTest(dice: DiceGroup[]) {
+    if (rpg?.system !== 'assimilacao') return
+    preparedDice = dice
+    assimilation = true
+    goTo('/dados')
+  }
+
+  function chooseDiceMode(special: boolean) {
+    if (special === assimilation) return
+    preparedDice = []
+    assimilation = special
   }
 
   function synchronize(): Promise<void> {
@@ -158,8 +192,11 @@
         const response = await request(path)
         const view: TableView = await response.json()
         if (activeGeneration !== generation) return
-        if (isPrivateDicePage && view.role !== 'mestre') {
-          window.location.replace('/dados')
+        if (view.role !== 'mestre' && (isPrivateDicePage || isSettingsPage ||
+            (isSheetPage && view.rpg.system !== 'assimilacao'))) {
+          const destination = isPrivateDicePage ? '/dados' : '/mesa'
+          window.history.replaceState(null, '', destination)
+          void showScreen(destination)
           return
         }
         const marker = response.headers.get(sessionHeader)
@@ -177,6 +214,16 @@
         role = view.role
         sessionName = view.name
         table = view.table
+        if (view.rpg.system !== 'assimilacao') {
+          assimilation = false
+          preparedDice = []
+          ownRoll = undefined
+          if (publicQueue.some(result => result.assimilation)) {
+            publicQueue = publicQueue.filter(result => !result.assimilation)
+          }
+        }
+        rpg = view.rpg
+        if (faceTable.length === 0 && view.assimilationFaces) faceTable = view.assimilationFaces
         maxDice = view.maxDice
         if (view.state) snapshot = view.state
         cursor = view.cursor
@@ -184,7 +231,11 @@
         const publicRolls = view.events.map(event => event.roll)
         const privateRolls = view.private?.rolls ?? []
         if (initial && isDicePage) publicHistory = publicRolls.reverse()
-        else if (publicRolls.length) publicQueue = [...publicQueue, ...publicRolls]
+        else if (publicRolls.length) {
+          const visibleRolls = view.rpg.system === 'assimilacao'
+            ? publicRolls : publicRolls.filter(result => !result.assimilation)
+          publicQueue = [...publicQueue, ...visibleRolls]
+        }
         if (initial && isPrivateDicePage) privateHistory = privateRolls.reverse()
         else if (privateRolls.length) privateQueue = [...privateQueue, ...privateRolls]
         syncError = ''
@@ -298,6 +349,16 @@
     return changeBoard(() => sessionJSON(`/dados/${isPrivate ? 'privados' : 'publicos'}`, { dice }))
   }
 
+  function rollAssimilation(dice: DiceGroup[]) {
+    const activeMarker = sessionMarker
+    return changeBoard(async () => {
+      const response = await sessionJSON('/dados/assimilacao', { dice })
+      const result: Roll = await response.json()
+      if (sessionMarker === activeMarker && rpg?.system === 'assimilacao') ownRoll = result
+      return response
+    })
+  }
+
   function completePublicRoll(result: Roll) {
     publicHistory = [result, ...publicHistory]
     publicQueue = publicQueue.slice(1)
@@ -337,8 +398,12 @@
       <a href="/mesa" aria-current={pathname === '/mesa' ? 'page' : undefined} onclick={navigate}>Mesa</a>
       <a href="/dados" aria-current={isDicePage ? 'page' : undefined} onclick={navigate}>Dados</a>
       <a href="/chamada" aria-current={isCallPage ? 'page' : undefined} onclick={navigate}>Chamada</a>
+      {#if isMaster || rpg?.system === 'assimilacao'}
+        <a href="/ficha" aria-current={isSheetPage ? 'page' : undefined} onclick={navigate}>Ficha</a>
+      {/if}
       {#if isMaster}
         <a href="/dados/privados" aria-current={isPrivateDicePage ? 'page' : undefined} onclick={navigate}>Dados privados</a>
+        <a href="/configuracoes" aria-current={isSettingsPage ? 'page' : undefined} onclick={navigate}>Configurações</a>
       {/if}
     </nav>
     <details class="session-menu" bind:open={menuOpen}>
@@ -375,12 +440,31 @@
   {/if}
 
   {#if snapshot && role && !isCallPage}
-    {#if isPrivateDicePage}
+    {#if isSettingsPage && isMaster && rpg}
+      <Settings settings={rpg} marker={sessionMarker} onsaved={async () => {
+        await pollInFlight
+        await synchronize()
+      }} />
+    {:else if isSheetPage && rpg}
+      {#key rpg.system}
+        <Sheets settings={rpg} {isMaster} marker={sessionMarker} onprepare={prepareTest} />
+      {/key}
+    {:else if isPrivateDicePage}
       <Dice title="Dados privados" pending={privateQueue} history={privateHistory} {maxDice} {theme}
-        onroll={(dice) => roll(dice, true)} oncomplete={completePrivateRoll} />
+        {accent} onroll={(dice) => roll(dice, true)} oncomplete={completePrivateRoll} />
     {:else if isDicePage}
-      <Dice title="Dados" pending={publicQueue} history={publicHistory} {maxDice} {theme}
-        onroll={(dice) => roll(dice, false)} oncomplete={completePublicRoll} />
+      {#if rpg?.system === 'assimilacao'}
+        <div class="dice-modes" role="group" aria-label="Modo de rolagem">
+          <button type="button" class="secondary" aria-pressed={!assimilation} onclick={() => chooseDiceMode(false)}>Numérico</button>
+          <button type="button" class="secondary" aria-pressed={assimilation} onclick={() => chooseDiceMode(true)}>Assimilação</button>
+        </div>
+      {/if}
+      {#key assimilation}
+        <Dice title={assimilation ? 'Dados de Assimilação' : 'Dados'} pending={publicQueue}
+          history={publicHistory.filter(result => Boolean(result.assimilation) === assimilation)} {maxDice} {theme}
+          {accent} {assimilation} {faceTable} initialDice={assimilation ? preparedDice : []} {ownRoll}
+          onroll={assimilation ? rollAssimilation : (dice) => roll(dice, false)} oncomplete={completePublicRoll} />
+      {/key}
     {:else}
       <div class="layout">
         <Board board={snapshot.board} {isMaster} onmove={move} />
@@ -415,6 +499,8 @@
 </main>
 
 <style>
+  .dice-modes { display: flex; gap: .4rem; margin-block-end: .65rem; }
+  .dice-modes button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
   .call-return { display: flex; flex-wrap: wrap; gap: .65rem; margin-block-end: .75rem; }
   .topbar { flex-wrap: wrap; }
   .topbar.master {

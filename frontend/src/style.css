@@ -28,6 +28,15 @@
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
+[data-accent="red"] { --accent: light-dark(#af3029, #e8705f); --accent-hover: light-dark(#942822, #f89a8a); --link: light-dark(#af3029, #e8705f); --dice-edge: light-dark(#6c201c, #af3029); }
+[data-accent="orange"] { --accent: light-dark(#bc5215, #da702c); --accent-hover: light-dark(#9d4310, #ec8b49); --link: light-dark(#9d4310, #ec8b49); --dice-edge: light-dark(#71320d, #bc5215); }
+[data-accent="yellow"] { --accent: light-dark(#8e6b01, #d0a215); --accent-hover: light-dark(#664d01, #dfb431); --link: light-dark(#8e6b01, #dfb431); --dice-edge: light-dark(#664d01, #ad8301); }
+[data-accent="green"] { --accent: light-dark(#536907, #879a39); --accent-hover: light-dark(#3d4c07, #a0af54); --link: light-dark(#536907, #a0af54); --dice-edge: light-dark(#3d4c07, #66800b); }
+[data-accent="cyan"] { --accent: light-dark(#1c6c66, #3aa99f); --accent-hover: light-dark(#164f4a, #5abdac); --link: light-dark(#1c6c66, #5abdac); --dice-edge: light-dark(#164f4a, #24837b); }
+[data-accent="blue"] { --accent: light-dark(#205ea6, #4385be); --accent-hover: light-dark(#1a4f8c, #66a0c8); --link: light-dark(#205ea6, #66a0c8); --dice-edge: light-dark(#163b66, #205ea6); }
+[data-accent="purple"] { --accent: light-dark(#5e409d, #8b7ec8); --accent-hover: light-dark(#4f3685, #a699d0); --link: light-dark(#5e409d, #a699d0); --dice-edge: light-dark(#3c2a62, #5e409d); }
+[data-accent="magenta"] { --accent: light-dark(#a02f6f, #ce5d97); --accent-hover: light-dark(#87285e, #e47da8); --link: light-dark(#a02f6f, #e47da8); --dice-edge: light-dark(#641f46, #a02f6f); }
+
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; }
 main { max-width: 91rem; margin: auto; padding: 1rem clamp(.7rem, 3vw, 2rem) 2rem; }
@@ -35,15 +44,15 @@ h1, h2, h3, p { margin: 0; }
 h1 { font-size: 1.25rem; }
 h2 { font-size: 1.13rem; }
 h3 { font-size: 1rem; }
-button, input, select { font: inherit; }
-button, input, select { border: 1px solid var(--muted); border-radius: .45rem; }
+button, input, select, textarea { font: inherit; border: 1px solid var(--muted); border-radius: .45rem; }
 button { min-height: 2.2rem; padding: .3rem .7rem; background: var(--accent); color: var(--on-accent); font-weight: 650; cursor: pointer; }
 button:hover:not(:disabled):not(.token) { background: var(--accent-hover); }
 button.secondary { background: var(--control); color: var(--text); }
 button.secondary:hover:not(:disabled) { background: var(--control-hover); }
 button:disabled { opacity: .65; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input, select { min-width: 0; min-height: 2.2rem; width: 100%; padding: .3rem .45rem; background: var(--background); color: var(--text); }
+input, select, textarea { min-width: 0; min-height: 2.2rem; width: 100%; padding: .3rem .45rem; background: var(--background); color: var(--text); }
+textarea { resize: vertical; }
 input[type="file"] { font-size: .86rem; }
 input::file-selector-button { font: inherit; color: var(--text); background: var(--control); border: 1px solid var(--muted); border-radius: .25rem; }
 input::file-selector-button:hover { background: var(--control-hover); }

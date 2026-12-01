@@ -68,10 +68,11 @@ type Library struct {
 }
 
 type Roll struct {
-	Sides  int          `json:"sides,omitempty"`
-	Value  int          `json:"value"`
-	Author string       `json:"author,omitempty"`
-	Dice   []DiceResult `json:"dice,omitempty"`
+	Sides        int          `json:"sides,omitempty"`
+	Value        int          `json:"value"`
+	Author       string       `json:"author,omitempty"`
+	Dice         []DiceResult `json:"dice,omitempty"`
+	Assimilation bool         `json:"assimilation,omitempty"`
 }
 
 type DiceGroup struct {
@@ -80,14 +81,16 @@ type DiceGroup struct {
 }
 
 type DiceResult struct {
-	Sides  int   `json:"sides"`
-	Values []int `json:"values"`
+	Sides   int      `json:"sides"`
+	Values  []int    `json:"values"`
+	Symbols []string `json:"symbols,omitempty"`
 }
 
 func (r Roll) clone() Roll {
 	r.Dice = slices.Clone(r.Dice)
 	for i := range r.Dice {
 		r.Dice[i].Values = slices.Clone(r.Dice[i].Values)
+		r.Dice[i].Symbols = slices.Clone(r.Dice[i].Symbols)
 	}
 	return r
 }
@@ -105,16 +108,21 @@ type Snapshot struct {
 }
 
 type View struct {
-	State  *Snapshot `json:"state,omitempty"`
-	Cursor uint64    `json:"cursor"`
-	Events []Event   `json:"events"`
+	RPG               RPGSettings `json:"rpg"`
+	AssimilationFaces []string    `json:"assimilationFaces,omitempty"`
+	State             *Snapshot   `json:"state,omitempty"`
+	Cursor            uint64      `json:"cursor"`
+	Events            []Event     `json:"events"`
 }
 
 type tableState struct {
-	Revision uint64  `json:"revision"`
-	Board    Board   `json:"board"`
-	Library  Library `json:"library"`
-	Rolls    []Roll  `json:"rolls"`
+	Revision     uint64                 `json:"revision"`
+	Board        Board                  `json:"board"`
+	Library      Library                `json:"library"`
+	Rolls        []Roll                 `json:"rolls"`
+	RPG          RPGSettings            `json:"rpg"`
+	Sheets       []Sheet                `json:"sheets,omitempty"`
+	SheetFolders map[RPGSystem][]Folder `json:"sheetFolders,omitempty"`
 }
 
 type Store struct {
@@ -132,7 +140,10 @@ func (s *Store) View(role Role, after *uint64, revision uint64) (View, error) {
 	defer s.mu.RUnlock()
 
 	current := s.state
-	view := View{Cursor: uint64(len(current.Rolls)), Events: []Event{}}
+	view := View{RPG: current.RPG.normalized(), Cursor: uint64(len(current.Rolls)), Events: []Event{}}
+	if view.RPG.System == Assimilation {
+		view.AssimilationFaces = assimilationFaces
+	}
 	// A first visit starts at the current cursor without replaying past rolls.
 	if after != nil && *after <= view.Cursor {
 		view.Events = make([]Event, 0, view.Cursor-*after)

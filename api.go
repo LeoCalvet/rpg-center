@@ -40,6 +40,17 @@ func newAPI(registry *mesa.Registry) http.Handler {
 	mux.HandleFunc("DELETE /api/sessao", a.logout)
 	mux.HandleFunc("GET /api/mesa", a.authorized(false, a.view))
 	mux.HandleFunc("GET /api/chamada", a.authorized(false, a.joinCall))
+	mux.HandleFunc("PUT /api/sistema", a.authorized(true, a.saveRPGSettings))
+	mux.HandleFunc("GET /api/fichas", a.authorized(false, a.listSheets))
+	mux.HandleFunc("GET /api/fichas/regras", a.authorized(false, a.characterRules))
+	mux.HandleFunc("POST /api/fichas", a.authorized(false, a.saveSheet))
+	mux.HandleFunc("GET /api/fichas/{id}", a.authorized(false, a.getSheet))
+	mux.HandleFunc("PUT /api/fichas/{id}", a.authorized(false, a.saveSheet))
+	mux.HandleFunc("GET /api/fichas/{id}/retrato", a.authorized(false, a.sheetPortrait))
+	mux.HandleFunc("POST /api/fichas/{id}/retrato", a.authorized(false, a.saveSheetPortrait))
+	mux.HandleFunc("POST /api/pastas-fichas", a.authorized(true, a.changeSheetFolder))
+	mux.HandleFunc("PATCH /api/pastas-fichas/{id}", a.authorized(true, a.changeSheetFolder))
+	mux.HandleFunc("DELETE /api/pastas-fichas/{id}", a.authorized(true, a.changeSheetFolder))
 	mux.HandleFunc("GET /api/imagens/{id}", a.authorized(false, a.media))
 	mux.HandleFunc("POST /api/fundo", a.authorized(true, a.background))
 	mux.HandleFunc("POST /api/pastas", a.authorized(true, a.createFolder))
@@ -54,6 +65,7 @@ func newAPI(registry *mesa.Registry) http.Handler {
 	mux.HandleFunc("DELETE /api/tokens/{id}/tabuleiro", a.authorized(true, a.removeToken))
 	mux.HandleFunc("POST /api/dados/publicos", a.authorized(false, a.publicRoll))
 	mux.HandleFunc("POST /api/dados/privados", a.authorized(true, a.privateRoll))
+	mux.HandleFunc("POST /api/dados/assimilacao", a.authorized(false, a.assimilationRoll))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -375,8 +387,12 @@ func readRoll(w http.ResponseWriter, r *http.Request) ([]mesa.DiceGroup, error) 
 }
 
 func readJSON[T any](w http.ResponseWriter, r *http.Request) (T, error) {
+	return readLimitedJSON[T](w, r, 4096)
+}
+
+func readLimitedJSON[T any](w http.ResponseWriter, r *http.Request, maximum int64) (T, error) {
 	var input T
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maximum))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&input); err != nil {
 		return input, badInput(err)
@@ -420,6 +436,8 @@ func fail(w http.ResponseWriter, err error) {
 		jsonError(w, http.StatusConflict, mesa.ErrConflict.Error())
 	case errors.Is(err, mesa.ErrFolderNotEmpty), errors.Is(err, mesa.ErrFolderNameInUse):
 		jsonError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, mesa.ErrSheetInvalid):
+		jsonError(w, http.StatusBadRequest, strings.TrimSuffix(err.Error(), ": "+mesa.ErrSheetInvalid.Error()))
 	case errors.Is(err, mesa.ErrInvalid):
 		// Decode errors may quote arbitrary client input. Only expose domain messages.
 		jsonError(w, http.StatusBadRequest, "dados inválidos; confira os campos ou o formato e tamanho da imagem")
