@@ -6,8 +6,10 @@
   import Library from './Library.svelte'
   import type { DiceGroup, Point, Role, Roll, Snapshot, TableView } from './types'
 
-  const diceWindow = new URLSearchParams(window.location.search).has('dados')
-  const boardURL = window.location.pathname
+  const pathname = window.location.pathname
+  const isDicePage = pathname === '/dados'
+  const isPrivateDicePage = pathname === '/dados/privados'
+  const screenTitle = isPrivateDicePage ? 'Dados privados' : isDicePage ? 'Dados' : 'Mesa'
   const themeKey = 'mesa-rpg-tema'
   const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
 
@@ -117,19 +119,21 @@
     const initial = !snapshot
     const query = new URLSearchParams()
     if (snapshot) {
-      query.set('after', String(cursor))
+      if (isDicePage) query.set('after', String(cursor))
       query.set('revision', String(snapshot.revision))
     }
-    if (diceWindow) {
-      if (initial) query.set('after', '0')
-      query.set('privateAfter', String(privateCursor))
-    }
+    if (initial && isDicePage) query.set('after', '0')
+    if (isPrivateDicePage) query.set('privateAfter', String(privateCursor))
     const path = query.size ? `/mesa?${query}` : '/mesa'
     pollInFlight = (async () => {
       try {
         const response = await request(path)
         const view: TableView = await response.json()
         if (activeGeneration !== generation) return
+        if (isPrivateDicePage && view.role !== 'mestre') {
+          window.location.replace('/dados')
+          return
+        }
         const marker = response.headers.get(sessionHeader)
         if (role && (role !== view.role || sessionMarker !== marker)) {
           resetSession()
@@ -151,13 +155,10 @@
         if (view.private) privateCursor = view.private.cursor
         const publicRolls = view.events.map(event => event.roll)
         const privateRolls = view.private?.rolls ?? []
-        if (initial && diceWindow) {
-          publicHistory = publicRolls.reverse()
-          privateHistory = privateRolls.reverse()
-        } else {
-          if (publicRolls.length) publicQueue = [...publicQueue, ...publicRolls]
-          if (privateRolls.length) privateQueue = [...privateQueue, ...privateRolls]
-        }
+        if (initial && isDicePage) publicHistory = publicRolls.reverse()
+        else if (publicRolls.length) publicQueue = [...publicQueue, ...publicRolls]
+        if (initial && isPrivateDicePage) privateHistory = privateRolls.reverse()
+        else if (privateRolls.length) privateQueue = [...privateQueue, ...privateRolls]
         syncError = ''
         connecting = false
       } catch (error) {
@@ -202,16 +203,6 @@
     menuOpen = false
     renameOpen = false
     menuSummary?.focus()
-  }
-
-  function openDice(event: MouseEvent) {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-    const link = event.currentTarget as HTMLAnchorElement
-    const popup = window.open(link.href, '_blank', 'popup,width=720,height=760')
-    if (!popup) return // Let the browser open the link in a tab.
-    closeMenu(event)
-    popup.opener = null
-    popup.focus()
   }
 
   async function showNameForm() {
@@ -280,7 +271,7 @@
   }
 
   function completePublicRoll(result: Roll) {
-    publicHistory = diceWindow ? [result, ...publicHistory] : [result]
+    publicHistory = [result, ...publicHistory]
     publicQueue = publicQueue.slice(1)
   }
 
@@ -308,26 +299,22 @@
   </label>
 {/snippet}
 
-{#snippet publicDice()}
-  <Dice title="Dados públicos" pending={publicQueue} history={publicHistory} {maxDice} {theme}
-    onroll={diceWindow ? (dice) => roll(dice, false) : undefined} oncomplete={completePublicRoll} />
-{/snippet}
-
-<header class="topbar">
+<header class="topbar" class:master={isMaster}>
   <div class="brand">
     <span class="sigil" aria-hidden="true">✦</span>
-    <h1>{table ? `${diceWindow ? 'Dados' : 'Mesa'}: ${table}` : diceWindow ? 'Dados da mesa' : 'Mesa de RPG'}</h1>
+    <h1>{table ? `${screenTitle}: ${table}` : screenTitle === 'Mesa' ? 'Mesa de RPG' : screenTitle}</h1>
   </div>
   {#if role}
+    <nav aria-label="Telas da mesa" class="screen-nav">
+      <a href="/mesa" aria-current={pathname === '/mesa' ? 'page' : undefined}>Mesa</a>
+      <a href="/dados" aria-current={isDicePage ? 'page' : undefined}>Dados</a>
+      {#if isMaster}
+        <a href="/dados/privados" aria-current={isPrivateDicePage ? 'page' : undefined}>Dados privados</a>
+      {/if}
+    </nav>
     <details class="session-menu" bind:open={menuOpen}>
       <summary bind:this={menuSummary}>{sessionName}</summary>
-      <nav aria-label="Menu da mesa" class="menu-options">
-        <a href={boardURL} aria-current={diceWindow ? undefined : 'page'} onclick={diceWindow ? undefined : closeMenu}>Mesa</a>
-        {#if diceWindow}
-          <a href="?dados" aria-current="page" onclick={closeMenu}>Dados</a>
-        {:else}
-          <a href="?dados" target="_blank" rel="noopener" onclick={openDice}>Dados</a>
-        {/if}
+      <div class="menu-options">
         {#if !isMaster}
           <button type="button" class="secondary" onclick={showNameForm}>Alterar nome</button>
           {#if renameOpen}
@@ -340,7 +327,7 @@
         {/if}
         {@render themeControl()}
         <button type="button" class="secondary" onclick={logout} disabled={busy}>Sair</button>
-      </nav>
+      </div>
     </details>
   {:else}
     {@render themeControl()}
@@ -352,22 +339,15 @@
   {#if actionError}<p class="banner" role="alert">{actionError}</p>{/if}
 
   {#if snapshot && role}
-    {#if diceWindow}
-      <div class:master={isMaster}>
-        <div class="dice-layout">
-          {@render publicDice()}
-          {#if isMaster}
-            <Dice title="Dados privados" pending={privateQueue} history={privateHistory} {maxDice} {theme}
-              onroll={(dice) => roll(dice, true)} oncomplete={completePrivateRoll} />
-          {/if}
-        </div>
-      </div>
+    {#if isPrivateDicePage}
+      <Dice title="Dados privados" pending={privateQueue} history={privateHistory} {maxDice} {theme}
+        onroll={(dice) => roll(dice, true)} oncomplete={completePrivateRoll} />
+    {:else if isDicePage}
+      <Dice title="Dados" pending={publicQueue} history={publicHistory} {maxDice} {theme}
+        onroll={(dice) => roll(dice, false)} oncomplete={completePublicRoll} />
     {:else}
       <div class="layout" class:master={isMaster}>
-        <div class="table">
-          <Board board={snapshot.board} {isMaster} onmove={move} />
-          {@render publicDice()}
-        </div>
+        <Board board={snapshot.board} {isMaster} onmove={move} />
         {#if isMaster && snapshot.library && snapshot.tokenSizeOptions}
           <Library library={snapshot.library} tokens={snapshot.board.tokens} tokenSizeOptions={snapshot.tokenSizeOptions}
             onsetbackground={(image) => changeBoard(() => request('/fundo', { method: 'POST', body: image }, sessionMarker))}
@@ -399,7 +379,31 @@
 </main>
 
 <style>
+  .topbar { flex-wrap: wrap; }
+  .topbar.master {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
   .brand h1 { overflow-wrap: anywhere; }
+  .screen-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem;
+    margin-inline-end: auto;
+    padding-inline-start: .65rem;
+    border-inline-start: 1px solid var(--muted);
+  }
+  .screen-nav a { padding: .45rem .65rem; border-radius: .45rem; }
+  .screen-nav a[aria-current] { background: var(--control); color: var(--text); font-weight: 650; }
+  .screen-nav a:hover, .session-menu summary:hover { background: var(--control-hover); }
+  .topbar.master .sigil, .topbar.master .screen-nav a { color: inherit; }
+  .topbar.master .screen-nav, .topbar.master .session-menu summary { border-color: currentColor; }
+  .topbar.master .session-menu summary { background: var(--accent); }
+  .topbar.master .screen-nav a[aria-current],
+  .topbar.master .screen-nav a:hover,
+  .topbar.master .session-menu summary:hover { background: var(--accent-hover); }
+  .topbar.master .screen-nav a:focus-visible,
+  .topbar.master .session-menu summary:focus-visible { outline-color: currentColor; }
   .session-menu { position: relative; min-width: 0; }
   .session-menu summary {
     cursor: pointer;
@@ -420,15 +424,12 @@
     padding: .65rem;
     display: grid;
     gap: .45rem;
+    color: var(--text);
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: .45rem;
     box-shadow: 0 2px 7px var(--shadow);
   }
-  .menu-options a { padding: .45rem .65rem; border-radius: .45rem; }
-  .menu-options a[aria-current] { background: var(--control); font-weight: 650; }
-  .menu-options a:hover, .session-menu summary:hover { background: var(--control-hover); }
-  .menu-options a:hover { color: var(--text); }
   .rename-form { display: grid; gap: .35rem; }
   .theme-choice { display: grid; gap: .25rem; }
 </style>

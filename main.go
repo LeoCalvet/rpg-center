@@ -44,17 +44,35 @@ func main() {
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(os.DirFS(frontend)),
 			Middleware: func(next http.Handler) http.Handler {
-				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
-						api.ServeHTTP(w, r)
-						return
-					}
-					next.ServeHTTP(w, r)
-				})
+				return routeRequests(api, next)
 			},
 		},
 	})
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func routeRequests(api, assets http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
+			api.ServeHTTP(w, r)
+			return
+		}
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			switch r.URL.Path {
+			case "/":
+				destination := "/mesa"
+				if r.URL.Query().Has("dados") {
+					destination = "/dados"
+				}
+				http.Redirect(w, r, destination, http.StatusFound)
+				return
+			case "/mesa", "/dados", "/dados/privados":
+				r = r.Clone(r.Context())
+				r.URL.Path = "/"
+			}
+		}
+		assets.ServeHTTP(w, r)
+	})
 }
