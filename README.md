@@ -41,10 +41,12 @@ O mapa ocupa o centro da tela, com tokens circulares posicionados sobre a imagem
 ## Chamada
 
 - Abra **Chamada** e clique em **Entrar na chamada**. Microfone e câmera começam desligados. Na grade, o contorno destaca quem está falando; os cartões indicam o estado de cada dispositivo.
+- A câmera captura em até 320 × 240 pixels e até 8 quadros por segundo. Quando o navegador aceita o ajuste, o teto de vídeo é de 120 kbit/s por conexão com outro participante. A banda total varia com o número de participantes, o áudio, a rede e o overhead dos protocolos.
 - O mestre pode silenciar o microfone ou desligar a câmera de outro participante. A pessoa continua ouvindo e pode religar os próprios dispositivos a qualquer momento.
 - O chat só envia mensagens a quem está na chamada daquela mesa naquele momento. Ele não é gravado nem recuperado ao sair e entrar novamente.
 - Ao navegar para **Mesa** ou **Dados** na mesma aba, a chamada continua ativa. Use **Voltar à chamada** para ver a grade e o chat. Recarregar ou fechar a aba encerra a conexão.
-- Câmera e microfone precisam de HTTPS ou `localhost`. O servidor usa WebSocket para a sinalização e WebRTC entre os navegadores para áudio e vídeo. Algumas redes precisam de um relay TURN; configure `MESA_ICE_SERVERS` no ambiente do servidor ou do Docker Compose com uma lista JSON de servidores ICE. Exemplo: `[{"urls":["stun:stun.l.google.com:19302"]},{"urls":["turns:turn.exemplo.com:5349"],"username":"mesa","credential":"…"}]`. Use credenciais próprias para o relay. A configuração padrão usa apenas STUN.
+- Câmera e microfone precisam de HTTPS ou `localhost`. O servidor usa WebSocket para a sinalização e WebRTC entre os navegadores para áudio e vídeo. A configuração padrão usa apenas STUN. Em redes que exigem um relay TURN, o áudio e o vídeo podem não conectar com esse padrão. `MESA_ICE_SERVERS`, no ambiente do servidor ou do Docker Compose, recebe uma lista JSON de servidores ICE. Exemplo: `[{"urls":["stun:stun.l.google.com:19302"]},{"urls":["turns:turn.exemplo.com:5349"],"username":"mesa","credential":"…"}]`. Para usar um relay, são necessárias credenciais próprias.
+- Reduzir o vídeo diminui o tráfego, mas não impede cobrança se o TURN da Cloudflare estiver em uso. A [Cloudflare cobra US$ 0,05 por GB de saída](https://developers.cloudflare.com/realtime/sfu/platform/pricing/) acima de 1.000 GB por mês, franquia compartilhada entre TURN e SFU. O volume medido inclui o [overhead do TURN](https://developers.cloudflare.com/realtime/turn/faq/).
 
 ## Base técnica
 
@@ -206,6 +208,8 @@ npm --prefix frontend run build
 ```
 
 Os testes Go cobrem acessos individuais, revogação, isolamento de estado, mídia e rolagens entre mesas e recuperação de dados após reinício. Também cobrem o registro da mesa legada sem regravar seus arquivos.
+
+Para testar o teto do vídeo no navegador, rode `npm exec -- vite --host localhost` em `frontend/` e abra `/tests/call-media.html` no endereço indicado pelo Vite.
 
 ponytail: um registro JSON local lido a cada requisição autenticada; a leitura cresce com o número de acessos; reavalie se começar a atrasar o polling.
 

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Teste de mídia da chamada</title>
+<pre id="result">Executando…</pre>
+<script type="module">
+  import { CallPeer } from '../src/call-media.ts'
+
+  const result = document.querySelector('#result')
+  const canvas = document.createElement('canvas')
+  const camera = canvas.captureStream(8).getVideoTracks()[0]
+  const replacement = camera.clone()
+  let offer
+  let answer
+  const offerer = new CallPeer([], signal => {
+    if ('description' in signal) offer = signal
+  }, () => {})
+  const answerer = new CallPeer([], signal => {
+    if ('description' in signal) answer = signal
+  }, () => {})
+
+  function sender(peer, kind) {
+    return peer.connection.getTransceivers().find(item => item.receiver.track.kind === kind).sender
+  }
+
+  const failures = []
+  function expect(stage, actual, expected) {
+    if (actual !== expected) failures.push(`${stage}: esperado ${expected}, obtido ${actual}`)
+  }
+
+  function expectBitrate(stage, peer) {
+    expect(stage, sender(peer, 'video').getParameters().encodings[0]?.maxBitrate, 120_000)
+  }
+
+  try {
+    await offerer.offer({})
+    await answerer.receive(offer, { camera })
+    await offerer.receive(answer, {})
+    expect('câmera desligada ao entrar', sender(offerer, 'video').track, null)
+    expect('câmera ligada antes da resposta', sender(answerer, 'video').track, camera)
+    expectBitrate('oferta com câmera desligada', offerer)
+    expectBitrate('resposta com câmera ligada', answerer)
+    expect('áudio sem teto de vídeo', sender(answerer, 'audio').getParameters().encodings[0]?.maxBitrate, undefined)
+
+    await offerer.replace('camera', camera)
+    expect('ativação tardia', sender(offerer, 'video').track, camera)
+    expectBitrate('após ativação tardia', offerer)
+    await answerer.replace('camera', null)
+    expect('câmera desligada', sender(answerer, 'video').track, null)
+    await answerer.replace('camera', replacement)
+    expect('câmera religada', sender(answerer, 'video').track, replacement)
+    expectBitrate('após religar', answerer)
+
+    if (failures.length) throw new Error(failures.join('\n'))
+    result.dataset.status = 'passed'
+    result.textContent = 'Passou: oferta, resposta, áudio e alternância da câmera.'
+  } catch (error) {
+    result.dataset.status = 'failed'
+    result.textContent = error.stack
+  } finally {
+    offerer.close()
+    answerer.close()
+    camera.stop()
+    replacement.stop()
+  }
+</script>
+</html>

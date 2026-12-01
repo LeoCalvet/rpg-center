@@ -177,7 +177,14 @@
       if (!active || tracks[device]) return
       try {
         await audioContext?.resume().catch(() => undefined)
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: device === 'mic', video: device === 'camera' })
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: device === 'mic',
+          video: device === 'camera' && {
+            width: { max: 320 },
+            height: { max: 240 },
+            frameRate: { max: 8 },
+          },
+        })
         const [track] = stream.getTracks()
         if (!active || deviceVersion[device] !== version) {
           track.stop()

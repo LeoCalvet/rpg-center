@@ -4,6 +4,8 @@ export type Device = 'mic' | 'camera'
 export type Signal = { description: RTCSessionDescriptionInit } | { candidate: RTCIceCandidateInit }
 export type Tracks = Partial<Record<Device, MediaStreamTrack>>
 
+const cameraMaxBitrate = 120_000
+
 export const mediaElement: Action<HTMLMediaElement, MediaStream> = (element, stream) => {
   element.srcObject = stream
   return { destroy: () => { element.srcObject = null } }
@@ -31,13 +33,21 @@ export class CallPeer {
 
   private async describe(description: RTCSessionDescriptionInit) {
     await this.connection.setLocalDescription(description)
+    if (description.type === 'answer') await this.limitCameraBitrate()
     if (this.connection.localDescription) this.signals({ description: this.connection.localDescription.toJSON() })
   }
 
   async offer(tracks: Tracks) {
-    for (const device of ['mic', 'camera'] as const) {
-      const media = device === 'mic' ? 'audio' : 'video'
-      this.senders[device] = this.connection.addTransceiver(tracks[device] ?? media, { direction: 'sendrecv' }).sender
+    this.senders.mic = this.connection.addTransceiver(tracks.mic ?? 'audio', { direction: 'sendrecv' }).sender
+    const camera = tracks.camera ?? 'video'
+    try {
+      this.senders.camera = this.connection.addTransceiver(camera, {
+        direction: 'sendrecv',
+        sendEncodings: [{ maxBitrate: cameraMaxBitrate }],
+      }).sender
+    } catch {
+      // Retry the bitrate after negotiation if the browser rejects sendEncodings.
+      this.senders.camera = this.connection.addTransceiver(camera, { direction: 'sendrecv' }).sender
     }
     await this.describe(await this.connection.createOffer())
   }
@@ -61,11 +71,29 @@ export class CallPeer {
         await transceiver.sender.replaceTrack(tracks[device] ?? null)
       }
       await this.describe(await this.connection.createAnswer())
+    } else {
+      await this.limitCameraBitrate()
     }
   }
 
   async replace(device: Device, track: MediaStreamTrack | null) {
     await this.senders[device]?.replaceTrack(track)
+    if (device === 'camera' && track) await this.limitCameraBitrate()
+  }
+
+  private async limitCameraBitrate() {
+    const sender = this.senders.camera
+    if (!sender) return
+    try {
+      const parameters = sender.getParameters()
+      const encoding = parameters.encodings?.[0]
+      if (encoding && encoding.maxBitrate !== cameraMaxBitrate) {
+        encoding.maxBitrate = cameraMaxBitrate
+        await sender.setParameters(parameters)
+      }
+    } catch {
+      // The camera still uses reduced capture settings if the sender rejects the limit.
+    }
   }
 
   close() {
