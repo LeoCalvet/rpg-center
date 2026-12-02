@@ -145,11 +145,10 @@
     if (activeGeneration === generation) await synchronize()
   }
 
-  function navigate(event: MouseEvent, fromMenu = false) {
+  function navigate(event: MouseEvent) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     const link = event.currentTarget as HTMLAnchorElement
-    if (fromMenu) closeMenu()
     goTo(link.pathname)
   }
 
@@ -395,6 +394,7 @@
     <nav aria-label="Telas da mesa" class="screen-nav">
       <a href="/mesa" aria-current={pathname === '/mesa' ? 'page' : undefined} onclick={navigate}>Mesa</a>
       <a href="/dados" aria-current={isDicePage ? 'page' : undefined} onclick={navigate}>Dados</a>
+      <a href="/chamada" aria-current={isCallPage ? 'page' : undefined} onclick={navigate}>Chamada</a>
       {#if isMaster || rpg?.system === 'assimilacao'}
         <a href="/ficha" aria-current={isSheetPage ? 'page' : undefined} onclick={navigate}>Ficha</a>
       {/if}
@@ -406,7 +406,6 @@
     <details class="session-menu" bind:open={menuOpen}>
       <summary bind:this={menuSummary}>{sessionName}</summary>
       <div class="menu-options">
-        <a href="/chamada" aria-current={isCallPage ? 'page' : undefined} onclick={(event) => navigate(event, true)}>Chamada</a>
         {#if !isMaster}
           <button type="button" class="secondary" onclick={showNameForm}>Alterar nome</button>
           {#if renameOpen}
