@@ -169,7 +169,7 @@ networks:
     name: mesa-rpg_default
 ```
 
-Nesse caso, use `http://mesa:8080` como destino. Passe ao grupo a URL pública com HTTPS e mantenha `/api/*` fora de regras de cache da Cloudflare. Nenhuma rota foi criada ou testada num domínio real.
+Nesse caso, use `http://mesa:8080` como destino. Passe ao grupo a URL pública com HTTPS e mantenha `/api/*` fora de regras de cache da Cloudflare.
 
 ## Persistência e backup
 
@@ -195,6 +195,30 @@ docker run --rm -i --mount type=volume,src=mesa-rpg-restaurado,dst=/dados alpine
 Pare a mesa com `docker compose stop`, troque `volumes.dados.name` em `compose.yaml` para `mesa-rpg-restaurado` e inicie com `docker compose up -d --build`. O volume anterior continua disponível.
 
 Sem Docker, pare o servidor e arquive todo o `MESA_DATA_DIR`. O backup inclui os digests; os códigos em texto não podem ser recuperados do volume.
+
+## Trocar o computador que hospeda a mesa
+
+A aplicação e os dados ficam no seu computador. Você pode trocar de máquina sem contratar hospedagem na nuvem.
+
+1. No computador novo, instale o Docker com o plugin Compose 2.30 ou posterior e clone este repositório. Rode os comandos na raiz do projeto. Só recrie o `.env` se precisar de alguma configuração local, como `MESA_ICE_SERVERS`. Mantenha os tokens do túnel e os códigos de acesso fora do Git.
+2. Prepare um volume novo e vazio. Use o nome padrão `mesa-rpg-dados` se estiver livre, assim o Compose já aponta para ele. Se estiver ocupado, escolha outro nome e ajuste `volumes.dados.name` no `compose.yaml` local.
+   - Para começar do zero, use o comando de criação do volume em [Iniciar no Docker](#iniciar-no-docker).
+   - Para levar as mesas existentes, pare a aplicação no computador antigo e copie o volume inteiro com os comandos de [Persistência e backup](#persistência-e-backup). Pule o `docker compose start`: mantenha a aplicação antiga parada e não administre códigos ali depois da cópia. Transfira o arquivo para o computador novo e siga os comandos de restauração, usando o nome escolhido no lugar de `mesa-rpg-restaurado`.
+
+   O backup leva as mesas, as imagens, o histórico público de rolagens, as fichas e os digests do registro de acessos. Os códigos existentes continuam válidos, mas as sessões expiram e todos precisam entrar de novo.
+
+3. Inicie a aplicação como em [Iniciar no Docker](#iniciar-no-docker) e, no computador novo, confira se `/health` responde:
+
+   ```bash
+   curl -f http://127.0.0.1:8081/health
+   ```
+
+   Abra `http://localhost:8081` e entre com um código existente. Se começou do zero, [crie a mesa e emita os códigos](#administrar-mesas-e-códigos) antes de testar o login.
+4. Para manter `https://rpg.calvet.dev.br`, instale o conector `cloudflared` no computador novo. Siga [Apontar o Cloudflare Tunnel existente](#apontar-o-cloudflare-tunnel-existente) para publicar o endereço inteiro, com destino `http://127.0.0.1:8081` se o conector roda no host ou `http://mesa:8080` se ele está na mesma rede Compose da mesa. O túnel usa uma conexão de saída, sem exigir IP público fixo nem redirecionamento de portas no roteador para o site.
+   - Se reutilizar um túnel exclusivo da mesa, pare o conector antigo antes de ativar o novo. Não deixe dois conectores do mesmo túnel ativos apontando para cópias diferentes da mesa.
+   - Se o túnel antigo também atende outros serviços, prefira criar um túnel dedicado à mesa no computador novo. Mova só a rota de `rpg.calvet.dev.br` para o túnel novo e confira se o [CNAME do subdomínio](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/routing-to-tunnel/dns/) aponta para ele. Deixe o conector antigo atendendo os outros serviços.
+
+O túnel HTTP do site leva a sinalização da chamada. Áudio e vídeo usam conexões WebRTC separadas. Teste a chamada ao trocar de computador ou de rede antes de ativar um relay ou outra solução de mídia. O site não exige Cloudflare Realtime pago e o LiveKit ainda não faz parte do projeto.
 
 ## Verificações
 
