@@ -8,7 +8,7 @@
 
   const result = document.querySelector('#result')
   const canvas = document.createElement('canvas')
-  const camera = canvas.captureStream(8).getVideoTracks()[0]
+  const camera = canvas.captureStream(30).getVideoTracks()[0]
   const replacement = camera.clone()
   let offer
   let answer
@@ -29,7 +29,7 @@
   }
 
   function expectBitrate(stage, peer) {
-    expect(stage, sender(peer, 'video').getParameters().encodings[0]?.maxBitrate, 120_000)
+    expect(stage, sender(peer, 'video').getParameters().encodings[0]?.maxBitrate, 2_500_000)
   }
 
   try {

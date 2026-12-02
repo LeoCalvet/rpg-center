@@ -41,7 +41,7 @@ O mapa ocupa o centro da tela, com tokens circulares posicionados sobre a imagem
 ## Chamada
 
 - Mestres e jogadores podem entrar na chamada da própria mesa e usar seu chat. Abra **Chamada** na barra superior e clique em **Entrar na chamada**. Microfone e câmera começam desligados. Na grade, o contorno destaca quem está falando; os cartões indicam o estado de cada dispositivo.
-- A câmera captura em até 320 × 240 pixels e até 8 quadros por segundo. Quando o navegador aceita o ajuste, o teto de vídeo é de 120 kbit/s por conexão com outro participante. A banda total varia com o número de participantes, o áudio, a rede e o overhead dos protocolos.
+- A qualidade preferida da câmera é 1280 × 720 pixels (720p) a 30 quadros por segundo. Quando o navegador aceita o ajuste, o teto de vídeo é de 2,5 Mbit/s por conexão com outro participante. A qualidade real pode baixar conforme a câmera ou a rede. A banda total varia com o número de participantes, o áudio e o overhead dos protocolos.
 - O mestre pode silenciar o microfone ou desligar a câmera de outro participante. A pessoa continua ouvindo e pode religar os próprios dispositivos a qualquer momento.
 - O chat só envia mensagens a quem está na chamada daquela mesa naquele momento. Ele não é gravado nem recuperado ao sair e entrar novamente.
 - Ao navegar para **Mesa** ou **Dados** na mesma aba, a chamada continua ativa. Use **Chamada** na barra superior para voltar à grade e ao chat. Recarregar ou fechar a aba encerra a conexão.

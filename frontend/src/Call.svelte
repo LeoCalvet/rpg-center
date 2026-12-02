@@ -180,9 +180,9 @@
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: device === 'mic',
           video: device === 'camera' && {
-            width: { max: 320 },
-            height: { max: 240 },
-            frameRate: { max: 8 },
+            width: { ideal: 1280, max: 1280 },
+            height: { ideal: 720, max: 720 },
+            frameRate: { ideal: 30, max: 30 },
           },
         })
         const [track] = stream.getTracks()

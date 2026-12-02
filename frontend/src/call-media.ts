@@ -4,7 +4,7 @@ export type Device = 'mic' | 'camera'
 export type Signal = { description: RTCSessionDescriptionInit } | { candidate: RTCIceCandidateInit }
 export type Tracks = Partial<Record<Device, MediaStreamTrack>>
 
-const cameraMaxBitrate = 120_000
+const cameraMaxBitrate = 2_500_000
 
 export const mediaElement: Action<HTMLMediaElement, MediaStream> = (element, stream) => {
   element.srcObject = stream
@@ -92,7 +92,7 @@ export class CallPeer {
         await sender.setParameters(parameters)
       }
     } catch {
-      // The camera still uses reduced capture settings if the sender rejects the limit.
+      // The capture limits still apply if the sender rejects the bitrate.
     }
   }
 
