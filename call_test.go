@@ -13,48 +13,38 @@ import (
 	"github.com/coder/websocket/wsjson"
 )
 
-func TestCallRequiresMasterSession(t *testing.T) {
+func TestCallRequiresAuthenticatedSession(t *testing.T) {
 	registry := mesa.NewRegistry(t.TempDir())
 	createTestTable(t, registry, "vale")
-	playerCode := issueTestCode(t, registry, "vale", "jogador")
 	server := serveTestRegistry(t, registry)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	url := strings.Replace(server.URL, "https://", "wss://", 1) + "/api/chamada"
 
-	denied := func(t *testing.T, client *http.Client, status int) {
-		t.Helper()
-		conn, response, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: client})
-		if conn != nil {
-			_ = conn.CloseNow()
-		}
-		if err == nil || response == nil || response.StatusCode != status {
-			t.Fatalf("esperava status %d na chamada: %v (%v)", status, err, response)
-		}
+	client := testClient(t, server)
+	conn, response, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: client})
+	if conn != nil {
+		_ = conn.CloseNow()
 	}
-	t.Run("sem sessão", func(t *testing.T) {
-		denied(t, testClient(t, server), http.StatusUnauthorized)
-	})
-	t.Run("jogador autenticado", func(t *testing.T) {
-		player := testClient(t, server)
-		login(t, player, server.URL, playerCode, "Lia", http.StatusNoContent)
-		denied(t, player, http.StatusForbidden)
-	})
+	if err == nil || response == nil || response.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("esperava status %d na chamada: %v (%v)", http.StatusUnauthorized, err, response)
+	}
 }
 
-func TestCallIsolatesTablesAndLetsParticipantsReenableMedia(t *testing.T) {
+func TestCallLetsPlayersJoinChatAndReenableMedia(t *testing.T) {
 	registry := mesa.NewRegistry(t.TempDir())
 	masterCode := createTestTable(t, registry, "vale")
+	playerCode := issueTestCode(t, registry, "vale", "jogador")
 	otherCode := createTestTable(t, registry, "porto")
 	server := serveTestRegistry(t, registry)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	url := strings.Replace(server.URL, "https://", "wss://", 1) + "/api/chamada"
 
-	connect := func(code string) (*websocket.Conn, map[string]json.RawMessage) {
+	connect := func(code, name string) (*websocket.Conn, map[string]json.RawMessage) {
 		t.Helper()
 		client := testClient(t, server)
-		login(t, client, server.URL, code, "", http.StatusNoContent)
+		login(t, client, server.URL, code, name, http.StatusNoContent)
 		conn, response, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: client})
 		if err != nil {
 			t.Fatalf("conectar à chamada: %v (%v)", err, response)
@@ -62,8 +52,12 @@ func TestCallIsolatesTablesAndLetsParticipantsReenableMedia(t *testing.T) {
 		t.Cleanup(func() { _ = conn.CloseNow() })
 		return conn, receiveCall(t, ctx, conn, "ready")
 	}
-	master, _ := connect(masterCode)
-	peer, ready := connect(masterCode)
+	master, masterReady := connect(masterCode, "")
+	var masterID string
+	if err := json.Unmarshal(masterReady["id"], &masterID); err != nil || masterID == "" {
+		t.Fatalf("identidade do mestre na chamada: %s", masterReady["id"])
+	}
+	peer, ready := connect(playerCode, "Lia")
 	var peerID string
 	if err := json.Unmarshal(ready["id"], &peerID); err != nil || peerID == "" {
 		t.Fatalf("identidade da chamada: %s", ready["id"])
@@ -75,10 +69,10 @@ func TestCallIsolatesTablesAndLetsParticipantsReenableMedia(t *testing.T) {
 		Role mesa.Role
 	}
 	if err := json.Unmarshal(joined["participant"], &joinedPeer); err != nil ||
-		joinedPeer.ID != peerID || joinedPeer.Name != "Mestre" || joinedPeer.Role != mesa.RoleMaster {
+		joinedPeer.ID != peerID || joinedPeer.Name != "Lia" || joinedPeer.Role != mesa.RolePlayer {
 		t.Fatalf("participante que entrou: %s", joined["participant"])
 	}
-	other, otherReady := connect(otherCode)
+	other, otherReady := connect(otherCode, "")
 	var roster []json.RawMessage
 	if err := json.Unmarshal(otherReady["participants"], &roster); err != nil || len(roster) != 0 {
 		t.Fatalf("participantes de outra mesa: %s", otherReady["participants"])
@@ -98,7 +92,7 @@ func TestCallIsolatesTablesAndLetsParticipantsReenableMedia(t *testing.T) {
 	if event := receiveCall(t, ctx, other, "chat"); string(event["text"]) != `"Porto"` {
 		t.Fatalf("chat de outra mesa: %s", event["text"])
 	}
-	send(peer, map[string]any{"type": "moderate", "target": peerID, "device": "camera"})
+	send(peer, map[string]any{"type": "moderate", "target": masterID, "device": "camera"})
 	receiveCall(t, ctx, peer, "error")
 	send(other, map[string]any{"type": "moderate", "target": peerID, "device": "camera"})
 	receiveCall(t, ctx, other, "error")
@@ -115,7 +109,7 @@ func TestCallIsolatesTablesAndLetsParticipantsReenableMedia(t *testing.T) {
 	receiveCall(t, ctx, peer, "media")
 	send(peer, map[string]any{"type": "chat", "text": "Ainda estou ouvindo."})
 	event = receiveCall(t, ctx, master, "chat")
-	if string(event["text"]) != `"Ainda estou ouvindo."` || string(event["name"]) != `"Mestre"` {
+	if string(event["text"]) != `"Ainda estou ouvindo."` || string(event["name"]) != `"Lia"` {
 		t.Fatalf("mensagem inesperada: %v", event)
 	}
 	receiveCall(t, ctx, peer, "chat")

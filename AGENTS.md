@@ -30,7 +30,7 @@ Leia o [README.md](README.md) para entender o escopo da mesa e a estrutura do pr
 1. O mestre escolhe o fundo do tabuleiro, cria tokens circulares de personagens ou objetos com imagens de sua escolha e organiza a biblioteca em pastas. A criação de tokens não tem um limite fixo definido pelo produto.
 2. Jogadores podem arrastar tokens desbloqueados. Só o mestre pode alterar o bloqueio de um token, e pode mover qualquer token independentemente do bloqueio. Todos veem as posições atualizadas.
 3. Rolagens públicas mostram a animação e o resultado para toda a mesa. Apenas o mestre acessa a área privada e recebe a animação e o resultado das rolagens feitas ali.
-4. Apenas sessões de mestre acessam a chamada e seu chat, isolados por mesa. O acesso é validado no backend.
+4. Mestres e jogadores autenticados acessam a chamada e seu chat na própria mesa. Só o mestre pode silenciar o microfone ou desligar a câmera de outro participante. O acesso e a moderação são validados no backend.
 
 Valide permissões de movimento, bloqueio e acesso a rolagens no backend. Dados de rolagens privadas nunca devem ser enviados aos clientes dos jogadores.
 

@@ -197,7 +197,7 @@
           connecting = true
           return
         }
-        if (view.role !== 'mestre' && (isPrivateDicePage || isSettingsPage || isCallPage ||
+        if (view.role !== 'mestre' && (isPrivateDicePage || isSettingsPage ||
             (isSheetPage && view.rpg.system !== 'assimilacao'))) {
           const destination = isPrivateDicePage ? '/dados' : '/mesa'
           window.history.replaceState(null, '', destination)
@@ -406,9 +406,8 @@
     <details class="session-menu" bind:open={menuOpen}>
       <summary bind:this={menuSummary}>{sessionName}</summary>
       <div class="menu-options">
-        {#if isMaster}
-          <a href="/chamada" aria-current={isCallPage ? 'page' : undefined} onclick={(event) => navigate(event, true)}>Chamada</a>
-        {:else}
+        <a href="/chamada" aria-current={isCallPage ? 'page' : undefined} onclick={(event) => navigate(event, true)}>Chamada</a>
+        {#if !isMaster}
           <button type="button" class="secondary" onclick={showNameForm}>Alterar nome</button>
           {#if renameOpen}
             <form class="rename-form" onsubmit={rename}>
@@ -431,7 +430,7 @@
   {#if syncError}<p class="banner" role="status">{syncError} Tentando reconectar…</p>{/if}
   {#if actionError}<p class="banner" role="alert">{actionError}</p>{/if}
 
-  {#if isMaster}
+  {#if role}
     {#if callActive && !isCallPage}
       <p class="call-active">Chamada ativa</p>
     {/if}
@@ -482,7 +481,7 @@
         {/if}
       </div>
     {/if}
-  {:else if connecting && !(isMaster && isCallPage)}
+  {:else if connecting && !(role && isCallPage)}
     <p class="panel login" role="status">Conectando à mesa…</p>
   {:else if !role}
     <form class="panel login" method="post" onsubmit={login}>
