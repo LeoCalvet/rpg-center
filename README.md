@@ -12,7 +12,7 @@ No desktop, a Mesa ocupa a janela abaixo da barra superior. O mapa tem uma marge
 - O mestre pode bloquear um token na biblioteca ou todos de uma vez em **Permissões dos jogadores**. O bloqueio não muda a aparência dos tokens para os jogadores, e o mestre ainda pode movê-los.
 - O mestre muda o **Tamanho** de cada token colocado, inclusive se estiver bloqueado. Todos veem a mudança. Ao retirar e recolocar, o tamanho volta a 100%.
 - Arraste o fundo, use a roda do mouse ou deslize com dois dedos no trackpad para navegar. `Shift` + roda desloca na horizontal; a pinça ou `Ctrl` (ou `⌘`) + roda ajustam o zoom no cursor. Use **−** e **+** no canto inferior esquerdo ou clique na porcentagem para centralizar e voltar a 100%.
-- Ative **Laser** e arraste para desenhar um traço temporário. Quem está com a Mesa aberta vê o traço e o nome de quem desenhou. A cor sorteada aparece no botão **Laser**, permanece a mesma ao trocar de tema e o traço desaparece quando você solta o botão do mouse.
+- Ative **Laser** e arraste para desenhar um traço temporário. Quem está com a Mesa aberta vê o traço e o nome de quem desenhou. A cor sorteada aparece no botão **Laser** e permanece a mesma ao trocar de tema. Ao soltar o botão do mouse, o traço leva 2 segundos para desaparecer.
 - O fundo e os tokens aceitam PNG, JPEG e GIF de até 10 MiB, 8192 pixels por lado e 24 megapixels.
 
 ## Entrar e navegar

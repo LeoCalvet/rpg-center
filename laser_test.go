@@ -96,12 +96,18 @@ func TestLaserSharesOnlyTemporaryStrokesWithinTheTable(t *testing.T) {
 	if string(ready["strokes"]) == "" || !strings.Contains(string(ready["strokes"]), `"Lia"`) {
 		t.Fatalf("entrada deveria receber o traço ativo da própria mesa: %v", ready)
 	}
-	send(player, `{"points":[]}`)
+	const finalPoints = `[{"x":-20,"y":22},{"x":1,"y":25},{"x":3,"y":27}]`
+	send(player, `{"released":true,"points":`+finalPoints+`}`)
 	for _, peer := range []*websocket.Conn{master, late} {
 		event := receiveCall(t, ctx, peer, "stroke")
-		if len(event["points"]) != 0 || string(event["id"]) != string(playerReady["id"]) {
-			t.Fatalf("traço não desapareceu ao soltar: %v", event)
+		if len(event["points"]) != 0 || string(event["finalPoints"]) != finalPoints ||
+			string(event["id"]) != string(playerReady["id"]) {
+			t.Fatalf("soltar deveria enviar o traço final e limpar o traço ativo: %v", event)
 		}
+	}
+	_, ready = join(masterCode, "")
+	if len(ready["strokes"]) != 0 {
+		t.Fatalf("traço já solto não deveria chegar a quem entrou depois: %v", ready)
 	}
 	send(player, `{"points":[{"x":0,"y":0}]}`)
 	receiveCall(t, ctx, master, "stroke")

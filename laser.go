@@ -31,7 +31,8 @@ type laserStroke struct {
 type laserEvent struct {
 	Type string `json:"type"`
 	laserStroke
-	Strokes []laserStroke `json:"strokes,omitempty"`
+	Strokes     []laserStroke `json:"strokes,omitempty"`
+	FinalPoints []laserPoint  `json:"finalPoints,omitempty"`
 }
 
 type laserPeer struct {
@@ -76,15 +77,21 @@ func (l *lasers) join(table string, peer *laserPeer) laserEvent {
 	return ready
 }
 
-func (l *lasers) update(table string, peer *laserPeer, name string, points []laserPoint) {
+func (l *lasers) update(table string, peer *laserPeer, name string, points []laserPoint, released bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(points) == 0 && len(peer.stroke.Points) == 0 {
+	if (released || len(points) == 0) && len(peer.stroke.Points) == 0 {
 		return
 	}
 	peer.stroke.Name = name
 	peer.stroke.Points = points
-	l.broadcast(l.rooms[table], peer)
+	var finalPoints []laserPoint
+	if released {
+		finalPoints = points
+		peer.stroke.Points = nil
+	}
+	event := laserEvent{Type: "stroke", laserStroke: peer.stroke, FinalPoints: finalPoints}
+	l.broadcast(l.rooms[table], peer, event)
 }
 
 func (l *lasers) leave(table string, peer *laserPeer) {
@@ -94,7 +101,7 @@ func (l *lasers) leave(table string, peer *laserPeer) {
 	delete(room, peer.stroke.ID)
 	if len(peer.stroke.Points) > 0 {
 		peer.stroke.Points = nil
-		l.broadcast(room, peer)
+		l.broadcast(room, peer, laserEvent{Type: "stroke", laserStroke: peer.stroke})
 	}
 	if len(room) == 0 {
 		delete(l.rooms, table)
@@ -102,8 +109,7 @@ func (l *lasers) leave(table string, peer *laserPeer) {
 }
 
 // Caller holds l.mu. Dropping a slow connection also clears any stroke it owns.
-func (l *lasers) broadcast(room map[string]*laserPeer, sender *laserPeer) {
-	event := laserEvent{Type: "stroke", laserStroke: sender.stroke}
+func (l *lasers) broadcast(room map[string]*laserPeer, sender *laserPeer, event laserEvent) {
 	for _, peer := range room {
 		if peer == sender {
 			continue
@@ -195,25 +201,28 @@ func (a *api) joinLaser(w http.ResponseWriter, r *http.Request, active session) 
 
 	var previous time.Time
 	for {
-		var input struct{ Points []laserPoint }
+		var input struct {
+			Points   []laserPoint
+			Released bool
+		}
 		if err := wsjson.Read(ctx, conn, &input); err != nil {
 			return nil
 		}
 		if !validLaserPoints(input.Points) {
 			continue
 		}
-		if len(input.Points) > 0 && time.Since(previous) < 30*time.Millisecond {
+		if !input.Released && len(input.Points) > 0 && time.Since(previous) < 30*time.Millisecond {
 			continue
 		}
 		current, valid := validSession()
 		if !valid {
 			return nil
 		}
-		if len(input.Points) == 0 {
+		if input.Released || len(input.Points) == 0 {
 			previous = time.Time{}
 		} else {
 			previous = time.Now()
 		}
-		a.lasers.update(active.Table, peer, current.name, input.Points)
+		a.lasers.update(active.Table, peer, current.name, input.Points, input.Released)
 	}
 }

@@ -129,7 +129,12 @@
     if (pan?.pointer === event.pointerId) pan = undefined
     if (laserPointer === event.pointerId) {
       laserPointer = undefined
-      laser.end()
+      if (event.type === 'pointerup') {
+        laser.append(laserPoint(event))
+        laser.end(`${name} (você)`)
+      } else {
+        laser.end()
+      }
     }
   }
 
@@ -302,6 +307,11 @@
         </button>
       {/each}
       <div class="laser-overlay" aria-hidden="true">
+        {#each laser.fading as [id, stroke] (id)}
+          <div class="laser-fade" onanimationend={() => laser.fading.delete(id)}>
+            {@render trail(stroke.points, stroke.color, stroke.name)}
+          </div>
+        {/each}
         {#each laser.strokes.values() as stroke (stroke.id)}
           {@render trail(stroke.points ?? [], stroke.color, stroke.name)}
         {/each}
@@ -372,8 +382,13 @@
   button.token.locked { border-color: var(--danger); }
   button.token.dragging { z-index: 1; cursor: grabbing; }
   .lock { position: absolute; right: -.35rem; top: -.4rem; color: var(--danger); background: var(--surface); border-radius: .25rem; }
-  .laser-overlay, .laser-trail { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .laser-overlay, .laser-trail, .laser-fade { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
   .laser-overlay { z-index: 2; }
+  .laser-fade { animation: laser-fade 2s linear both; }
+  @keyframes laser-fade { from { opacity: 1; } to { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .laser-fade { animation-timing-function: step-end; }
+  }
   .laser-trail polyline { fill: none; stroke: var(--laser); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
   .laser-trail .laser-outline { stroke: var(--laser-outline); stroke-width: 6; }
   .laser-author {

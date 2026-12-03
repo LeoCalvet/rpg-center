@@ -2,10 +2,13 @@ import { SvelteMap } from 'svelte/reactivity'
 import type { Point } from './types'
 
 type Stroke = { id: string; name: string; color: number; points?: Point[] }
-type LaserEvent = Stroke & { type: 'ready'; strokes?: Stroke[] } | Stroke & { type: 'stroke' }
+type Trail = { name: string; color: number; points: Point[] }
+type LaserEvent = Stroke & { type: 'ready'; strokes?: Stroke[] } | Stroke & { type: 'stroke'; finalPoints?: Point[] }
 
 export function boardLaser(session: () => string) {
   const strokes = new SvelteMap<string, Stroke>()
+  const fading = new SvelteMap<number, Trail>()
+  let trailID = 0
   let color = $state<number>()
   let points = $state.raw<Point[]>([])
   let socket: WebSocket
@@ -35,12 +38,19 @@ export function boardLaser(session: () => string) {
       if (message.type === 'ready') {
         color = message.color
         for (const stroke of message.strokes ?? []) strokes.set(stroke.id, stroke)
-      } else if (message.points?.length) strokes.set(message.id, message)
-      else strokes.delete(message.id)
+      } else if (message.points?.length) {
+        strokes.set(message.id, message)
+      } else {
+        strokes.delete(message.id)
+        if (message.finalPoints?.length) {
+          fading.set(++trailID, { name: message.name, color: message.color, points: message.finalPoints })
+        }
+      }
     }
     socket.onclose = () => {
       color = undefined
       strokes.clear()
+      fading.clear()
       clear()
       retry = window.setTimeout(open, 2000)
     }
@@ -48,6 +58,7 @@ export function boardLaser(session: () => string) {
 
   return {
     strokes,
+    fading,
     get color() { return color },
     get points() { return points },
     connect() {
@@ -72,10 +83,16 @@ export function boardLaser(session: () => string) {
         send(points)
       }, 45)
     },
-    end() {
-      const active = points.length > 0
+    end(author?: string) {
+      const finalPoints = points
       clear()
-      if (active && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ points }))
+      if (!finalPoints.length) return
+      const trailColor = color
+      const released = author !== undefined && trailColor !== undefined
+      if (released) fading.set(++trailID, { name: author, color: trailColor, points: finalPoints })
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ released, points: released ? finalPoints : [] }))
+      }
     },
   }
 }
