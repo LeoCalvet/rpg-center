@@ -23,6 +23,7 @@ type api struct {
 	storesMu sync.Mutex
 	stores   map[string]*mesa.Store
 	calls    *calls
+	lasers   lasers
 }
 
 var errPlayerName = errors.New("informe um nome de jogador com até 40 caracteres, em uma única linha")
@@ -40,6 +41,7 @@ func newAPI(registry *mesa.Registry) http.Handler {
 	mux.HandleFunc("DELETE /api/sessao", a.logout)
 	mux.HandleFunc("GET /api/mesa", a.authorized(false, a.view))
 	mux.HandleFunc("GET /api/chamada", a.authorized(false, a.joinCall))
+	mux.HandleFunc("GET /api/laser", a.authorized(false, a.joinLaser))
 	mux.HandleFunc("PUT /api/sistema", a.authorized(true, a.saveRPGSettings))
 	mux.HandleFunc("GET /api/fichas", a.authorized(false, a.listSheets))
 	mux.HandleFunc("GET /api/fichas/regras", a.authorized(false, a.characterRules))
@@ -53,6 +55,7 @@ func newAPI(registry *mesa.Registry) http.Handler {
 	mux.HandleFunc("DELETE /api/pastas-fichas/{id}", a.authorized(true, a.changeSheetFolder))
 	mux.HandleFunc("GET /api/imagens/{id}", a.authorized(false, a.media))
 	mux.HandleFunc("POST /api/fundo", a.authorized(true, a.background))
+	mux.HandleFunc("POST /api/tabuleiro/movimento", a.authorized(true, a.changePlayerMovement))
 	mux.HandleFunc("POST /api/pastas", a.authorized(true, a.createFolder))
 	mux.HandleFunc("PATCH /api/pastas/{id}", a.authorized(true, a.renameFolder))
 	mux.HandleFunc("DELETE /api/pastas/{id}", a.authorized(true, a.removeFolder))
@@ -325,6 +328,17 @@ func (a *api) changeLock(w http.ResponseWriter, r *http.Request, session session
 		return mesa.ErrInvalid
 	}
 	return finish(w, session.store.SetTokenLocked(session.Role, r.PathValue("id"), *input.Locked))
+}
+
+func (a *api) changePlayerMovement(w http.ResponseWriter, r *http.Request, session session) error {
+	input, err := readJSON[struct{ Blocked *bool }](w, r)
+	if err != nil {
+		return err
+	}
+	if input.Blocked == nil {
+		return mesa.ErrInvalid
+	}
+	return finish(w, session.store.SetPlayerMovementBlocked(session.Role, *input.Blocked))
 }
 
 func (a *api) resizeToken(w http.ResponseWriter, r *http.Request, session session) error {

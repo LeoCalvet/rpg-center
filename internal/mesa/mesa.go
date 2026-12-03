@@ -31,6 +31,7 @@ var (
 const defaultFolderID = "geral"
 const defaultTokenSizePercent = 100
 const MaxDice = 20
+const BoardMargin = 25
 
 var tokenSizeOptions = [...]int{50, 75, defaultTokenSizePercent, 125, 150, 175, 200}
 var diceSides = [...]int{4, 6, 8, 10, 12, 20, 100}
@@ -58,8 +59,9 @@ type BoardToken struct {
 }
 
 type Board struct {
-	Background string       `json:"background"`
-	Tokens     []BoardToken `json:"tokens"`
+	Background            string       `json:"background"`
+	Tokens                []BoardToken `json:"tokens"`
+	PlayerMovementBlocked bool         `json:"playerMovementBlocked,omitempty"`
 }
 
 type Library struct {
@@ -103,6 +105,7 @@ type Event struct {
 type Snapshot struct {
 	Revision         uint64   `json:"revision"`
 	Board            Board    `json:"board"`
+	BoardMargin      int      `json:"boardMargin"`
 	Library          *Library `json:"library,omitempty"`
 	TokenSizeOptions []int    `json:"tokenSizeOptions,omitempty"`
 }
@@ -154,7 +157,7 @@ func (s *Store) View(role Role, after *uint64, revision uint64) (View, error) {
 	if after == nil || *after > view.Cursor || revision != current.Revision {
 		board := current.Board
 		board.Tokens = slices.Clone(board.Tokens)
-		view.State = &Snapshot{Revision: current.Revision, Board: board}
+		view.State = &Snapshot{Revision: current.Revision, Board: board, BoardMargin: BoardMargin}
 		if role == RoleMaster {
 			view.State.TokenSizeOptions = slices.Clone(tokenSizeOptions[:])
 			view.State.Library = &Library{
@@ -286,7 +289,7 @@ func (s *Store) PlaceToken(role Role, id string, x, y float64) error {
 	if role != RoleMaster {
 		return ErrForbidden
 	}
-	if !validPosition(x, y) {
+	if !ValidBoardPosition(x, y) {
 		return ErrInvalid
 	}
 	return s.mutate(true, func(next *tableState) error {
@@ -324,7 +327,7 @@ func (s *Store) MoveToken(role Role, id string, x, y float64) error {
 	if role != RoleMaster && role != RolePlayer {
 		return ErrForbidden
 	}
-	if !validPosition(x, y) {
+	if !ValidBoardPosition(x, y) {
 		return ErrInvalid
 	}
 	return s.mutate(true, func(next *tableState) error {
@@ -332,12 +335,22 @@ func (s *Store) MoveToken(role Role, id string, x, y float64) error {
 		if index < 0 {
 			return ErrNotFound
 		}
-		if role != RoleMaster && next.Board.Tokens[index].Locked {
+		if role != RoleMaster && (next.Board.PlayerMovementBlocked || next.Board.Tokens[index].Locked) {
 			return ErrForbidden
 		}
 		next.Board.Tokens = slices.Clone(next.Board.Tokens)
 		next.Board.Tokens[index].X = x
 		next.Board.Tokens[index].Y = y
+		return nil
+	})
+}
+
+func (s *Store) SetPlayerMovementBlocked(role Role, blocked bool) error {
+	if role != RoleMaster {
+		return ErrForbidden
+	}
+	return s.mutate(true, func(next *tableState) error {
+		next.Board.PlayerMovementBlocked = blocked
 		return nil
 	})
 }
@@ -449,7 +462,9 @@ func rollDice(groups []DiceGroup) (Roll, error) {
 
 func validName(name string) bool { return name != "" && len(name) <= 120 }
 
-func validPosition(x, y float64) bool { return x >= 0 && x <= 100 && y >= 0 && y <= 100 }
+func ValidBoardPosition(x, y float64) bool {
+	return x >= -BoardMargin && x <= 100+BoardMargin && y >= -BoardMargin && y <= 100+BoardMargin
+}
 
 func hasFolder(library Library, id string) bool {
 	return folderIndex(library, id) >= 0

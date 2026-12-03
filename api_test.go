@@ -350,6 +350,16 @@ func TestMasterManagesBoardAndPlayerOnlyMovesUnlockedTokens(t *testing.T) {
 	if got := readView(t, player, server.URL, "/api/mesa").State.Board.Tokens[0]; got.SizePercent != 100 {
 		t.Fatalf("token recolocado não voltou ao tamanho padrão: %+v", got)
 	}
+	send(player, "/api/tabuleiro/movimento", `{"blocked":true}`, http.StatusForbidden)
+	send(master, "/api/tabuleiro/movimento", `{"blocked":true}`, http.StatusNoContent)
+	send(player, path+"/mover", `{"x":70,"y":80}`, http.StatusForbidden)
+	send(master, path+"/mover", `{"x":-25,"y":125}`, http.StatusNoContent)
+	send(master, path+"/mover", `{"x":-26,"y":125}`, http.StatusBadRequest)
+	send(master, "/api/tabuleiro/movimento", `{"blocked":false}`, http.StatusNoContent)
+	send(player, path+"/mover", `{"x":125,"y":-25}`, http.StatusNoContent)
+	if got := readView(t, player, server.URL, "/api/mesa").State.Board.Tokens[0]; got.X != 125 || got.Y != -25 {
+		t.Fatalf("movimento na margem não apareceu para o jogador: %+v", got)
+	}
 	request(t, player, server.URL, "DELETE", "/api/sessao", "", nil, http.StatusNoContent)
 	request(t, player, server.URL, "GET", "/api/mesa", "", nil, http.StatusUnauthorized)
 }

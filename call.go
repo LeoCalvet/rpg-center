@@ -152,13 +152,17 @@ func (c *calls) handle(peer *callPeer, name string, event callEvent) {
 	}
 }
 
-func (a *api) joinCall(w http.ResponseWriter, r *http.Request, active session) error {
+func acceptSocket(w http.ResponseWriter, r *http.Request) (*websocket.Conn, error) {
 	// Wails' asset writer buffers headers until it can detect a content type.
 	// A WebSocket upgrade has no body and needs to write 101 before hijacking.
 	if wrapped, ok := w.(interface{ Unwrap() http.ResponseWriter }); ok {
 		w = wrapped.Unwrap()
 	}
-	conn, err := websocket.Accept(w, r, nil)
+	return websocket.Accept(w, r, nil)
+}
+
+func (a *api) joinCall(w http.ResponseWriter, r *http.Request, active session) error {
+	conn, err := acceptSocket(w, r)
 	if err != nil {
 		return nil // Accept wrote the HTTP error response.
 	}
