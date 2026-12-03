@@ -1,7 +1,7 @@
 export type Role = 'mestre' | 'jogador'
 export type Point = { x: number; y: number }
 export type BoardToken = Point & { id: string; name: string; mediaId: string; locked: boolean; sizePercent: number }
-export type Board = { background: string; tokens: BoardToken[] }
+export type Board = { background: string; tokens: BoardToken[]; playerMovementBlocked?: boolean }
 export type Folder = { id: string; name: string }
 export type Token = { id: string; name: string; mediaId: string; folderId: string }
 export type Library = { folders: Folder[]; tokens: Token[] }
@@ -9,7 +9,7 @@ export type DiceGroup = { sides: number; count: number }
 export type DiceResult = { sides: number; values: number[]; symbols?: string[] }
 export type Roll = { value: number; author: string; assimilation?: boolean } &
   ({ sides: number; dice?: never } | { sides?: never; dice: DiceResult[] })
-export type Snapshot = { revision: number; board: Board; library?: Library; tokenSizeOptions?: number[] }
+export type Snapshot = { revision: number; board: Board; boardMargin: number; library?: Library; tokenSizeOptions?: number[] }
 export type TableView = {
   role: Role
   name: string

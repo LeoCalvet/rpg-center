@@ -16,8 +16,9 @@
     | { type: 'moderate'; device: Device }
     | { type: 'error'; text: string }
 
-  let { visible, name, isMaster, active = $bindable(false) }: {
+  let { visible, inTable, name, isMaster, active = $bindable(false) }: {
     visible: boolean
+    inTable: boolean
     name: string
     isMaster: boolean
     active?: boolean
@@ -266,7 +267,7 @@
   }
 </script>
 
-<div bind:this={remoteAudio}>
+<div hidden bind:this={remoteAudio}>
   {#each participants as member (member.id)}
     <audio autoplay use:attachAudio={member.stream}></audio>
   {/each}
@@ -285,46 +286,7 @@
     {/if}
     <div class="call-layout">
       <div class="video-area">
-        {#if visible}
-          <ul class="participants" aria-label="Participantes da chamada">
-            <li class:speaking={speaking.has(ownID)}>
-              <div class="camera-frame">
-                {#if localVideo}
-                  <video autoplay muted playsinline use:mediaElement={localVideo}></video>
-                {:else}
-                  <span class="avatar" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>
-                {/if}
-              </div>
-              <div class="participant-info">
-                <strong>{name} (você)</strong>
-                {@render activity(mic, camera, speaking.has(ownID))}
-              </div>
-            </li>
-            {#each participants as member (member.id)}
-              <li class:speaking={speaking.has(member.id)}>
-                <div class="camera-frame">
-                  {#if member.camera}
-                    <video autoplay muted playsinline use:mediaElement={member.stream}></video>
-                  {:else}
-                    <span class="avatar" aria-hidden="true">{member.name.slice(0, 1).toUpperCase()}</span>
-                  {/if}
-                </div>
-                <div class="participant-info">
-                  <strong>{member.name}{#if member.role === 'mestre'} · Mestre{/if}</strong>
-                  {@render activity(member.mic, member.camera, speaking.has(member.id))}
-                  {#if isMaster}
-                    <div class="controls">
-                      <button type="button" class="secondary" aria-label={`Silenciar ${member.name}`} disabled={!member.mic}
-                        onclick={() => send({ type: 'moderate', target: member.id, device: 'mic' })}>Silenciar</button>
-                      <button type="button" class="secondary" aria-label={`Desligar câmera de ${member.name}`} disabled={!member.camera}
-                        onclick={() => send({ type: 'moderate', target: member.id, device: 'camera' })}>Desligar câmera</button>
-                    </div>
-                  {/if}
-                </div>
-              </li>
-            {/each}
-          </ul>
-        {/if}
+        {#if visible}{@render participantList(false)}{/if}
         <div class="controls call-controls">
           <button type="button" class="secondary" aria-pressed={mic} onclick={() => toggleDevice('mic')}>
             {mic ? 'Silenciar meu microfone' : 'Ligar meu microfone'}
@@ -357,14 +319,91 @@
   {/if}
 </section>
 
+{#if inTable && active}
+  <aside class="call-side" aria-label="Vídeos da chamada">
+    <div class="section-title">
+      <h2>Chamada</h2>
+      <span class="muted">{participants.length + 1} na chamada</span>
+    </div>
+    {#if audioBlocked}
+      <button type="button" class="secondary" onclick={enableAudio}>Ativar áudio da chamada</button>
+    {/if}
+    {#if error}<p class="banner" role="alert">{error}</p>{/if}
+    {@render participantList(true)}
+  </aside>
+{/if}
+
+{#snippet participantList(compact: boolean)}
+  <ul class="participants" class:compact aria-label="Participantes da chamada">
+    <li class:speaking={speaking.has(ownID)}>
+      {#if compact}
+        <button class="self" type="button" aria-label={mic ? 'Silenciar meu microfone' : 'Ligar meu microfone'}
+          onclick={() => toggleDevice('mic')}>
+          {@render ownCard()}
+        </button>
+      {:else}
+        {@render ownCard()}
+      {/if}
+    </li>
+    {#each participants as member (member.id)}
+      <li class:speaking={speaking.has(member.id)}>
+        {@render cameraFrame(member.name, member.camera ? member.stream : undefined)}
+        <div class="participant-info">
+          {#if member.role !== 'mestre' || member.name !== 'Mestre'}<strong>{member.name}</strong>{/if}
+          {#if member.role === 'mestre'}<span class="role-label" aria-label="Mestre da mesa">Mestre</span>{/if}
+          {@render activity(member.mic, member.camera, speaking.has(member.id))}
+          {#if isMaster && !compact}
+            <div class="controls">
+              <button type="button" class="secondary" aria-label={`Silenciar ${member.name}`} disabled={!member.mic}
+                onclick={() => send({ type: 'moderate', target: member.id, device: 'mic' })}>Silenciar</button>
+              <button type="button" class="secondary" aria-label={`Desligar câmera de ${member.name}`} disabled={!member.camera}
+                onclick={() => send({ type: 'moderate', target: member.id, device: 'camera' })}>Desligar câmera</button>
+            </div>
+          {/if}
+        </div>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
+{#snippet ownCard()}
+  {@render cameraFrame(name, localVideo)}
+  <span class="participant-info">
+    <strong>{name} (você)</strong>
+    {@render activity(mic, camera, speaking.has(ownID))}
+  </span>
+{/snippet}
+
+{#snippet cameraFrame(displayName: string, stream?: MediaStream)}
+  <span class="camera-frame">
+    {#if stream}
+      <video autoplay muted playsinline use:mediaElement={stream}></video>
+    {:else}
+      <span class="avatar" aria-hidden="true">{displayName.slice(0, 1).toUpperCase()}</span>
+    {/if}
+  </span>
+{/snippet}
+
 {#snippet activity(microphone: boolean, video: boolean, talking: boolean)}
-  <p class="muted">
+  <span class="muted activity">
     {talking ? 'Falando' : microphone ? 'Microfone ligado' : 'Microfone silenciado'}
     · Câmera {video ? 'ligada' : 'desligada'}
-  </p>
+  </span>
 {/snippet}
 
 <style>
+  .call-side {
+    grid-area: 1 / 2; width: min(18rem, 30vw); overflow: auto; padding: .8rem;
+    background: var(--surface); border-inline-start: 1px solid var(--line);
+  }
+  .call-side > button { margin-bottom: .65rem; }
+  .participants.compact { grid-template-columns: minmax(0, 1fr); }
+  button.self {
+    display: block; width: 100%; text-align: start; padding: 0; border: 0; border-radius: 0;
+    background: var(--surface); color: var(--text); font-weight: inherit;
+  }
+  button.self:hover:not(:disabled) { background: var(--control-hover); }
+  button.self:focus-visible { outline-offset: -2px; }
   .entry-description { margin-block-end: .75rem; }
   .call-layout { display: grid; gap: 1rem; margin-block-start: .75rem; }
   .video-area, .chat { display: grid; align-content: start; gap: .65rem; min-width: 0; }
@@ -374,7 +413,12 @@
   .camera-frame { aspect-ratio: 16 / 9; display: grid; place-items: center; background: var(--control); overflow: hidden; }
   .camera-frame video { width: 100%; height: 100%; object-fit: cover; }
   .avatar { display: grid; place-items: center; width: 3.2rem; height: 3.2rem; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 1.5rem; }
-  .participant-info { padding: .5rem; overflow-wrap: anywhere; }
+  .participant-info { display: block; padding: .5rem; overflow-wrap: anywhere; }
+  .activity { display: block; }
+  .role-label {
+    display: inline-block; margin-inline: .2rem; padding-inline: .35rem; border-radius: .3rem;
+    background: var(--control); font-size: .8rem; font-weight: 650;
+  }
   .controls { display: flex; flex-wrap: wrap; gap: .4rem; }
   .participant-info .controls { margin-block-start: .4rem; }
   .call-controls { justify-content: center; }

@@ -4,14 +4,15 @@ Uma plataforma para jogar RPG de mesa com amigos, hospedada no meu laptop ou no 
 
 ## Tabuleiro
 
-O mapa ocupa o centro da tela, com tokens circulares posicionados sobre a imagem de fundo. Cada token representa um personagem ou objeto e pode usar uma imagem escolhida pelo mestre.
+No desktop, a Mesa ocupa a janela abaixo da barra superior. O mapa tem uma margem jogável para colocar tokens fora da imagem, dentro dos limites do tabuleiro.
 
-- O mestre escolhe o fundo e cria tokens de personagens e objetos sem um limite fixo de quantidade. Na biblioteca abaixo do tabuleiro dá para criar pastas, mover tokens entre elas e colocar ou retirar tokens do tabuleiro. Cada token entra no centro; arraste-o para a posição desejada.
+- Abra **Ferramentas do mestre**, à esquerda, para trocar o mapa, criar tokens e organizar a biblioteca. Os tokens entram no centro do mapa e podem ser movidos para a margem. A criação de tokens não tem um limite fixo de quantidade.
 - Na biblioteca, o mestre pode renomear as pastas que criou e excluir as que estiverem vazias. Para excluir uma pasta ocupada, mova os tokens pelo seletor de pasta. A pasta **Geral** é fixa.
-- Os jogadores podem arrastar os tokens desbloqueados. A posição é enviada ao soltar e aparece para os demais em seguida. Com o teclado, selecione um token e use as setas.
-- Só o mestre pode bloquear ou desbloquear cada token. O mestre pode mover qualquer token, inclusive os bloqueados.
+- Os jogadores podem arrastar os tokens desbloqueados quando o movimento está permitido. A posição é enviada ao soltar e aparece para os demais em seguida. Com o teclado, selecione um token e use as setas.
+- O mestre pode bloquear um token na biblioteca ou todos de uma vez em **Permissões dos jogadores**. O bloqueio não muda a aparência dos tokens para os jogadores, e o mestre ainda pode movê-los.
 - O mestre muda o **Tamanho** de cada token colocado, inclusive se estiver bloqueado. Todos veem a mudança. Ao retirar e recolocar, o tamanho volta a 100%.
-- Use **−** e **+** acima do tabuleiro para ajustar o zoom da sua vista. Arraste o fundo para navegar pelo mapa. Clique na porcentagem para voltar a 100%.
+- Arraste o fundo, use a roda do mouse ou deslize com dois dedos no trackpad para navegar. `Shift` + roda desloca na horizontal; a pinça ou `Ctrl` (ou `⌘`) + roda ajustam o zoom no cursor. Use **−** e **+** no canto inferior esquerdo ou clique na porcentagem para centralizar e voltar a 100%.
+- Ative **Laser** e arraste para desenhar um traço temporário. Quem está com a Mesa aberta vê o traço e o nome de quem desenhou. A cor sorteada aparece no botão **Laser**, permanece a mesma ao trocar de tema e o traço desaparece quando você solta o botão do mouse.
 - O fundo e os tokens aceitam PNG, JPEG e GIF de até 10 MiB, 8192 pixels por lado e 24 megapixels.
 
 ## Entrar e navegar
@@ -44,7 +45,7 @@ O mapa ocupa o centro da tela, com tokens circulares posicionados sobre a imagem
 - A qualidade preferida da câmera é 1280 × 720 pixels (720p) a 30 quadros por segundo. Quando o navegador aceita o ajuste, o teto de vídeo é de 2,5 Mbit/s por conexão com outro participante. A qualidade real pode baixar conforme a câmera ou a rede. A banda total varia com o número de participantes, o áudio e o overhead dos protocolos.
 - O mestre pode silenciar o microfone ou desligar a câmera de outro participante. A pessoa continua ouvindo e pode religar os próprios dispositivos a qualquer momento.
 - O chat só envia mensagens a quem está na chamada daquela mesa naquele momento. Ele não é gravado nem recuperado ao sair e entrar novamente.
-- Ao navegar para **Mesa** ou **Dados** na mesma aba, a chamada continua ativa. Use **Chamada** na barra superior para voltar à grade e ao chat. Recarregar ou fechar a aba encerra a conexão.
+- Ao voltar para **Mesa** na mesma aba, a chamada continua ativa e os vídeos aparecem no painel direito. Clique no seu próprio cartão para ligar ou silenciar o microfone. A chamada também permanece ativa em **Dados**. Use **Chamada** na barra superior para voltar à grade, aos controles de câmera e ao chat. Recarregar ou fechar a aba encerra a conexão.
 - Câmera e microfone precisam de HTTPS ou `localhost`. O servidor usa WebSocket para a sinalização e WebRTC entre os navegadores para áudio e vídeo. A configuração padrão usa apenas STUN. Em redes que exigem um relay TURN, o áudio e o vídeo podem não conectar com esse padrão. `MESA_ICE_SERVERS`, no ambiente do servidor ou do Docker Compose, recebe uma lista JSON de servidores ICE. Exemplo: `[{"urls":["stun:stun.l.google.com:19302"]},{"urls":["turns:turn.exemplo.com:5349"],"username":"mesa","credential":"…"}]`. Para usar um relay, são necessárias credenciais próprias.
 - Reduzir o vídeo diminui o tráfego, mas não impede cobrança se o TURN da Cloudflare estiver em uso. A [Cloudflare cobra US$ 0,05 por GB de saída](https://developers.cloudflare.com/realtime/sfu/platform/pricing/) acima de 1.000 GB por mês, franquia compartilhada entre TURN e SFU. O volume medido inclui o [overhead do TURN](https://developers.cloudflare.com/realtime/turn/faq/).
 
@@ -228,5 +229,7 @@ ponytail: um JSON local com o histórico público por mesa; cada escrita regrava
 ponytail: trajetória animada até a face sorteada pelo servidor; não simula colisões entre dados; reavalie se colisões fizerem parte da experiência desejada.
 
 ponytail: mídia WebRTC direta entre participantes e moderação aplicada pelo cliente autorizado; cada pessoa envia mídia para cada par; reavalie se o tamanho das chamadas começar a saturar o upload ou se for necessário cortar mídia no servidor.
+
+ponytail: laser com os 96 pontos mais recentes por traço e oito cores Flexoki; traços longos perdem o início e as cores se repetem em mesas maiores; reavalie se esses limites dificultarem apontar e identificar participantes.
 
 As instruções para trabalhar no projeto estão em [AGENTS.md](AGENTS.md).

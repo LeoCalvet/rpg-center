@@ -6,7 +6,7 @@
 
   let {
     library, tokens, tokenSizeOptions, onsetbackground, oncreatefolder, onrenamefolder, onremovefolder,
-    oncreatetoken, onfolder, onplace, onlock, onremove, onresize,
+    oncreatetoken, onfolder, onplace, onlock, onremove, onresize, movementBlocked, onmovement,
   }: {
     library: Library
     tokens: BoardToken[]
@@ -21,6 +21,8 @@
     onlock: (id: string, locked: boolean) => Promise<boolean>
     onremove: (id: string) => Promise<boolean>
     onresize: (id: string, sizePercent: number) => Promise<boolean>
+    movementBlocked: boolean
+    onmovement: (blocked: boolean) => Promise<boolean>
   } = $props()
 
   const formats = 'image/png,image/jpeg,image/gif'
@@ -30,6 +32,7 @@
   let editingFolder = $state<string>()
   let renamingFolder = $state(false)
   let deletingFolder = $state(false)
+  let savingMovement = $state(false)
   let folderNameInput = $state<HTMLInputElement>()
   const resizing = new SvelteSet<string>()
   const placed = $derived(new Map(tokens.map(token => [token.id, token])))
@@ -110,16 +113,37 @@
       resizing.delete(token.id)
     }
   }
+
+  async function changeMovement(event: Event) {
+    const checkbox = event.currentTarget as HTMLInputElement
+    savingMovement = true
+    try {
+      await onmovement(checkbox.checked)
+    } finally {
+      checkbox.checked = movementBlocked
+      savingMovement = false
+    }
+  }
 </script>
 
-<aside class="panel" aria-labelledby="library-title">
+<aside aria-labelledby="library-title">
+  <details class="settings-group">
+    <summary>Tabuleiro</summary>
+    <form onsubmit={setBackground}>
+      <label for="background">Imagem de fundo</label>
+      <input id="background" type="file" name="image" accept={formats} required />
+      <button disabled={uploading}>Trocar fundo</button>
+    </form>
+  </details>
+  <details>
+    <summary>Permissões dos jogadores</summary>
+    <label class="permission">
+      <input type="checkbox" checked={movementBlocked} disabled={savingMovement} onchange={changeMovement} />
+      Bloquear movimento de todos os tokens
+    </label>
+  </details>
   <h2 id="library-title">Biblioteca</h2>
-  <form onsubmit={setBackground}>
-    <label for="background">Imagem de fundo</label>
-    <input id="background" type="file" name="image" accept={formats} required />
-    <button disabled={uploading}>Trocar fundo</button>
-  </form>
-  <details open>
+  <details>
     <summary>Novo token</summary>
     <form onsubmit={createToken}>
       <label for="token-name">Nome do token</label>
@@ -135,7 +159,7 @@
       <button disabled={creatingToken}>Criar token</button>
     </form>
   </details>
-  <details open>
+  <details>
     <summary>Nova pasta</summary>
     <form onsubmit={createFolder}>
       <label for="folder-name">Nome da pasta</label>
@@ -214,9 +238,13 @@
 </aside>
 
 <style>
-  aside { align-self: start; min-width: 0; }
+  aside { min-width: 0; padding: 0 .8rem .8rem; }
+  h2 { margin-top: .9rem; }
   form { display: grid; gap: .45rem; margin-block: .7rem; }
   details, .folder { border-top: 1px solid var(--line); padding-top: .75rem; margin-top: .75rem; }
+  .settings-group { border-top: 0; margin-top: 0; }
+  .permission { display: flex; gap: .55rem; align-items: center; padding-top: .4rem; }
+  .permission input { width: auto; min-height: auto; }
   summary { cursor: pointer; font-weight: 700; }
   ul { list-style: none; padding: 0; margin: .35rem 0 0; }
   li { display: grid; gap: .45rem; padding: .5rem 0; }

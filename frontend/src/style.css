@@ -14,6 +14,16 @@
   --die: light-dark(#bc5215, #da702c);
   --danger: light-dark(#af3029, #d14d41);
   --shadow: #100f0f66;
+  --laser-0: #d14d41;
+  --laser-1: #da702c;
+  --laser-2: #d0a215;
+  --laser-3: #879a39;
+  --laser-4: #3aa99f;
+  --laser-5: #4385be;
+  --laser-6: #8b7ec8;
+  --laser-7: #ce5d97;
+  --laser-outline: #100f0f;
+  --laser-label-text: #fffcf0;
   --dice-body: var(--accent);
   --dice-pair: light-dark(#5e409d, #8b7ec8);
   --dice-ink: var(--on-accent);
@@ -66,5 +76,4 @@ a { color: var(--link); }
 .login p, .muted { color: var(--muted); }
 .muted { font-size: .87rem; }
 .banner { margin-bottom: .75rem; padding: .55rem .75rem; border: 1px solid var(--line); border-inline-start: .25rem solid var(--danger); border-radius: .45rem; background: var(--surface); }
-.layout { display: grid; gap: .9rem; align-content: start; min-width: 0; }
 .section-title { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; margin-bottom: .65rem; }

@@ -13,6 +13,7 @@
   const isDicePage = $derived(pathname === '/dados')
   const isPrivateDicePage = $derived(pathname === '/dados/privados')
   const isCallPage = $derived(pathname === '/chamada')
+  const isTablePage = $derived(pathname === '/mesa')
   const isSheetPage = $derived(pathname === '/ficha')
   const isSettingsPage = $derived(pathname === '/configuracoes')
   let rpg = $state.raw<RPGSettings>()
@@ -55,6 +56,7 @@
   let pollInFlight: Promise<void> | undefined
 
   const isMaster = $derived(role === 'mestre')
+  const showTable = $derived(isTablePage && Boolean(role && snapshot))
 
   onMount(() => {
     try {
@@ -330,7 +332,7 @@
     }
   }
 
-  function changeBoard(action: () => Promise<Response>): Promise<boolean> {
+  function changeBoard(action: () => Promise<Response | void>): Promise<boolean> {
     return perform(async () => {
       await action()
       // If a read overlapped the write, wait for it and read the committed state.
@@ -368,7 +370,13 @@
   }
 
   function move(id: string, point: Point) {
-    return changeBoard(() => sessionJSON(`/tokens/${id}/mover`, point))
+    return changeBoard(async () => {
+      try {
+        return await sessionJSON(`/tokens/${id}/mover`, point)
+      } catch (error) {
+        if (role !== 'jogador' || !(error instanceof ApiError) || error.status !== 403) throw error
+      }
+    })
   }
 </script>
 
@@ -386,6 +394,7 @@
   </label>
 {/snippet}
 
+<div class:desktop-table={showTable}>
 <header class="topbar" class:master={isMaster}>
   <div class="brand">
     <h1>{table ? table.toUpperCase() : 'Mesa de RPG'}</h1>
@@ -425,15 +434,19 @@
   {/if}
 </header>
 
-<main>
-  {#if syncError}<p class="banner" role="status">{syncError} Tentando reconectar…</p>{/if}
-  {#if actionError}<p class="banner" role="alert">{actionError}</p>{/if}
+<main class:table-workspace={showTable}>
+  {#if syncError || actionError}
+    <div class="notices">
+      {#if syncError}<p class="banner" role="status">{syncError} Tentando reconectar…</p>{/if}
+      {#if actionError}<p class="banner" role="alert">{actionError}</p>{/if}
+    </div>
+  {/if}
 
   {#if role}
-    {#if callActive && !isCallPage}
+    {#if callActive && !isCallPage && !showTable}
       <p class="call-active">Chamada ativa</p>
     {/if}
-    <Call visible={isCallPage} name={sessionName} {isMaster} bind:active={callActive} />
+    <Call visible={isCallPage} inTable={showTable} name={sessionName} {isMaster} bind:active={callActive} />
   {/if}
 
   {#if snapshot && role && !isCallPage}
@@ -463,20 +476,25 @@
           onroll={assimilation ? rollAssimilation : (dice) => roll(dice, false)} oncomplete={completePublicRoll} />
       {/key}
     {:else}
-      <div class="layout">
-        <Board board={snapshot.board} {isMaster} onmove={move} />
+      <div class="table-area">
+        <Board board={snapshot.board} margin={snapshot.boardMargin} marker={sessionMarker ?? ''} name={sessionName} {isMaster} onmove={move} />
         {#if isMaster && snapshot.library && snapshot.tokenSizeOptions}
-          <Library library={snapshot.library} tokens={snapshot.board.tokens} tokenSizeOptions={snapshot.tokenSizeOptions}
-            onsetbackground={(image) => changeBoard(() => request('/fundo', { method: 'POST', body: image }, sessionMarker))}
-            oncreatefolder={(name) => changeBoard(() => sessionJSON('/pastas', { name }))}
-            onrenamefolder={(id, name) => changeBoard(() => sessionJSON(`/pastas/${id}`, { name }, 'PATCH'))}
-            onremovefolder={(id) => changeBoard(() => request(`/pastas/${id}`, { method: 'DELETE' }, sessionMarker))}
-            oncreatetoken={(body) => changeBoard(() => request('/tokens', { method: 'POST', body }, sessionMarker))}
-            onfolder={(id, folderId) => changeBoard(() => sessionJSON(`/tokens/${id}/pasta`, { folderId }))}
-            onplace={(id) => changeBoard(() => sessionJSON(`/tokens/${id}/colocar`, { x: 50, y: 50 }))}
-            onlock={(id, locked) => changeBoard(() => sessionJSON(`/tokens/${id}/trava`, { locked }))}
-            onresize={(id, sizePercent) => changeBoard(() => sessionJSON(`/tokens/${id}/tamanho`, { sizePercent }))}
-            onremove={(id) => changeBoard(() => request(`/tokens/${id}/tabuleiro`, { method: 'DELETE' }, sessionMarker))} />
+          <details class="master-tools">
+            <summary>Ferramentas do mestre</summary>
+            <Library library={snapshot.library} tokens={snapshot.board.tokens} tokenSizeOptions={snapshot.tokenSizeOptions}
+              movementBlocked={Boolean(snapshot.board.playerMovementBlocked)}
+              onmovement={(blocked) => changeBoard(() => sessionJSON('/tabuleiro/movimento', { blocked }))}
+              onsetbackground={(image) => changeBoard(() => request('/fundo', { method: 'POST', body: image }, sessionMarker))}
+              oncreatefolder={(name) => changeBoard(() => sessionJSON('/pastas', { name }))}
+              onrenamefolder={(id, name) => changeBoard(() => sessionJSON(`/pastas/${id}`, { name }, 'PATCH'))}
+              onremovefolder={(id) => changeBoard(() => request(`/pastas/${id}`, { method: 'DELETE' }, sessionMarker))}
+              oncreatetoken={(body) => changeBoard(() => request('/tokens', { method: 'POST', body }, sessionMarker))}
+              onfolder={(id, folderId) => changeBoard(() => sessionJSON(`/tokens/${id}/pasta`, { folderId }))}
+              onplace={(id) => changeBoard(() => sessionJSON(`/tokens/${id}/colocar`, { x: 50, y: 50 }))}
+              onlock={(id, locked) => changeBoard(() => sessionJSON(`/tokens/${id}/trava`, { locked }))}
+              onresize={(id, sizePercent) => changeBoard(() => sessionJSON(`/tokens/${id}/tamanho`, { sizePercent }))}
+              onremove={(id) => changeBoard(() => request(`/tokens/${id}/tabuleiro`, { method: 'DELETE' }, sessionMarker))} />
+          </details>
         {/if}
       </div>
     {/if}
@@ -494,11 +512,32 @@
     </form>
   {/if}
 </main>
+</div>
 
 <style>
   .dice-modes { display: flex; gap: .4rem; margin-block-end: .65rem; }
   .dice-modes button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
   .call-active { margin-block-end: .75rem; }
+  .desktop-table { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .table-workspace {
+    position: relative; width: 100%; max-width: none; min-height: 0; margin: 0; padding: 0;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr);
+  }
+  .table-area { position: relative; min-height: 0; min-width: 0; grid-area: 1 / 1; }
+  .table-workspace .notices { position: absolute; z-index: 2; bottom: .3rem; left: 50%; transform: translateX(-50%); }
+  .master-tools {
+    position: absolute; inset: 1rem auto auto 1rem; z-index: 1;
+    width: max-content; max-height: calc(100% - 5.5rem); overflow: auto;
+    border: 1px solid var(--line); border-radius: .65rem; background: var(--surface);
+    box-shadow: 0 2px 7px var(--shadow);
+  }
+  .master-tools[open] { width: min(22rem, 42vw); }
+  .master-tools > summary {
+    position: sticky; top: 0; z-index: 1; cursor: pointer; padding: .65rem .8rem;
+    font-weight: 650; background: var(--surface);
+  }
+  .master-tools[open] > summary { border-bottom: 1px solid var(--line); }
+  .desktop-table .topbar { position: relative; z-index: 3; }
   .topbar { flex-wrap: wrap; }
   .topbar.master {
     background: var(--accent);

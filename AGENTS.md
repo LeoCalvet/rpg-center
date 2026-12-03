@@ -28,7 +28,7 @@ Leia o [README.md](README.md) para entender o escopo da mesa e a estrutura do pr
 ## Regras da primeira versão
 
 1. O mestre escolhe o fundo do tabuleiro, cria tokens circulares de personagens ou objetos com imagens de sua escolha e organiza a biblioteca em pastas. A criação de tokens não tem um limite fixo definido pelo produto.
-2. Jogadores podem arrastar tokens desbloqueados. Só o mestre pode alterar o bloqueio de um token, e pode mover qualquer token independentemente do bloqueio. Todos veem as posições atualizadas.
+2. Jogadores podem arrastar tokens desbloqueados quando o movimento está permitido na mesa. Só o mestre pode alterar o bloqueio individual ou geral e mover tokens independentemente do bloqueio. O bloqueio não muda a aparência do tabuleiro para os jogadores. Todos veem as posições atualizadas.
 3. Rolagens públicas mostram a animação e o resultado para toda a mesa. Apenas o mestre acessa a área privada e recebe a animação e o resultado das rolagens feitas ali.
 4. Mestres e jogadores autenticados acessam a chamada e seu chat na própria mesa. Só o mestre pode silenciar o microfone ou desligar a câmera de outro participante. O acesso e a moderação são validados no backend.
 
