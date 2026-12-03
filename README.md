@@ -29,7 +29,7 @@ No desktop, a Mesa ocupa a janela abaixo da barra superior. O mapa tem uma marge
 - Clique em **Rolar** para lançar os dados sobre uma superfície quadriculada própria. O mapa fica na tela **Mesa**. A câmera acompanha o lançamento e termina com uma vista de cima para mostrar as faces. Sem WebGL ou com movimento reduzido, o resultado continua legível em texto.
 - O botão **Histórico** mostra as rolagens públicas com nome, combinação, valores individuais e soma. Ao abrir ou recarregar a tela, só as rolagens novas são animadas.
 - **Dados privados** abre na mesma aba, só para o mestre. O histórico privado pertence à sessão que fez as rolagens, expira com o fim da sessão ou reinício do servidor e não é gravado no disco.
-- Com **Assimilação** ativo, a opção **Assimilação** em **Dados** permite rolar d6, d10 e d12 com faces de Sucesso, Adaptação e Pressão. A mesa vê o lançamento e o histórico bruto. Quem rolou escolhe os dados mantidos e pode ajustar os símbolos manualmente; essa seleção fica no próprio navegador.
+- Com **Assimilação** ativo, a opção **Assimilação** em **Dados** permite rolar d6, d10 e d12. A joaninha representa Sucesso, o cervo representa Adaptação e a coruja representa Pressão. A mesa vê o lançamento e o histórico bruto. Quem rolou escolhe os dados mantidos e pode ajustar os símbolos manualmente; essa seleção fica no próprio navegador.
 
 ## Sistema de RPG e fichas
 

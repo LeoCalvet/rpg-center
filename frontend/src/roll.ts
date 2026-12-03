@@ -1,9 +1,10 @@
 import type { DiceResult, Roll } from './types'
+import { faceIcons } from './assimilation-icons'
 
 export const rollDuration = 2300
 
-export function faceSymbol(face: string) {
-  return [...face].map(symbol => ({ S: '✦', A: '◆', P: '▲' })[symbol]).join('') || '·'
+function faceDescription(face: string) {
+  return faceIcons(face).map(icon => icon.name).join(' + ') || 'vazia'
 }
 
 export function symbolCounts(faces: string[], adjustments: Partial<Record<'S' | 'A' | 'P', number>> = {}) {
@@ -24,7 +25,7 @@ export function rollExpression(roll: Roll): string {
 
 export function rollResult(roll: Roll): string {
   if (roll.assimilation) {
-    return diceResults(roll).map(group => `d${group.sides}: ${group.symbols?.map(faceSymbol).join(', ')}`).join(' · ')
+    return diceResults(roll).map(group => `d${group.sides}: ${group.symbols?.map(faceDescription).join(', ')}`).join(' · ')
   }
   if (!roll.dice) return `${roll.value}`
   const values = roll.dice.map(group => group.values.join(', ')).join(' + ')

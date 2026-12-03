@@ -7,7 +7,7 @@ import {
 import { createDieShape, spinDie } from './dice-shapes'
 import type { Face } from './dice-shapes'
 import type { DiceResult } from './types'
-import { faceSymbol } from './roll'
+import { drawAssimilationFace } from './assimilation-icons'
 
 export type DiceScene = {
   play: (roll: DiceResult[], duration: number, faces?: string[]) => void
@@ -113,7 +113,11 @@ export function createDiceScene(viewport: HTMLDivElement, onRemove?: (index: num
   const labelPlane = new PlaneGeometry(1, 1)
   const shadowCircle = new CircleGeometry(1, 24).rotateX(-Math.PI / 2)
   const shapes = new Map<number, ShapeResources>()
-  const labels = new Map<string, ReturnType<typeof textureSurface> & { material: MeshBasicMaterial }>()
+  const labels = new Map<string, ReturnType<typeof textureSurface> & {
+    value: string
+    symbolic: boolean
+    material: MeshBasicMaterial
+  }>()
   const shadowColor = new Color()
   let ink = ''
   let pieces: Piece[] = []
@@ -154,14 +158,18 @@ export function createDiceScene(viewport: HTMLDivElement, onRemove?: (index: num
     texture.needsUpdate = true
   }
 
-  function drawLabel(value: string, surface: ReturnType<typeof textureSurface>) {
+  function drawLabel(value: string, symbolic: boolean, surface: ReturnType<typeof textureSurface>) {
     const { context, canvas, texture } = surface
     context.clearRect(0, 0, canvas.width, canvas.height)
     context.fillStyle = ink
-    context.font = 'bold 80px system-ui, sans-serif'
-    context.textAlign = 'center'
-    context.textBaseline = 'middle'
-    context.fillText(value, canvas.width / 2, canvas.height / 2, 114)
+    if (symbolic) {
+      drawAssimilationFace(context, value)
+    } else {
+      context.font = 'bold 80px system-ui, sans-serif'
+      context.textAlign = 'center'
+      context.textBaseline = 'middle'
+      context.fillText(value, canvas.width / 2, canvas.height / 2, 114)
+    }
     texture.needsUpdate = true
   }
 
@@ -174,21 +182,24 @@ export function createDiceScene(viewport: HTMLDivElement, onRemove?: (index: num
     ambient.color.setStyle(paletteColor('dice-light'))
     light.color.copy(ambient.color)
     shadowColor.setStyle(paletteColor('dice-shadow'))
-    for (const [value, surface] of labels) drawLabel(value, surface)
+    for (const label of labels.values()) drawLabel(label.value, label.symbolic, label)
     for (const piece of pieces) piece.shadow.material.color.copy(shadowColor)
     render()
   }
 
-  function labelMaterial(value: string) {
-    let label = labels.get(value)
+  function labelMaterial(value: string, symbolic: boolean) {
+    const key = symbolic ? `face:${value}` : value
+    let label = labels.get(key)
     if (!label) {
       const surface = textureSurface(128, 128)
-      drawLabel(value, surface)
+      drawLabel(value, symbolic, surface)
       label = {
         ...surface,
+        value,
+        symbolic,
         material: new MeshBasicMaterial({ map: surface.texture, transparent: true, depthWrite: false, toneMapped: false }),
       }
-      labels.set(value, label)
+      labels.set(key, label)
     }
     return label.material
   }
@@ -206,7 +217,7 @@ export function createDiceScene(viewport: HTMLDivElement, onRemove?: (index: num
     body.add(new LineSegments(shape.edges, outline))
     for (const [index, face] of shape.faces.entries()) {
       const value = faces?.[index]
-      const label = new Mesh(labelPlane, labelMaterial(value === undefined ? labelValue(index, percent) : faceSymbol(value)))
+      const label = new Mesh(labelPlane, labelMaterial(value ?? labelValue(index, percent), value !== undefined))
       label.scale.setScalar(face.size)
       label.position.copy(face.center).addScaledVector(face.normal, .014)
       label.quaternion.copy(face.labelRotation)

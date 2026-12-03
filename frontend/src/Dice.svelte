@@ -1,8 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import DiceTray from './DiceTray.svelte'
-  import { diceResults, faceSymbol, rollDuration, rollExpression, rollResult, symbolCounts } from './roll'
-  import type { DiceGroup, Roll } from './types'
+  import { assimilationIcons, faceIcons } from './assimilation-icons'
+  import { diceResults, rollDuration, rollExpression, rollResult, symbolCounts } from './roll'
+  import type { DiceGroup, DiceResult, Roll } from './types'
 
   let { title, pending, history, maxDice, theme, accent = 'blue', assimilation = false, faceTable = [], initialDice = [],
     ownRoll, onroll, oncomplete }: {
@@ -94,6 +95,35 @@
   </svg>
 {/snippet}
 
+{#snippet faceMarks(face: string)}
+  {#each faceIcons(face) as icon}
+    {@render faceIcon(icon)}
+  {:else}
+    {@render faceIcon()}
+  {/each}
+{/snippet}
+
+{#snippet rolledFaces(groups: DiceResult[])}
+  <span class="rolled-faces">
+    {#each groups as group}
+      <span>d{group.sides}:</span>
+      {#each group.symbols ?? [] as face}
+        <span class="rolled-face">{@render faceMarks(face)}</span>
+      {/each}
+    {/each}
+  </span>
+{/snippet}
+
+{#snippet faceIcon(icon?: (typeof assimilationIcons)[keyof typeof assimilationIcons])}
+  <svg class="face-icon" viewBox="0 0 32 32" role="img" aria-label={icon?.label ?? 'Face vazia'}>
+    {#if icon}
+      <path d={icon.path} fill="currentColor" fill-rule="evenodd" />
+    {:else}
+      <circle cx="16" cy="16" r="2" fill="currentColor" />
+    {/if}
+  </svg>
+{/snippet}
+
   <section class="workbench" aria-label={title}>
     <header class="dice-header">
       <h2>{title}</h2>
@@ -104,7 +134,14 @@
           {#if history.length}
             <ul class="results" aria-label="Histórico de rolagens">
               {#each history as result (result)}
-                <li>{result.author} · {rollExpression(result)} · {rollResult(result)}</li>
+                <li>
+                  {result.author} · {rollExpression(result)} ·
+                  {#if result.assimilation}
+                    {@render rolledFaces(diceResults(result))}
+                  {:else}
+                    {rollResult(result)}
+                  {/if}
+                </li>
               {/each}
             </ul>
           {:else}
@@ -140,7 +177,11 @@
       {:else if history[0]}
         {@const result = history[0]}
         <div class="table-caption result-badge">
-          <strong>{result.assimilation ? rollResult(result) : result.value}</strong>
+          {#if result.assimilation}
+            {@render rolledFaces(diceResults(result))}
+          {:else}
+            <strong>{result.value}</strong>
+          {/if}
           <span>{result.author} · {rollExpression(result)}</span>
         </div>
       {:else if !selected.length}
@@ -174,7 +215,14 @@
         {selected.length} de {maxDice} dados selecionados
         {#if selected.length}· Clique num dado flutuante para removê-lo{/if}
       </p>
-      {#if assimilation}<p class="muted">✦ Sucesso · ◆ Adaptação · ▲ Pressão · · Face vazia</p>{/if}
+      {#if assimilation}
+        <ul class="face-legend muted" aria-label="Símbolos de Assimilação">
+          <li>{@render faceIcon(assimilationIcons.S)} <span aria-hidden="true">Sucesso</span></li>
+          <li>{@render faceIcon(assimilationIcons.A)} <span aria-hidden="true">Adaptação</span></li>
+          <li>{@render faceIcon(assimilationIcons.P)} <span aria-hidden="true">Pressão</span></li>
+          <li>{@render faceIcon()} <span aria-hidden="true">Face vazia</span></li>
+        </ul>
+      {/if}
     </form>
     {#if assimilation && selection && ownFaces.length && !current}
       {@const kept = selection.kept}
@@ -191,12 +239,14 @@
         </label>
         <div class="dice-picker">
           {#each ownFaces as die, index}
-            <button type="button" class="secondary" aria-pressed={kept.includes(index)}
+            <button type="button" class="secondary face-pick" aria-pressed={kept.includes(index)}
               disabled={!kept.includes(index) && kept.length >= selection.limit}
               onclick={() => {
                 if (!selection) return
                 selection.kept = kept.includes(index) ? kept.filter(item => item !== index) : [...kept, index]
-              }}>d{die.sides} · {faceSymbol(die.face)}</button>
+              }}>
+              d{die.sides} {@render faceMarks(die.face)}
+            </button>
           {/each}
         </div>
         {#if kept.length}
@@ -216,6 +266,11 @@
   </section>
 
 <style>
+  .face-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; list-style: none; margin: 0; padding: 0; }
+  .face-legend li, .face-pick { display: inline-flex; align-items: center; gap: .3rem; }
+  .face-icon { width: 1.2rem; height: 1.2rem; flex: none; }
+  .rolled-faces { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+  .rolled-face { display: inline-flex; padding: .1rem .2rem; border: 1px solid var(--line); border-radius: .3rem; }
   .private-result { display: grid; justify-items: start; gap: .5rem; border-top: 1px solid var(--line); padding: .8rem; }
   .private-result button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .workbench {
