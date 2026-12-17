@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Teste da edição da Mesa 3D</title>
+<pre id="result" role="status">Executando…</pre>
+<script type="module">
+  import { Matrix4, PerspectiveCamera, Vector3 } from 'three'
+
+  const result = document.querySelector('#result')
+
+  function aim(position, target = [0, 0, 0]) {
+    const camera = new PerspectiveCamera(65, 1, 0.05, 100)
+    camera.position.set(...position)
+    camera.lookAt(...target)
+    return camera
+  }
+
+  function expectCells(blocks, expected) {
+    const mesh = blocks.object.children[0]
+    const matrix = new Matrix4()
+    const position = new Vector3()
+    const cells = []
+    for (let index = 0; index < (mesh?.count ?? 0); index++) {
+      mesh.getMatrixAt(index, matrix)
+      cells.push(position.setFromMatrixPosition(matrix).toArray().join(','))
+    }
+    if (cells.sort().join(';') !== expected.map(cell => cell.join(',')).sort().join(';')) {
+      throw new Error(`Esperado: ${JSON.stringify(expected)}. Obtido: ${cells.join('; ')}.`)
+    }
+  }
+
+  const failures = []
+  let count = 0
+
+  try {
+    const { createBoard3DBlocks } = await import('../src/board3d-blocks.ts')
+
+    function test(name, run, width = 1, depth = 1) {
+      count++
+      const blocks = createBoard3DBlocks(width, depth)
+      try {
+        run(blocks)
+      } catch (error) {
+        failures.push(`${name}: ${error.message}`)
+      } finally {
+        blocks.dispose()
+      }
+    }
+
+    test('camada inicial em Y = 0', blocks => {
+      expectCells(blocks, [[0, 0, 0], [0, 0, 1], [1, 0, 0], [1, 0, 1]])
+    }, 2, 2)
+
+    for (const face of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+      test(`adicionar e remover pela face ${face}`, blocks => {
+        const camera = aim(face.map(value => value * 3))
+        blocks.edit(camera, 'add')
+        expectCells(blocks, [[0, 0, 0], face])
+        blocks.edit(camera, 'remove')
+        expectCells(blocks, [[0, 0, 0]])
+      })
+    }
+
+    test('alcance de 5 unidades medido até a face', blocks => {
+      blocks.edit(aim([0, 0, 5.51]), 'remove')
+      expectCells(blocks, [[0, 0, 0]])
+      blocks.edit(aim([0, 0, 5.5]), 'remove')
+      expectCells(blocks, [])
+    })
+
+    test('adicionar e remover no vazio não alteram a base', blocks => {
+      const camera = aim([0, 0, 3], [0, 0, 4])
+      blocks.edit(camera, 'add')
+      blocks.edit(camera, 'remove')
+      expectCells(blocks, [[0, 0, 0]])
+    })
+
+    test('adição não substitui um vizinho já ocupado', blocks => {
+      // Vista de dentro do vizinho, a face atingida aponta para a célula já ocupada.
+      const camera = aim([0.6, 0, 0], [0, 0, 0])
+      blocks.edit(camera, 'add')
+      expectCells(blocks, [[0, 0, 0], [1, 0, 0]])
+    }, 2)
+
+    test('remover um apoio deixa o cubo suspenso', blocks => {
+      blocks.edit(aim([0, 3, 0]), 'add')
+      blocks.edit(aim([0, -3, 0]), 'remove')
+      expectCells(blocks, [[0, 1, 0]])
+    })
+
+    test('não é possível construir por faces após remover o último cubo', blocks => {
+      const camera = aim([0, 0, 3])
+      blocks.edit(camera, 'remove')
+      blocks.edit(camera, 'add')
+      expectCells(blocks, [])
+    })
+
+    if (failures.length) throw new Error(failures.join('\n'))
+    result.dataset.status = 'passed'
+    result.textContent = `Passou: ${count} casos de construção e remoção.`
+  } catch (error) {
+    result.dataset.status = 'failed'
+    result.textContent = error.stack
+  }
+</script>
+</html>
