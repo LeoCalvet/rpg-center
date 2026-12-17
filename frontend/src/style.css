@@ -30,6 +30,9 @@
   --dice-edge: light-dark(#163b66, #205ea6);
   --dice-light: #fffcf0;
   --dice-shadow: #100f0f;
+  --board3d-background: var(--surface);
+  --board3d-block: #878580;
+  --board3d-light: #fffcf0;
   font-family: system-ui, sans-serif;
   color: var(--text);
   background: var(--background);

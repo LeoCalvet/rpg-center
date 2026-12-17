@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte'
   import { ApiError, errorText, sendJSON, request, sessionHeader } from './api'
   import Board from './Board.svelte'
+  import Board3D from './Board3D.svelte'
   import Call from './Call.svelte'
   import Dice from './Dice.svelte'
   import Library from './Library.svelte'
@@ -14,6 +15,7 @@
   const isPrivateDicePage = $derived(pathname === '/dados/privados')
   const isCallPage = $derived(pathname === '/chamada')
   const isTablePage = $derived(pathname === '/mesa')
+  const isBoard3DPage = $derived(pathname === '/mesa-3d')
   const isSheetPage = $derived(pathname === '/ficha')
   const isSettingsPage = $derived(pathname === '/configuracoes')
   let rpg = $state.raw<RPGSettings>()
@@ -57,6 +59,7 @@
 
   const isMaster = $derived(role === 'mestre')
   const showTable = $derived(isTablePage && Boolean(role && snapshot))
+  const showBoard3D = $derived(isBoard3DPage && Boolean(role && snapshot))
 
   onMount(() => {
     try {
@@ -394,7 +397,7 @@
   </label>
 {/snippet}
 
-<div class:desktop-table={showTable}>
+<div class:desktop-table={showTable || showBoard3D}>
 <header class="topbar" class:master={isMaster}>
   <div class="brand">
     <h1>{table ? table.toUpperCase() : 'Mesa de RPG'}</h1>
@@ -402,6 +405,7 @@
   {#if role}
     <nav aria-label="Telas da mesa" class="screen-nav">
       <a href="/mesa" aria-current={pathname === '/mesa' ? 'page' : undefined} onclick={navigate}>Mesa</a>
+      <a href="/mesa-3d" aria-current={isBoard3DPage ? 'page' : undefined} onclick={navigate}>Mesa 3D</a>
       <a href="/dados" aria-current={isDicePage ? 'page' : undefined} onclick={navigate}>Dados</a>
       <a href="/chamada" aria-current={isCallPage ? 'page' : undefined} onclick={navigate}>Chamada</a>
       {#if isMaster || rpg?.system === 'assimilacao'}
@@ -434,7 +438,7 @@
   {/if}
 </header>
 
-<main class:table-workspace={showTable}>
+<main class:table-workspace={showTable} class:board3d-workspace={showBoard3D}>
   {#if syncError || actionError}
     <div class="notices">
       {#if syncError}<p class="banner" role="status">{syncError} Tentando reconectar…</p>{/if}
@@ -474,7 +478,16 @@
           history={publicHistory.filter(result => Boolean(result.assimilation) === assimilation)} {maxDice} {theme}
           {accent} {assimilation} {faceTable} initialDice={assimilation ? preparedDice : []} {ownRoll}
           onroll={assimilation ? rollAssimilation : (dice) => roll(dice, false)} oncomplete={completePublicRoll} />
-      {/key}
+       {/key}
+    {:else if isBoard3DPage}
+      {#if isMaster}
+        <Board3D {menuOpen} />
+      {:else}
+        <section class="panel" aria-labelledby="board3d-empty">
+          <h2 id="board3d-empty">Mesa 3D</h2>
+          <p>Nenhum cenário 3D disponível para jogadores nesta etapa.</p>
+        </section>
+      {/if}
     {:else}
       <div class="table-area">
         <Board board={snapshot.board} margin={snapshot.boardMargin} marker={sessionMarker ?? ''} name={sessionName} {isMaster} onmove={move} />
@@ -523,6 +536,10 @@
     position: relative; width: 100%; max-width: none; min-height: 0; margin: 0; padding: 0;
     display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr);
   }
+  .board3d-workspace {
+    width: 100%; max-width: none; min-height: 0; margin: 0;
+    display: flex; flex-direction: column;
+  }
   .table-area { position: relative; min-height: 0; min-width: 0; grid-area: 1 / 1; }
   .table-workspace .notices { position: absolute; z-index: 2; bottom: .3rem; left: 50%; transform: translateX(-50%); }
   .master-tools {
@@ -563,7 +580,7 @@
   .topbar.master .session-menu summary:hover { background: var(--accent-hover); }
   .topbar.master .screen-nav a:focus-visible,
   .topbar.master .session-menu summary:focus-visible { outline-color: currentColor; }
-  .session-menu { position: relative; min-width: 0; }
+  .session-menu { position: relative; min-width: 0; margin-inline-start: auto; }
   .session-menu summary {
     cursor: pointer;
     max-width: min(45vw, 18rem);
