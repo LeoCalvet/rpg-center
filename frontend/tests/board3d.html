@@ -34,8 +34,8 @@
 
   try {
     const { createBoard3DBlocks } = await import('../src/board3d-blocks.ts')
-    const { board3DFlightStep } = await import('../src/board3d-scene.ts')
-    const { createBoard3DShape } = await import('../src/board3d-models.ts')
+    const { board3DFlightStep, createBoard3DScene } = await import('../src/board3d-scene.ts')
+    const { createBoard3DModels, createBoard3DShape } = await import('../src/board3d-models.ts')
 
     const origin = { x: 0, y: 0, z: 0 }
 
@@ -132,10 +132,114 @@
       }
     })
 
-    test('as quatro formas cabem em uma célula e o bloco vazado tem um furo', () => {
+    test('a mira usa a célula completa de uma escada girada, inclusive na parte vazia', blocks => {
+      blocks.setCells([{ ...origin, modelId: 'escada', rotation: { x: 4, y: 1, z: 2 } }])
+      const edit = blocks.aimedEdit(aim([0.45, 0.45, 3], [0.45, 0.45, 0]), 'add')
+      if (edit?.face.z !== 1) throw new Error('A rotação visual alterou a célula sólida.')
+    })
+
+    test('girar a parede lateral move a peça para a outra borda, sem mudar a célula', blocks => {
+      const models = createBoard3DModels(blocks.material, null, () => {}, () => {})
+      try {
+        models.setCells([{ ...origin, modelId: 'parede-lateral' }])
+        const before = new Box3().setFromObject(models.object)
+        if (Math.abs(before.min.z - 0) > 1e-6 || Math.abs(before.max.z - 0.5) > 1e-6) {
+          throw new Error('A peça precisa encostar na borda +Z.')
+        }
+        models.setCells([{ ...origin, modelId: 'parede-lateral', rotation: { x: 0, y: 4, z: 0 } }])
+        const after = new Box3().setFromObject(models.object)
+        if (Math.abs(after.min.z + 0.5) > 1e-6 || Math.abs(after.max.z) > 1e-6) {
+          throw new Error('Um giro de 180° precisa encostar a peça na borda -Z.')
+        }
+      } finally {
+        models.dispose()
+      }
+    })
+
+    test('a escada fica de pé com um quarto de volta em X', blocks => {
+      const models = createBoard3DModels(blocks.material, null, () => {}, () => {})
+      try {
+        const rotation = { x: 2, y: 0, z: 0 }
+        models.setCells([{ x: 3, y: 2, z: 1, modelId: 'escada', rotation }])
+        const wideStep = models.object.children[0]
+        const transform = new Matrix4()
+        wideStep.getMatrixAt(0, transform)
+        const center = new Vector3().setFromMatrixPosition(transform)
+        if (center.distanceTo(new Vector3(3, 2, 0.75)) > 1e-6) {
+          throw new Error(`O degrau maior deveria ficar vertical na borda -Z: ${center.toArray()}.`)
+        }
+      } finally {
+        models.dispose()
+      }
+    })
+
+    test('X, Y e Z selecionam um eixo por vez e os modificadores continuam funcionando', () => {
+      const viewport = document.createElement('div')
+      viewport.style.cssText = 'position:relative; width:320px; height:240px'
+      document.body.append(viewport)
+      const edits = []
+      let axis
+      let lock
+      const scene = createBoard3DScene(viewport, { anchor: origin, cells: [{ ...origin, modelId: 'escada' }] }, null, {
+        canCapture: () => true,
+        canEdit: () => true,
+        onEdit: edit => { edits.push(edit) },
+        onCapture: () => {},
+        onError: message => { throw new Error(message) },
+        onRotation: value => { axis = value },
+        onGraphicsStatus: () => {},
+      })
+      const canvas = viewport.querySelector('canvas')
+      // Native pointer lock requires a real user gesture; exercise the editor past that boundary.
+      Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => lock })
+      canvas.requestPointerLock = () => {
+        lock = canvas
+        document.dispatchEvent(new Event('pointerlockchange'))
+      }
+      const key = (code, options = {}, type = 'keydown') => canvas.dispatchEvent(new KeyboardEvent(type, { code, ...options }))
+      const move = movementX => document.dispatchEvent(new MouseEvent('mousemove', { movementX }))
+      try {
+        canvas.dispatchEvent(new MouseEvent('click'))
+        for (const [code, expectedAxis, steps] of [['KeyX', 'x', 4], ['KeyZ', 'z', 2], ['KeyY', 'y', 1]]) {
+          key('KeyR')
+          key(code)
+          key(code, {}, 'keyup')
+          if (axis !== expectedAxis) throw new Error(`${code} deveria manter o eixo ${expectedAxis}. Obtido: ${axis}.`)
+          if (code === 'KeyX') {
+            for (let i = 0; i < steps; i++) key('ArrowRight')
+          } else {
+            move(steps * 32)
+          }
+          key('Enter')
+          const expected = { x: 0, y: 0, z: 0, [expectedAxis]: steps }
+          if (JSON.stringify(edits.at(-1)?.rotation) !== JSON.stringify(expected)) {
+            throw new Error(`Giro esperado: ${JSON.stringify(expected)}. Obtido: ${JSON.stringify(edits.at(-1))}.`)
+          }
+        }
+        key('KeyR')
+        key('KeyZ')
+        key('ControlLeft', { ctrlKey: true })
+        move(32)
+        key('ControlLeft', {}, 'keyup')
+        if (axis !== 'z') throw new Error('Ao soltar Ctrl, o eixo volta à seleção Z.')
+        move(32)
+        key('Enter')
+        if (JSON.stringify(edits.at(-1)?.rotation) !== JSON.stringify({ x: 1, y: 0, z: 1 })) {
+          throw new Error('O movimento deve respeitar o eixo indicado pelo teclado.')
+        }
+      } finally {
+        lock = null
+        delete document.pointerLockElement
+        scene.dispose()
+        viewport.remove()
+      }
+    })
+
+    test('as formas cabem em uma célula e o bloco vazado tem um furo', () => {
       const material = new MeshBasicMaterial()
       const sizes = [
-        ['parede', [1, 1, 0.5]], ['laje', [1, 0.5, 1]], ['escada', [1, 1, 1]], ['vazado', [1, 1, 1]],
+        ['parede', [1, 1, 0.5]], ['parede-lateral', [1, 1, 0.5]], ['laje', [1, 0.5, 1]],
+        ['escada', [1, 1, 1]], ['vazado', [1, 1, 1]],
       ]
       try {
         for (const [id, expected] of sizes) {

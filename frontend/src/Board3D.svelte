@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { errorText, request, sendJSON } from './api'
   import Board3DLibrary from './Board3DLibrary.svelte'
-  import type { Board3D, Board3DEdit } from './board3d-blocks'
+  import type { Board3D, Board3DEdit, Board3DRotation } from './board3d-blocks'
   import type { Board3DScene } from './board3d-scene'
 
   let { menuOpen, marker }: { menuOpen: boolean; marker: string | null } = $props()
@@ -13,6 +13,9 @@
   let selected = $state('')
   let saving = $state(false)
   let error = $state('')
+  let graphicsStatus = $state('')
+  let rotationAxis = $state<keyof Board3DRotation | null>(null)
+  const rotationAxes = { x: 'X (plano YZ)', y: 'Y (plano XZ)', z: 'Z (plano XY)' }
 
   onMount(() => {
     const lifecycle = new AbortController()
@@ -47,10 +50,18 @@
       try {
         const { createBoard3DScene } = await import('./board3d-scene')
         if (!signal.aborted) {
-          scene = createBoard3DScene(viewport, board, activeMarker, () => !menuOpen, save, (locked) => {
-            captured = locked
-            if (locked) libraryOpen = false
-          }, (message) => { error = message })
+          scene = createBoard3DScene(viewport, board, activeMarker, {
+            canCapture: () => !menuOpen,
+            canEdit: () => !saving,
+            onEdit: save,
+            onCapture: (locked) => {
+              captured = locked
+              if (locked) libraryOpen = false
+            },
+            onError: (message) => { error = message },
+            onRotation: (axis) => { rotationAxis = axis },
+            onGraphicsStatus: (message) => { graphicsStatus = message },
+          })
         }
       } catch {
         if (!signal.aborted) error = 'Não foi possível abrir o editor 3D. Verifique se o navegador oferece WebGL 2.'
@@ -79,9 +90,15 @@
       <Board3DLibrary {marker} {selected} onselect={id => { selected = id }} />
     </details>
   {/if}
-  {#if error}<p class="banner notice" role="alert">{error}</p>{/if}
+  {#if graphicsStatus || error}<p class="banner notice" role="alert">{graphicsStatus || error}</p>{/if}
   {#if saving || (!scene && !error)}
     <p class="banner notice" role="status">{saving ? 'Salvando…' : 'Carregando…'}</p>
+  {/if}
+  {#if rotationAxis}
+    <p class="banner rotation" role="status">
+      Eixo {rotationAxes[rotationAxis]}. Escolha X, Y ou Z e mova o mouse para os lados ou use ← / →.
+      Clique esquerdo confirma; direito cancela.
+    </p>
   {/if}
 </section>
 
@@ -100,6 +117,7 @@
   .library[open] { width: min(20rem, calc(100% - 1.3rem)); }
   .library > summary { padding: .5rem .75rem; cursor: pointer; font-weight: 650; }
   .notice { position: absolute; z-index: 2; inset: auto .65rem .65rem auto; margin: 0; pointer-events: none; }
+  .rotation { position: absolute; z-index: 2; inset: .65rem .65rem auto auto; margin: 0; pointer-events: none; }
   .viewport {
     position: relative;
     flex: 1;

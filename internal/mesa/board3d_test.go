@@ -66,3 +66,26 @@ func TestBoard3DCanBuildFromAnchorAfterRemovingFloor(t *testing.T) {
 		}
 	}
 }
+
+func TestBoard3DLibraryAddsSideWallWithoutMovingExistingModels(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "mesa.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The original shapes folder can already have been removed after moving its models.
+	const previous = `{"folders":[{"id":"geral","name":"Geral"},{"id":"ruinas","name":"Ruínas"}],"models":[{"id":"parede","name":"Parede","folderId":"ruinas"}]}`
+	if err := os.WriteFile(store.board3DLibraryPath(), []byte(previous), 0600); err != nil {
+		t.Fatal(err)
+	}
+	library, err := store.ViewBoard3DLibrary(RoleMaster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Board3DModel{
+		{ID: "parede", Name: "Parede", FolderID: "ruinas"},
+		{ID: "parede-lateral", Name: "Parede lateral", FolderID: "geral"},
+	}
+	if !slices.Equal(library.Models, want) {
+		t.Fatalf("biblioteca antiga após incluir a parede lateral: %+v", library.Models)
+	}
+}

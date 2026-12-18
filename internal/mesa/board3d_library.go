@@ -156,9 +156,10 @@ func (s *Store) changeBoard3DLibrary(role Role, change func(*Board3DLibrary) err
 }
 
 func (s *Store) readBoard3DLibrary() (Board3DLibrary, error) {
+	const shapes = "formas-basicas"
+	sideWall := Board3DModel{ID: "parede-lateral", Name: "Parede lateral", FolderID: shapes}
 	data, err := os.ReadFile(s.board3DLibraryPath())
 	if errors.Is(err, os.ErrNotExist) {
-		const shapes = "formas-basicas"
 		return Board3DLibrary{
 			Folders: []Folder{{ID: defaultFolderID, Name: "Geral"}, {ID: shapes, Name: "Formas básicas"}},
 			Models: []Board3DModel{
@@ -166,6 +167,7 @@ func (s *Store) readBoard3DLibrary() (Board3DLibrary, error) {
 				{ID: "escada", Name: "Escada", FolderID: shapes},
 				{ID: "laje", Name: "Slab", FolderID: shapes},
 				{ID: "vazado", Name: "Bloco vazado", FolderID: shapes},
+				sideWall,
 			},
 		}, nil
 	}
@@ -173,8 +175,16 @@ func (s *Store) readBoard3DLibrary() (Board3DLibrary, error) {
 		return Board3DLibrary{}, err
 	}
 	var library Board3DLibrary
-	err = json.Unmarshal(data, &library)
-	return library, err
+	if err := json.Unmarshal(data, &library); err != nil {
+		return Board3DLibrary{}, err
+	}
+	if library.modelIndex(sideWall.ID) < 0 {
+		if library.folderIndex(shapes) < 0 {
+			sideWall.FolderID = defaultFolderID
+		}
+		library.Models = append(library.Models, sideWall)
+	}
+	return library, nil
 }
 
 func (s *Store) saveBoard3DLibrary(library Board3DLibrary) error {

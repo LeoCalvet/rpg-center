@@ -9,7 +9,7 @@ import (
 	"slices"
 )
 
-var ErrBoard3DAnchor = errors.New("o cubo da origem é fixo e não pode ser removido")
+var ErrBoard3DAnchor = errors.New("o cubo da origem é fixo")
 
 const board3DBaseSize = 8
 
@@ -24,7 +24,19 @@ type Board3DCell struct {
 
 type Board3DBlock struct {
 	Board3DCell
-	ModelID string `json:"modelId,omitempty"`
+	ModelID  string           `json:"modelId,omitempty"`
+	Rotation *Board3DRotation `json:"rotation,omitempty"`
+}
+
+// Each component is a number of 45-degree steps, from 0 to 7.
+type Board3DRotation struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+	Z int `json:"z"`
+}
+
+func (rotation Board3DRotation) valid() bool {
+	return min(rotation.X, rotation.Y, rotation.Z) >= 0 && max(rotation.X, rotation.Y, rotation.Z) < 8
 }
 
 type Board3D struct {
@@ -33,10 +45,11 @@ type Board3D struct {
 }
 
 type Board3DEdit struct {
-	Action  string       `json:"action"`
-	Origin  *Board3DCell `json:"origin"`
-	Face    *Board3DCell `json:"face,omitempty"`
-	ModelID string       `json:"modelId,omitempty"`
+	Action   string           `json:"action"`
+	Origin   *Board3DCell     `json:"origin"`
+	Face     *Board3DCell     `json:"face,omitempty"`
+	ModelID  string           `json:"modelId,omitempty"`
+	Rotation *Board3DRotation `json:"rotation,omitempty"`
 }
 
 var board3DFaces = [...]Board3DCell{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}}
@@ -76,6 +89,17 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		return Board3D{}, ErrNotFound
 	}
 	switch edit.Action {
+	case "rotate":
+		if origin == board.Anchor {
+			return Board3D{}, ErrBoard3DAnchor
+		}
+		if board.Cells[index].ModelID == "" || edit.Rotation == nil || !edit.Rotation.valid() {
+			return Board3D{}, ErrInvalid
+		}
+		board.Cells[index].Rotation = edit.Rotation
+		if *edit.Rotation == (Board3DRotation{}) {
+			board.Cells[index].Rotation = nil
+		}
 	case "remove":
 		if origin == board.Anchor {
 			return Board3D{}, ErrBoard3DAnchor

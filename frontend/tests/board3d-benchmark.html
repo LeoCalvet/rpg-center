@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Benchmark da Mesa 3D</title>
+<pre id="result" role="status">Executando…</pre>
+<div id="viewport" style="position: relative; width: 960px; height: 540px; --board3d-light: #fffcf0; --board3d-block: #878580; --board3d-highlight: #24837b"></div>
+<script type="module">
+  import { PerspectiveCamera } from 'three'
+  import { createBoard3DBlocks } from '../src/board3d-blocks.ts'
+  import { createBoard3DScene } from '../src/board3d-scene.ts'
+
+  const result = document.querySelector('#result')
+  const viewport = document.querySelector('#viewport')
+  const anchor = { x: 0, y: 0, z: 0 }
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
+  function contextEvent(canvas, name) {
+    return new Promise((resolve, reject) => {
+      const signal = AbortSignal.timeout(5000)
+      signal.addEventListener('abort', () => reject(new Error(`Evento ausente: ${name}.`)), { once: true })
+      canvas.addEventListener(name, resolve, { once: true, signal })
+    })
+  }
+  const summary = values => {
+    const sorted = [...values].sort((a, b) => a - b)
+    return { median: +sorted[Math.floor(sorted.length / 2)].toFixed(2), p95: +sorted[Math.ceil(sorted.length * .95) - 1].toFixed(2) }
+  }
+  const errors = []
+  let graphicsStatus = ''
+  const editorHandlers = {
+    canCapture: () => true,
+    canEdit: () => true,
+    onEdit: () => {},
+    onCapture: () => {},
+    onError: message => errors.push(message),
+    onRotation: () => {},
+    onGraphicsStatus: message => { graphicsStatus = message },
+  }
+  const drawMethods = ['drawArrays', 'drawElements', 'drawElementsInstanced', 'drawArraysInstanced']
+  let draws = 0
+  const originalDrawMethods = drawMethods.map(name => WebGL2RenderingContext.prototype[name])
+  for (const [index, name] of drawMethods.entries()) {
+    WebGL2RenderingContext.prototype[name] = function (...args) {
+      if (this.canvas.parentElement === viewport) draws++
+      return originalDrawMethods[index].apply(this, args)
+    }
+  }
+
+  try {
+    const measurements = {}
+    const camera = new PerspectiveCamera(65, 1, 0.05, 150)
+    camera.position.set(0, 0, 3)
+    for (const size of [8, 64, 128]) {
+      const cells = Array.from({ length: size * size }, (_, i) => ({
+        x: i % size, y: 0, z: -Math.floor(i / size),
+      }))
+      const blocks = createBoard3DBlocks(cells)
+      const sample = () => {
+        const start = performance.now()
+        for (let i = 0; i < 100; i++) {
+          camera.lookAt((i % 25) / 50, 0, 0)
+          if (!blocks.aimedEdit(camera, 'add')) throw new Error('A mira perdeu a célula de referência.')
+        }
+        return performance.now() - start
+      }
+      sample()
+      measurements[cells.length] = summary(Array.from({ length: 10 }, sample))
+      blocks.dispose()
+    }
+    const cells = [anchor]
+    for (let x = 0; x < 20; x++) {
+      for (let z = 0; z < 20; z++) cells.push({ x: x - 4, y: 1, z: z - 4, modelId: 'escada' })
+    }
+    const starts = []
+    const frameDraws = []
+    let idleDraws = 0
+    let retainedCanvases = 0
+    let forcedLosses = 0
+    for (let cycle = 0; cycle < 20; cycle++) {
+      draws = 0
+      const start = performance.now()
+      const scene = createBoard3DScene(viewport, { anchor, cells }, null, editorHandlers)
+      const canvas = viewport.querySelector('canvas')
+      const gl = canvas.getContext('webgl2')
+      for (let frames = 0; !draws && frames < 20; frames++) await nextFrame()
+      if (!draws) throw new Error('O cenário não desenhou.')
+      starts.push(performance.now() - start)
+      frameDraws.push(draws)
+      await nextFrame()
+      const restingDraws = draws
+      await nextFrame()
+      await nextFrame()
+      idleDraws += draws - restingDraws
+      scene.dispose()
+      if (viewport.querySelector('canvas')) retainedCanvases++
+      if (gl.isContextLost()) forcedLosses++
+    }
+    if (retainedCanvases || idleDraws || forcedLosses !== starts.length || errors.length) {
+      throw new Error(`Falha no ciclo WebGL: ${JSON.stringify({ retainedCanvases, idleDraws, forcedLosses, errors })}`)
+    }
+    if (frameDraws.some(count => count > 4)) throw new Error(`Escadas repetidas deveriam compartilhar desenhos; obtido ${frameDraws[0]}.`)
+    const scene = createBoard3DScene(viewport, { anchor, cells }, null, editorHandlers)
+    try {
+      const canvas = viewport.querySelector('canvas')
+      const extension = canvas.getContext('webgl2').getExtension('WEBGL_lose_context')
+      const lost = contextEvent(canvas, 'webglcontextlost')
+      extension.loseContext()
+      await lost
+      if (!graphicsStatus.includes('interrompeu')) throw new Error('A perda de contexto deveria ser indicada no editor.')
+      await nextFrame()
+      const restored = contextEvent(canvas, 'webglcontextrestored')
+      extension.restoreContext()
+      await restored
+      draws = 0
+      for (let frames = 0; !draws && frames < 20; frames++) await nextFrame()
+      if (!draws || graphicsStatus) throw new Error('A Mesa 3D deveria voltar a desenhar após recuperar o contexto.')
+    } finally {
+      scene.dispose()
+    }
+    result.dataset.status = 'passed'
+    result.textContent = JSON.stringify({
+      aimMsPer100: measurements, enterMs: summary(starts), drawsOnEnter: summary(frameDraws),
+      cycles: starts.length, idleDraws, retainedCanvases, forcedLosses, recoveredContext: true,
+    }, null, 2)
+  } catch (error) {
+    result.dataset.status = 'failed'
+    result.textContent = error.stack
+  } finally {
+    for (const [index, name] of drawMethods.entries()) WebGL2RenderingContext.prototype[name] = originalDrawMethods[index]
+  }
+</script>
+</html>

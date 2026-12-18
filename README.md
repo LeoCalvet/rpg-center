@@ -19,8 +19,9 @@ No desktop, a Mesa ocupa a janela abaixo da barra superior. O mapa tem uma marge
 
 - Em **Mesa 3D** (`/mesa-3d`), o mestre pode editar um cenário por mesa. As alterações confirmadas são salvas automaticamente e aparecem ao voltar à aba, recarregar a página ou reiniciar o servidor. Nesta etapa a edição é exclusiva do mestre.
 - Clique no cenário para capturar o mouse e use `Esc` para liberar. `WASD` move a câmera, `Espaço` sobe, `Ctrl` desce e `Shift` dobra a velocidade enquanto estiver pressionado.
-- Na **Biblioteca 3D**, crie pastas ou importe um `.glb` estático de até 16 MiB, com geometria e texturas PNG/JPEG incluídas no próprio arquivo. O modelo importado é ajustado para caber em uma célula. **Formas básicas** tem parede, escada, slab e bloco vazado prontos para usar.
+- Na **Biblioteca 3D**, crie pastas ou importe um `.glb` estático de até 16 MiB, com geometria e texturas PNG/JPEG incluídas no próprio arquivo. O modelo importado é ajustado para caber em uma célula. **Formas básicas** inclui parede central, parede lateral (rente a uma face), escada, slab e bloco vazado.
 - Selecione uma peça na biblioteca, volte ao cenário e mire em uma célula ocupada. O clique esquerdo remove o bloco apontado; o direito coloca a peça selecionada na célula ao lado da face apontada. Cada peça ocupa uma célula inteira para edição. O cubo da origem `(0, 0, 0)` permanece fixo.
+- Para girar uma peça colocada, mire nela e aperte `R`. Escolha `X`, `Y` ou `Z` e mova o mouse para os lados ou use `←` e `→`: cada passo gira 45°. O eixo inicial é Y, para girar na horizontal. `Ctrl` troca temporariamente para X, e `Shift`, para Z. Clique esquerdo, `Enter` ou `R` confirma e salva; clique direito cancela; `Esc` cancela e libera o mouse. A mira e a ocupação continuam usando a célula sólida, inclusive quando a peça na diagonal avança para fora.
 
 ## Entrar e navegar
 
@@ -231,13 +232,19 @@ Os testes Go cobrem acessos individuais, revogação, isolamento de estado, míd
 
 Para testar o teto do vídeo no navegador, rode `npm exec -- vite --host localhost` em `frontend/` e abra `/tests/call-media.html` no endereço indicado pelo Vite.
 
+Para medir a Mesa 3D, abra `/tests/board3d-benchmark.html` pelo mesmo Vite. O teste usa 64, 4.096 e 16.384 cubos para medir a mira, e 400 escadas para medir chamadas de desenho e 20 ciclos de entrada e saída. Também verifica se a cena volta a desenhar depois de uma perda simulada de contexto WebGL. Compare mediana, p95 e chamadas de desenho com o mesmo navegador, GPU, resolução e escala de tela; o teste não impõe tempos de corte que dependem da máquina.
+
+Para medir fluidez na máquina em que ocorre o travamento, grave em [Performance no DevTools](https://developer.chrome.com/docs/devtools/performance) enquanto voa e alterna entre Mesa e Mesa 3D, com os mesmos modelos. Compare os quadros perdidos e as tarefas longas na faixa **Main**. Se o problema aparecer depois de várias idas e voltas, compare também os gráficos de memória e veja se eles voltam ao patamar inicial. O benchmark sintético não substitui essa captura no navegador e GPU que exibem o problema.
+
 ponytail: um registro JSON local lido a cada requisição autenticada; a leitura cresce com o número de acessos; reavalie se começar a atrasar o polling.
 
 ponytail: um JSON local com o histórico público por mesa; cada escrita regrava seu arquivo; reavalie se o histórico ou a frequência de gravação começar a afetar o jogo.
 
 ponytail: um cenário 3D por mesa em JSON, regravado e devolvido inteiro por edição; o custo cresce com a quantidade de cubos; reavalie ao medir cenários grandes ou adicionar múltiplos cenários.
 
-ponytail: modelos 3D repetidos compartilham geometria e materiais, com um objeto de cena por peça; muitas peças ainda aumentam o número de chamadas de desenho; reavalie quando essa repetição pesar em uma mesa real.
+ponytail: formas prontas compartilham chamadas de desenho, e GLBs repetidos compartilham geometria e materiais com um objeto por peça; modelos importados muito repetidos ainda aumentam as chamadas; reavalie quando um perfil com GLBs mostrar esse custo.
+
+ponytail: a Mesa 3D desenha sob demanda, com orçamento de aproximadamente 2 milhões de pixels por quadro e sem antisserrilhamento da GPU; telas densas podem perder nitidez; reavalie com medições no hardware que usa a mesa.
 
 ponytail: trajetória animada até a face sorteada pelo servidor; não simula colisões entre dados; reavalie se colisões fizerem parte da experiência desejada.
 

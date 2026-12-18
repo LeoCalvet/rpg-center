@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"slices"
@@ -59,7 +60,8 @@ func TestBoard3DModelLibrary(t *testing.T) {
 		request(t, client, server.URL, "POST", root+"/modelos", form.FormDataContentType(), &body, status)
 	}
 	send(player, "GET", "/biblioteca", "", http.StatusForbidden)
-	if initial := catalog(); len(initial.Models) != 4 {
+	if initial := catalog(); len(initial.Models) != 5 ||
+		!slices.ContainsFunc(initial.Models, func(model mesa.Board3DModel) bool { return model.ID == "parede-lateral" }) {
 		t.Fatalf("formas iniciais: %+v", initial.Models)
 	}
 	send(master, "POST", "/pastas", `{"name":"Construções"}`, http.StatusNoContent)
@@ -105,6 +107,47 @@ func TestBoard3DModelLibrary(t *testing.T) {
 	}
 	if !bytes.Equal(send(master, "GET", assetPath, "", http.StatusOK), valid) {
 		t.Fatal("o arquivo não foi recuperado após reiniciar")
+	}
+}
+
+func TestBoard3DRotationPersistsOnlyOnMasterModels(t *testing.T) {
+	const path = "/api/mesa-3d"
+	registry := mesa.NewRegistry(t.TempDir())
+	masterCode := createTestTable(t, registry, "vale")
+	playerCode := issueTestCode(t, registry, "vale", "jogador-1")
+	server := serveTestRegistry(t, registry)
+	master, player := testClient(t, server), testClient(t, server)
+	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
+	login(t, player, server.URL, playerCode, "Nina", http.StatusNoContent)
+	post := func(client *http.Client, body string, status int) {
+		t.Helper()
+		request(t, client, server.URL, "POST", path, "application/json", strings.NewReader(body), status)
+	}
+	const rotation = `{"x":2,"y":7,"z":4}`
+	edit := func(x, y int, angles string) string {
+		return fmt.Sprintf(`{"action":"rotate","origin":{"x":%d,"y":%d,"z":0},"rotation":%s}`, x, y, angles)
+	}
+	post(master, `{"action":"add","origin":{"x":0,"y":0,"z":0},"face":{"x":0,"y":1,"z":0},"modelId":"escada"}`, http.StatusOK)
+	post(player, edit(0, 1, rotation), http.StatusForbidden)
+	post(master, edit(0, 0, rotation), http.StatusForbidden)
+	post(master, edit(1, 0, rotation), http.StatusBadRequest)
+	for _, invalid := range []string{`null`, `{"x":8}`, `{"y":-1}`, `{"z":1.5}`} {
+		post(master, edit(0, 1, invalid), http.StatusBadRequest)
+	}
+	post(master, edit(0, 1, rotation), http.StatusOK)
+
+	server.Close()
+	server = serveTestRegistry(t, registry)
+	master = testClient(t, server)
+	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
+	body := request(t, master, server.URL, "GET", path, "", nil, http.StatusOK)
+	if !bytes.Contains(body, []byte(`"x":0,"y":1,"z":0,"modelId":"escada","rotation":`+rotation)) {
+		t.Fatalf("rotação e posição não foram recuperadas: %s", body)
+	}
+	post(master, edit(0, 1, `{}`), http.StatusOK)
+	body = request(t, master, server.URL, "GET", path, "", nil, http.StatusOK)
+	if bytes.Contains(body, []byte(`"rotation"`)) {
+		t.Fatal("a rotação zero deve voltar à representação original")
 	}
 }
 
