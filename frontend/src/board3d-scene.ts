@@ -1,7 +1,8 @@
 import { AmbientLight, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js'
 import { createBoard3DBlocks } from './board3d-blocks'
-import type { Board3D, Board3DCell, Board3DEdit } from './board3d-blocks'
+import type { Board3D, Board3DBlock, Board3DEdit } from './board3d-blocks'
+import { createBoard3DModels } from './board3d-models'
 
 const flightSpeed = 4
 const movementKeys = new Set([
@@ -27,6 +28,8 @@ export function board3DFlightStep(pressed: ReadonlySet<string>, elapsed: number)
 export function createBoard3DScene(
   viewport: HTMLDivElement,
   board: Board3D,
+  marker: string | null,
+  canCapture: () => boolean,
   onEdit: (edit: Board3DEdit) => void,
   onCapture: (captured: boolean) => void,
   onError: (message: string) => void,
@@ -35,7 +38,7 @@ export function createBoard3DScene(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75))
   const canvas = renderer.domElement
   canvas.style.cssText = 'position:absolute; inset:0; width:100%; height:100%;'
-  canvas.tabIndex = -1
+  canvas.tabIndex = 0
   canvas.setAttribute('aria-label', 'Cenário da Mesa 3D')
   viewport.append(canvas)
 
@@ -45,9 +48,10 @@ export function createBoard3DScene(
   const daylight = new DirectionalLight(lightColor, 1.45)
   daylight.position.set(-3, 7, 5)
   const blocks = createBoard3DBlocks(board.cells)
+  const models = createBoard3DModels(blocks.material, marker, render, onError)
   blocks.material.color.set(palette.getPropertyValue('--board3d-block').trim())
   blocks.outline.material.color.set(palette.getPropertyValue('--board3d-highlight').trim())
-  scene.add(new AmbientLight(lightColor, 0.8), daylight, blocks.object)
+  scene.add(new AmbientLight(lightColor, 0.8), daylight, blocks.object, models.object)
 
   const camera = new PerspectiveCamera(65, 1, 0.05, 150)
   const { x, y, z } = board.anchor
@@ -115,7 +119,7 @@ export function createBoard3DScene(
   }
 
   function capture() {
-    if (wantsCapture) return
+    if (wantsCapture || !canCapture()) return
     if (!canvas.requestPointerLock) {
       onError('Este navegador não oferece captura do mouse para o editor.')
       return
@@ -147,6 +151,11 @@ export function createBoard3DScene(
   window.addEventListener('blur', pause, options)
   canvas.addEventListener('blur', pause, options)
   canvas.addEventListener('keydown', (event) => {
+    if (!captured() && event.code === 'Enter') {
+      event.preventDefault()
+      capture()
+      return
+    }
     // Control pode ser combinado com WASD para descer na diagonal.
     if (!captured() || !movementKeys.has(event.code) || event.metaKey || event.altKey) return
     event.preventDefault()
@@ -154,6 +163,9 @@ export function createBoard3DScene(
   }, options)
   canvas.addEventListener('keyup', (event) => {
     pressed.delete(event.code)
+  }, options)
+  canvas.addEventListener('click', (event) => {
+    if (event.button === 0 && !captured()) capture()
   }, options)
   canvas.addEventListener('mousedown', (event) => {
     if (!captured() || (event.button !== 0 && event.button !== 2)) return
@@ -175,8 +187,9 @@ export function createBoard3DScene(
   })
   resize.observe(viewport)
 
-  function setCells(cells: Board3DCell[]) {
+  function setCells(cells: Board3DBlock[]) {
     blocks.setCells(cells)
+    models.setCells(cells)
     invalidateAim()
     render()
   }
@@ -187,11 +200,13 @@ export function createBoard3DScene(
     controls.removeEventListener('change', invalidateAim)
     controls.dispose()
     resize.disconnect()
+    models.dispose()
     blocks.dispose()
     renderer.dispose()
     renderer.forceContextLoss()
     canvas.remove()
   }
 
-  return { capture, pause, setCells, dispose }
+  models.setCells(board.cells)
+  return { pause, setCells, dispose }
 }

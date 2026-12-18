@@ -22,15 +22,21 @@ type Board3DCell struct {
 	Z int `json:"z"`
 }
 
+type Board3DBlock struct {
+	Board3DCell
+	ModelID string `json:"modelId,omitempty"`
+}
+
 type Board3D struct {
-	Anchor Board3DCell   `json:"anchor"`
-	Cells  []Board3DCell `json:"cells"`
+	Anchor Board3DCell    `json:"anchor"`
+	Cells  []Board3DBlock `json:"cells"`
 }
 
 type Board3DEdit struct {
-	Action string       `json:"action"`
-	Origin *Board3DCell `json:"origin"`
-	Face   *Board3DCell `json:"face,omitempty"`
+	Action  string       `json:"action"`
+	Origin  *Board3DCell `json:"origin"`
+	Face    *Board3DCell `json:"face,omitempty"`
+	ModelID string       `json:"modelId,omitempty"`
 }
 
 var board3DFaces = [...]Board3DCell{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}}
@@ -65,7 +71,7 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		return Board3D{}, err
 	}
 	origin := *edit.Origin
-	index := slices.Index(board.Cells, origin)
+	index := board.blockIndex(origin)
 	if index < 0 {
 		return Board3D{}, ErrNotFound
 	}
@@ -84,10 +90,19 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		if !destination.representable() {
 			return Board3D{}, ErrInvalid
 		}
-		if slices.Contains(board.Cells, destination) {
+		if board.blockIndex(destination) >= 0 {
 			return Board3D{}, ErrConflict
 		}
-		board.Cells = append(board.Cells, destination)
+		if edit.ModelID != "" {
+			library, err := s.readBoard3DLibrary()
+			if err != nil {
+				return Board3D{}, err
+			}
+			if library.modelIndex(edit.ModelID) < 0 {
+				return Board3D{}, ErrNotFound
+			}
+		}
+		board.Cells = append(board.Cells, Board3DBlock{Board3DCell: destination, ModelID: edit.ModelID})
 	default:
 		return Board3D{}, ErrInvalid
 	}
@@ -105,14 +120,18 @@ func (s *Store) board3DPath() string {
 	return filepath.Join(filepath.Dir(s.path), "mesa-3d.json")
 }
 
+func (board Board3D) blockIndex(cell Board3DCell) int {
+	return slices.IndexFunc(board.Cells, func(block Board3DBlock) bool { return block.Board3DCell == cell })
+}
+
 func readBoard3D(path string) (Board3D, error) {
 	var board Board3D // The cell at (0, 0, 0) is reserved as the anchor.
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		board.Cells = make([]Board3DCell, 0, board3DBaseSize*board3DBaseSize)
+		board.Cells = make([]Board3DBlock, 0, board3DBaseSize*board3DBaseSize)
 		for x := 0; x < board3DBaseSize; x++ {
 			for z := 0; z < board3DBaseSize; z++ {
-				board.Cells = append(board.Cells, Board3DCell{X: x, Z: z})
+				board.Cells = append(board.Cells, Board3DBlock{Board3DCell: Board3DCell{X: x, Z: z}})
 			}
 		}
 		return board, nil
@@ -123,7 +142,7 @@ func readBoard3D(path string) (Board3D, error) {
 	if err := json.Unmarshal(data, &board.Cells); err != nil {
 		return Board3D{}, fmt.Errorf("ler cenário 3D: %w", err)
 	}
-	if !slices.Contains(board.Cells, board.Anchor) {
+	if anchor := board.blockIndex(board.Anchor); anchor < 0 || board.Cells[anchor].ModelID != "" {
 		return Board3D{}, errors.New("cenário 3D sem o cubo da origem")
 	}
 	return board, nil

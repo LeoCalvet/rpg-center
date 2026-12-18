@@ -39,7 +39,8 @@ func TestBoard3DCanBuildFromAnchorAfterRemovingFloor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, cell := range board.Cells {
+	for _, block := range board.Cells {
+		cell := block.Board3DCell
 		if cell == board.Anchor {
 			continue
 		}
@@ -55,12 +56,12 @@ func TestBoard3DCanBuildFromAnchorAfterRemovingFloor(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, err := fresh.ViewBoard3D(RoleMaster)
-	if err != nil || !slices.Equal(saved.Cells, []Board3DCell{board.Anchor}) {
+	if err != nil || !slices.Equal(saved.Cells, []Board3DBlock{{Board3DCell: board.Anchor}}) {
 		t.Fatalf("esperava apenas a âncora após reabrir: %+v, %v", saved, err)
 	}
 	for _, face := range []Board3DCell{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}} {
 		edited, err := fresh.EditBoard3D(RoleMaster, Board3DEdit{Action: "add", Origin: &saved.Anchor, Face: &face})
-		if err != nil || !slices.Contains(edited.Cells, face) {
+		if err != nil || edited.blockIndex(face) < 0 {
 			t.Fatalf("construir na face %+v: %+v, %v", face, edited, err)
 		}
 	}

@@ -4,7 +4,7 @@
 <title>Teste da edição da Mesa 3D</title>
 <pre id="result" role="status">Executando…</pre>
 <script type="module">
-  import { Matrix4, PerspectiveCamera, Vector3 } from 'three'
+  import { Box3, Matrix4, MeshBasicMaterial, PerspectiveCamera, Raycaster, Vector3 } from 'three'
 
   const result = document.querySelector('#result')
 
@@ -35,6 +35,7 @@
   try {
     const { createBoard3DBlocks } = await import('../src/board3d-blocks.ts')
     const { board3DFlightStep } = await import('../src/board3d-scene.ts')
+    const { createBoard3DShape } = await import('../src/board3d-models.ts')
 
     const origin = { x: 0, y: 0, z: 0 }
 
@@ -120,6 +121,40 @@
         if (!sprint || Math.abs(Math.hypot(sprint.forward, sprint.right, sprint.up) - 8) > 1e-10 || sprint.up >= 0) {
           throw new Error(`${shift} deveria dobrar a velocidade total sem impedir a descida.`)
         }
+      }
+    })
+
+    test('um modelo ocupa a célula inteira e o pedido só envia as coordenadas', blocks => {
+      blocks.setCells([{ ...origin, modelId: 'laje' }])
+      const edit = blocks.aimedEdit(aim([0, 0, 3]), 'remove')
+      if (JSON.stringify(edit) !== JSON.stringify({ action: 'remove', origin })) {
+        throw new Error(`Alvo da laje inválido: ${JSON.stringify(edit)}.`)
+      }
+    })
+
+    test('as quatro formas cabem em uma célula e o bloco vazado tem um furo', () => {
+      const material = new MeshBasicMaterial()
+      const sizes = [
+        ['parede', [1, 1, 0.5]], ['laje', [1, 0.5, 1]], ['escada', [1, 1, 1]], ['vazado', [1, 1, 1]],
+      ]
+      try {
+        for (const [id, expected] of sizes) {
+          const shape = createBoard3DShape(id, material)
+          try {
+            const dimensions = new Box3().setFromObject(shape).getSize(new Vector3()).toArray()
+            if (dimensions.some((value, index) => Math.abs(value - expected[index]) > 1e-6)) {
+              throw new Error(`${id}: dimensões ${dimensions}; esperado ${expected}.`)
+            }
+            if (id === 'vazado') {
+              const throughHole = new Raycaster(new Vector3(0, 2, 0), new Vector3(0, -1, 0))
+              if (throughHole.intersectObject(shape).length) throw new Error('O furo precisa atravessar o bloco.')
+            }
+          } finally {
+            shape.traverse(mesh => mesh.geometry?.dispose())
+          }
+        }
+      } finally {
+        material.dispose()
       }
     })
 

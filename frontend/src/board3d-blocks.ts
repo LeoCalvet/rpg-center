@@ -2,15 +2,16 @@ import { BoxGeometry, EdgesGeometry, Group, InstancedMesh, LineBasicMaterial, Li
 import type { PerspectiveCamera } from 'three'
 
 export type Board3DCell = { x: number; y: number; z: number }
-export type Board3D = { anchor: Board3DCell; cells: Board3DCell[] }
+export type Board3DBlock = Board3DCell & { modelId?: string }
+export type Board3D = { anchor: Board3DCell; cells: Board3DBlock[] }
 export type Board3DEdit =
-  | { action: 'add'; origin: Board3DCell; face: Board3DCell }
+  | { action: 'add'; origin: Board3DCell; face: Board3DCell; modelId?: string }
   | { action: 'remove'; origin: Board3DCell }
 
 const interactionReach = 5
 const highlightScale = 1.04
 
-export function createBoard3DBlocks(cells: Board3DCell[]) {
+export function createBoard3DBlocks(cells: Board3DBlock[]) {
   const object = new Group()
   const geometry = new BoxGeometry(1, 1, 1)
   const material = new MeshLambertMaterial()
@@ -22,55 +23,62 @@ export function createBoard3DBlocks(cells: Board3DCell[]) {
   outline.scale.setScalar(highlightScale)
   outline.visible = false
   object.add(outline)
-  let instances = cells
-  let mesh: InstancedMesh | undefined
+  const instances = new Map<InstancedMesh, Board3DBlock[]>()
 
-  function clearMesh() {
-    if (!mesh) return
-    object.remove(mesh)
-    mesh.dispose()
-    mesh = undefined
+  function clearMeshes() {
+    for (const mesh of instances.keys()) {
+      object.remove(mesh)
+      mesh.dispose()
+    }
+    instances.clear()
   }
 
-  function setCells(next: Board3DCell[]) {
-    clearMesh()
-    instances = next
-    if (!instances.length) return
-    mesh = new InstancedMesh(geometry, material, instances.length)
-    for (const [index, { x, y, z }] of instances.entries()) {
+  function addInstances(blocks: Board3DBlock[], visible: boolean) {
+    if (!blocks.length) return
+    const mesh = new InstancedMesh(geometry, material, blocks.length)
+    mesh.visible = visible
+    for (const [index, { x, y, z }] of blocks.entries()) {
       mesh.setMatrixAt(index, matrix.makeTranslation(x, y, z))
     }
     mesh.instanceMatrix.needsUpdate = true
+    instances.set(mesh, blocks)
     object.add(mesh)
   }
 
+  function setCells(next: Board3DBlock[]) {
+    clearMeshes()
+    addInstances(next.filter(block => !block.modelId), true)
+    // Models occupy a whole cell for picking, regardless of their geometry.
+    addInstances(next.filter(block => block.modelId), false)
+  }
+
   function pick(camera: PerspectiveCamera) {
-    if (!mesh) return undefined
     camera.updateMatrixWorld()
     raycaster.near = camera.near
     raycaster.setFromCamera(center, camera)
-    const [hit] = raycaster.intersectObject(mesh, false)
-    return hit
+    const [hit] = raycaster.intersectObjects([...instances.keys()], false)
+    if (hit?.instanceId === undefined || !hit.face) return
+    const block = instances.get(hit.object as InstancedMesh)?.[hit.instanceId]
+    if (block) return { block, normal: hit.face.normal }
   }
 
   function hover(camera: PerspectiveCamera) {
     const hit = pick(camera)
-    if (!hit || hit.instanceId === undefined) {
+    if (!hit) {
       outline.visible = false
       return
     }
-    const { x, y, z } = instances[hit.instanceId]
+    const { x, y, z } = hit.block
     outline.position.set(x, y, z)
     outline.visible = true
   }
 
   function aimedEdit(camera: PerspectiveCamera, action: Board3DEdit['action']): Board3DEdit | undefined {
     const hit = pick(camera)
-    if (!hit?.face || hit.instanceId === undefined) return
-
-    const origin = instances[hit.instanceId]
+    if (!hit) return
+    const { block: { x, y, z }, normal } = hit
+    const origin = { x, y, z }
     if (action === 'remove') return { action, origin }
-    const normal = hit.face.normal
     return {
       action, origin,
       face: { x: Math.round(normal.x), y: Math.round(normal.y), z: Math.round(normal.z) },
@@ -78,7 +86,7 @@ export function createBoard3DBlocks(cells: Board3DCell[]) {
   }
 
   function dispose() {
-    clearMesh()
+    clearMeshes()
     geometry.dispose()
     material.dispose()
     outline.geometry.dispose()

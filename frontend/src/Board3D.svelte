@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { errorText, request, sendJSON } from './api'
+  import Board3DLibrary from './Board3DLibrary.svelte'
   import type { Board3D, Board3DEdit } from './board3d-blocks'
   import type { Board3DScene } from './board3d-scene'
 
@@ -8,6 +9,8 @@
   let viewport: HTMLDivElement
   let scene = $state.raw<Board3DScene>()
   let captured = $state(false)
+  let libraryOpen = $state(false)
+  let selected = $state('')
   let saving = $state(false)
   let error = $state('')
 
@@ -21,7 +24,8 @@
       saving = true
       error = ''
       try {
-        const response = await sendJSON('/mesa-3d', edit, 'POST', activeMarker)
+        const placed = edit.action === 'add' && selected ? { ...edit, modelId: selected } : edit
+        const response = await sendJSON('/mesa-3d', placed, 'POST', activeMarker)
         const board: Board3D = await response.json()
         if (!signal.aborted) scene?.setCells(board.cells)
       } catch (cause) {
@@ -43,7 +47,10 @@
       try {
         const { createBoard3DScene } = await import('./board3d-scene')
         if (!signal.aborted) {
-          scene = createBoard3DScene(viewport, board, save, (locked) => { captured = locked }, (message) => { error = message })
+          scene = createBoard3DScene(viewport, board, activeMarker, () => !menuOpen, save, (locked) => {
+            captured = locked
+            if (locked) libraryOpen = false
+          }, (message) => { error = message })
         }
       } catch {
         if (!signal.aborted) error = 'Não foi possível abrir o editor 3D. Verifique se o navegador oferece WebGL 2.'
@@ -60,42 +67,39 @@
     if (menuOpen) scene?.pause()
   })
 
-  function capture() {
-    if (!scene || menuOpen || captured) return
-    error = ''
-    scene.capture()
-  }
 </script>
 
-<section class="editor" aria-labelledby="board3d-title">
-  <div class="editor-controls">
-    <h2 id="board3d-title">Mesa 3D <span class="muted">Protótipo</span></h2>
-    <button type="button" onclick={capture} disabled={!scene || menuOpen} aria-disabled={captured}>
-      {captured ? 'Mouse capturado' : 'Capturar mouse'}
-    </button>
-    <p class="muted">WASD: voar · Espaço: subir · Ctrl: descer · Shift: dobrar a velocidade · Clique esquerdo: remover · Direito: adicionar · Esc: liberar mouse</p>
-    <p class="muted" role="status">
-      {#if saving}Salvando a edição…
-      {:else if !scene && !error}Carregando o cenário…
-      {:else}Salvamento automático. O cubo na origem (0, 0, 0) é fixo.{/if}
-    </p>
-  </div>
-  {#if error}<p class="banner" role="alert">{error}</p>{/if}
+<section class="editor" aria-label="Mesa 3D">
   <div class="viewport" bind:this={viewport}>
     {#if captured}<span class="reticle" aria-hidden="true"></span>{/if}
   </div>
+  {#if scene}
+    <details class="library" bind:open={libraryOpen} hidden={captured}>
+      <summary>Biblioteca 3D</summary>
+      <Board3DLibrary {marker} {selected} onselect={id => { selected = id }} />
+    </details>
+  {/if}
+  {#if error}<p class="banner notice" role="alert">{error}</p>{/if}
+  {#if saving || (!scene && !error)}
+    <p class="banner notice" role="status">{saving ? 'Salvando…' : 'Carregando…'}</p>
+  {/if}
 </section>
 
 <style>
-  .editor { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-  .editor-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: .45rem .75rem;
-    padding: .65rem 0;
+  .editor { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  .library {
+    position: absolute;
+    inset: .65rem auto auto .65rem;
+    z-index: 2;
+    max-height: calc(100% - 1.3rem);
+    overflow: auto;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
   }
-  .editor-controls p { flex-basis: 100%; }
+  .library[open] { width: min(20rem, calc(100% - 1.3rem)); }
+  .library > summary { padding: .5rem .75rem; cursor: pointer; font-weight: 650; }
+  .notice { position: absolute; z-index: 2; inset: auto .65rem .65rem auto; margin: 0; pointer-events: none; }
   .viewport {
     position: relative;
     flex: 1;

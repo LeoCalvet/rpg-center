@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"encoding/binary"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"slices"
 	"strings"
@@ -9,6 +12,119 @@ import (
 
 	"github.com/calvet/mesa-rpg/internal/mesa"
 )
+
+func TestBoard3DModelLibrary(t *testing.T) {
+	const root = "/api/mesa-3d"
+	registry := mesa.NewRegistry(t.TempDir())
+	masterCode := createTestTable(t, registry, "vale")
+	otherCode := createTestTable(t, registry, "porto")
+	playerCode := issueTestCode(t, registry, "vale", "jogador-1")
+	server := serveTestRegistry(t, registry)
+	master, player, other := testClient(t, server), testClient(t, server), testClient(t, server)
+	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
+	login(t, player, server.URL, playerCode, "Nina", http.StatusNoContent)
+	login(t, other, server.URL, otherCode, "", http.StatusNoContent)
+	send := func(client *http.Client, method, path, content string, status int) []byte {
+		t.Helper()
+		return request(t, client, server.URL, method, root+path, "application/json", strings.NewReader(content), status)
+	}
+	catalog := func() mesa.Board3DLibrary {
+		t.Helper()
+		var library mesa.Board3DLibrary
+		if err := json.Unmarshal(send(master, "GET", "/biblioteca", "", http.StatusOK), &library); err != nil {
+			t.Fatal(err)
+		}
+		return library
+	}
+	upload := func(client *http.Client, folder, name string, data []byte, status int) {
+		t.Helper()
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		if err := form.WriteField("name", name); err != nil {
+			t.Fatal(err)
+		}
+		if err := form.WriteField("folderId", folder); err != nil {
+			t.Fatal(err)
+		}
+		file, err := form.CreateFormFile("model", "triangulo.glb")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write(data); err != nil {
+			t.Fatal(err)
+		}
+		if err := form.Close(); err != nil {
+			t.Fatal(err)
+		}
+		request(t, client, server.URL, "POST", root+"/modelos", form.FormDataContentType(), &body, status)
+	}
+	send(player, "GET", "/biblioteca", "", http.StatusForbidden)
+	if initial := catalog(); len(initial.Models) != 4 {
+		t.Fatalf("formas iniciais: %+v", initial.Models)
+	}
+	send(master, "POST", "/pastas", `{"name":"Construções"}`, http.StatusNoContent)
+	folders := catalog().Folders
+	folder := folders[len(folders)-1].ID
+	send(master, "PATCH", "/pastas/"+folder, `{"name":"Ruínas"}`, http.StatusNoContent)
+	valid := testBoard3DGLB("")
+	upload(player, folder, "Intruso", valid, http.StatusForbidden)
+	upload(master, folder, "Arquivo inválido", []byte("não é GLB"), http.StatusBadRequest)
+	upload(master, folder, "Arquivo remoto", testBoard3DGLB(`,"uri":"https://example.invalid/model.bin"`), http.StatusBadRequest)
+	upload(master, folder, "Triângulo", valid, http.StatusNoContent)
+	models := catalog().Models
+	model := models[len(models)-1]
+	if model.Name != "Triângulo" || model.FolderID != folder {
+		t.Fatalf("modelo enviado: %+v", model)
+	}
+	send(master, "DELETE", "/pastas/"+folder, "", http.StatusConflict)
+	send(master, "PATCH", "/modelos/"+model.ID, `{"folderId":"geral"}`, http.StatusNoContent)
+	send(master, "DELETE", "/pastas/"+folder, "", http.StatusNoContent)
+
+	assetPath := "/modelos/" + model.ID + "/arquivo"
+	send(player, "GET", assetPath, "", http.StatusForbidden)
+	send(other, "GET", assetPath, "", http.StatusNotFound)
+	if downloaded := send(master, "GET", assetPath, "", http.StatusOK); !bytes.Equal(downloaded, valid) {
+		t.Fatal("o arquivo baixado não corresponde ao upload")
+	}
+	edit := `{"action":"add","origin":{"x":0,"y":0,"z":0},"face":{"x":0,"y":1,"z":0},"modelId":`
+	send(master, "POST", "", edit+`"fora-da-biblioteca"}`, http.StatusNotFound)
+	send(master, "POST", "", edit+`"`+model.ID+`"}`, http.StatusOK)
+	saved := send(master, "GET", "", "", http.StatusOK)
+	if !bytes.Contains(saved, []byte(`"modelId":"`+model.ID+`"`)) {
+		t.Fatal("o cenário não guardou o modelo colocado")
+	}
+
+	server.Close()
+	server = serveTestRegistry(t, registry)
+	master = testClient(t, server)
+	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
+	if !slices.ContainsFunc(catalog().Models, func(saved mesa.Board3DModel) bool {
+		return saved.ID == model.ID && saved.FolderID == "geral"
+	}) {
+		t.Fatal("o modelo não foi recuperado na pasta Geral")
+	}
+	if !bytes.Equal(send(master, "GET", assetPath, "", http.StatusOK), valid) {
+		t.Fatal("o arquivo não foi recuperado após reiniciar")
+	}
+}
+
+func testBoard3DGLB(bufferProperty string) []byte {
+	manifest := `{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],"bufferViews":[{"buffer":0,"byteLength":36}],"buffers":[{"byteLength":36` + bufferProperty + `}]}`
+	for len(manifest)%4 != 0 {
+		manifest += " "
+	}
+	var file bytes.Buffer
+	file.WriteString("glTF")
+	file.Write(binary.LittleEndian.AppendUint32(nil, 2))
+	file.Write(binary.LittleEndian.AppendUint32(nil, uint32(12+8+len(manifest)+8+36)))
+	file.Write(binary.LittleEndian.AppendUint32(nil, uint32(len(manifest))))
+	file.WriteString("JSON")
+	file.WriteString(manifest)
+	file.Write(binary.LittleEndian.AppendUint32(nil, 36))
+	file.WriteString("BIN\x00")
+	binary.Write(&file, binary.LittleEndian, [9]float32{0, 0, 0, 1, 0, 0, 0, 1, 0})
+	return file.Bytes()
+}
 
 func TestBoard3DEditsArePrivateAndPersisted(t *testing.T) {
 	const path = "/api/mesa-3d"

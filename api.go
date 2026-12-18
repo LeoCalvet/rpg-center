@@ -42,6 +42,13 @@ func newAPI(registry *mesa.Registry) http.Handler {
 	mux.HandleFunc("GET /api/mesa", a.authorized(false, a.view))
 	mux.HandleFunc("GET /api/mesa-3d", a.authorized(true, a.viewBoard3D))
 	mux.HandleFunc("POST /api/mesa-3d", a.authorized(true, a.editBoard3D))
+	mux.HandleFunc("GET /api/mesa-3d/biblioteca", a.authorized(true, viewBoard3DLibrary))
+	mux.HandleFunc("POST /api/mesa-3d/pastas", a.authorized(true, changeBoard3DFolder))
+	mux.HandleFunc("PATCH /api/mesa-3d/pastas/{id}", a.authorized(true, changeBoard3DFolder))
+	mux.HandleFunc("DELETE /api/mesa-3d/pastas/{id}", a.authorized(true, changeBoard3DFolder))
+	mux.HandleFunc("POST /api/mesa-3d/modelos", a.authorized(true, uploadBoard3DModel))
+	mux.HandleFunc("PATCH /api/mesa-3d/modelos/{id}", a.authorized(true, moveBoard3DModel))
+	mux.HandleFunc("GET /api/mesa-3d/modelos/{id}/arquivo", a.authorized(true, serveBoard3DModel))
 	mux.HandleFunc("GET /api/chamada", a.authorized(false, a.joinCall))
 	mux.HandleFunc("GET /api/laser", a.authorized(false, a.joinLaser))
 	mux.HandleFunc("PUT /api/sistema", a.authorized(true, a.saveRPGSettings))
@@ -448,6 +455,8 @@ func fail(w http.ResponseWriter, err error) {
 		jsonError(w, http.StatusForbidden, mesa.ErrDefaultFolder.Error())
 	case errors.Is(err, mesa.ErrBoard3DAnchor):
 		jsonError(w, http.StatusForbidden, mesa.ErrBoard3DAnchor.Error())
+	case errors.Is(err, mesa.ErrBoard3DModelFormat):
+		jsonError(w, http.StatusBadRequest, mesa.ErrBoard3DModelFormat.Error())
 	case errors.Is(err, mesa.ErrNotFound):
 		jsonError(w, http.StatusNotFound, mesa.ErrNotFound.Error())
 	case errors.Is(err, mesa.ErrConflict):
