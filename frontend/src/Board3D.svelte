@@ -1,28 +1,57 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { errorText, request, sendJSON } from './api'
+  import type { Board3D, Board3DEdit } from './board3d-blocks'
   import type { Board3DScene } from './board3d-scene'
 
-  let { menuOpen }: { menuOpen: boolean } = $props()
+  let { menuOpen, marker }: { menuOpen: boolean; marker: string | null } = $props()
   let viewport: HTMLDivElement
   let scene = $state.raw<Board3DScene>()
   let captured = $state(false)
+  let saving = $state(false)
   let error = $state('')
 
   onMount(() => {
-    let mounted = true
+    const lifecycle = new AbortController()
+    const { signal } = lifecycle
+    const activeMarker = marker
+
+    async function save(edit: Board3DEdit) {
+      if (saving || signal.aborted) return
+      saving = true
+      error = ''
+      try {
+        const response = await sendJSON('/mesa-3d', edit, 'POST', activeMarker)
+        const board: Board3D = await response.json()
+        if (!signal.aborted) scene?.setCells(board.cells)
+      } catch (cause) {
+        if (!signal.aborted) error = errorText(cause)
+      } finally {
+        if (!signal.aborted) saving = false
+      }
+    }
+
     async function setup() {
+      let board: Board3D
+      try {
+        const response = await request('/mesa-3d', { signal }, activeMarker)
+        board = await response.json()
+      } catch (cause) {
+        if (!signal.aborted) error = errorText(cause)
+        return
+      }
       try {
         const { createBoard3DScene } = await import('./board3d-scene')
-        if (mounted) {
-          scene = createBoard3DScene(viewport, (locked) => { captured = locked }, (message) => { error = message })
+        if (!signal.aborted) {
+          scene = createBoard3DScene(viewport, board, save, (locked) => { captured = locked }, (message) => { error = message })
         }
       } catch {
-        if (mounted) error = 'Não foi possível abrir o editor 3D. Verifique se o navegador oferece WebGL 2.'
+        if (!signal.aborted) error = 'Não foi possível abrir o editor 3D. Verifique se o navegador oferece WebGL 2.'
       }
     }
     void setup()
     return () => {
-      mounted = false
+      lifecycle.abort()
       scene?.dispose()
     }
   })
@@ -44,8 +73,12 @@
     <button type="button" onclick={capture} disabled={!scene || menuOpen} aria-disabled={captured}>
       {captured ? 'Mouse capturado' : 'Capturar mouse'}
     </button>
-    <p class="muted">WASD: voar · Espaço/Shift: subir · Control: descer · Clique esquerdo: remover · Direito: adicionar · Esc: liberar mouse</p>
-    <p class="muted">As edições são temporárias e se perdem ao sair da aba ou recarregar.</p>
+    <p class="muted">WASD: voar · Espaço: subir · Ctrl: descer · Shift: dobrar a velocidade · Clique esquerdo: remover · Direito: adicionar · Esc: liberar mouse</p>
+    <p class="muted" role="status">
+      {#if saving}Salvando a edição…
+      {:else if !scene && !error}Carregando o cenário…
+      {:else}Salvamento automático. O cubo na origem (0, 0, 0) é fixo.{/if}
+    </p>
   </div>
   {#if error}<p class="banner" role="alert">{error}</p>{/if}
   <div class="viewport" bind:this={viewport}>

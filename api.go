@@ -40,6 +40,8 @@ func newAPI(registry *mesa.Registry) http.Handler {
 	mux.HandleFunc("PATCH /api/sessao", a.authorized(false, a.changeName))
 	mux.HandleFunc("DELETE /api/sessao", a.logout)
 	mux.HandleFunc("GET /api/mesa", a.authorized(false, a.view))
+	mux.HandleFunc("GET /api/mesa-3d", a.authorized(true, a.viewBoard3D))
+	mux.HandleFunc("POST /api/mesa-3d", a.authorized(true, a.editBoard3D))
 	mux.HandleFunc("GET /api/chamada", a.authorized(false, a.joinCall))
 	mux.HandleFunc("GET /api/laser", a.authorized(false, a.joinLaser))
 	mux.HandleFunc("PUT /api/sistema", a.authorized(true, a.saveRPGSettings))
@@ -444,6 +446,8 @@ func fail(w http.ResponseWriter, err error) {
 		jsonError(w, http.StatusForbidden, mesa.ErrForbidden.Error())
 	case errors.Is(err, mesa.ErrDefaultFolder):
 		jsonError(w, http.StatusForbidden, mesa.ErrDefaultFolder.Error())
+	case errors.Is(err, mesa.ErrBoard3DAnchor):
+		jsonError(w, http.StatusForbidden, mesa.ErrBoard3DAnchor.Error())
 	case errors.Is(err, mesa.ErrNotFound):
 		jsonError(w, http.StatusNotFound, mesa.ErrNotFound.Error())
 	case errors.Is(err, mesa.ErrConflict):

@@ -1,9 +1,8 @@
 import { AmbientLight, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js'
 import { createBoard3DBlocks } from './board3d-blocks'
+import type { Board3D, Board3DCell, Board3DEdit } from './board3d-blocks'
 
-const baseWidth = 8
-const baseDepth = 8
 const flightSpeed = 4
 const movementKeys = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD',
@@ -12,8 +11,23 @@ const movementKeys = new Set([
 
 export type Board3DScene = ReturnType<typeof createBoard3DScene>
 
+export function board3DFlightStep(pressed: ReadonlySet<string>, elapsed: number) {
+  const forward = Number(pressed.has('KeyW')) - Number(pressed.has('KeyS'))
+  const right = Number(pressed.has('KeyD')) - Number(pressed.has('KeyA'))
+  const descending = pressed.has('ControlLeft') || pressed.has('ControlRight')
+  const up = Number(pressed.has('Space')) - Number(descending)
+  const length = Math.hypot(forward, right, up)
+  if (!length || !elapsed) return
+
+  const sprint = pressed.has('ShiftLeft') || pressed.has('ShiftRight')
+  const distance = flightSpeed * (sprint ? 2 : 1) * elapsed / length
+  return { forward: forward * distance, right: right * distance, up: up * distance }
+}
+
 export function createBoard3DScene(
   viewport: HTMLDivElement,
+  board: Board3D,
+  onEdit: (edit: Board3DEdit) => void,
   onCapture: (captured: boolean) => void,
   onError: (message: string) => void,
 ) {
@@ -30,15 +44,15 @@ export function createBoard3DScene(
   const lightColor = palette.getPropertyValue('--board3d-light').trim()
   const daylight = new DirectionalLight(lightColor, 1.45)
   daylight.position.set(-3, 7, 5)
-  const blocks = createBoard3DBlocks(baseWidth, baseDepth)
+  const blocks = createBoard3DBlocks(board.cells)
   blocks.material.color.set(palette.getPropertyValue('--board3d-block').trim())
   blocks.outline.material.color.set(palette.getPropertyValue('--board3d-highlight').trim())
   scene.add(new AmbientLight(lightColor, 0.8), daylight, blocks.object)
 
   const camera = new PerspectiveCamera(65, 1, 0.05, 150)
-  const centerX = Math.floor(baseWidth / 2)
-  camera.position.set(centerX, 3, baseDepth + 0.5)
-  camera.lookAt(centerX, 0, baseDepth - 2)
+  const { x, y, z } = board.anchor
+  camera.position.set(x - 2.25, y + 3, z - 2.25)
+  camera.lookAt(x, y, z)
   const controls = new PointerLockControls(camera, canvas)
 
   const pressed = new Set<string>()
@@ -69,17 +83,12 @@ export function createBoard3DScene(
     if (!captured()) return
     const elapsed = (now - (lastFrame ?? now)) / 1000
     lastFrame = now
-    const forward = Number(pressed.has('KeyW')) - Number(pressed.has('KeyS'))
-    const right = Number(pressed.has('KeyD')) - Number(pressed.has('KeyA'))
-    const ascending = pressed.has('Space') || pressed.has('ShiftLeft') || pressed.has('ShiftRight')
-    const descending = pressed.has('ControlLeft') || pressed.has('ControlRight')
-    const up = Number(ascending) - Number(descending)
-    if (forward || right || up) {
-      const step = flightSpeed * elapsed / Math.hypot(forward, right, up)
+    const step = board3DFlightStep(pressed, elapsed)
+    if (step) {
       camera.updateMatrix()
-      controls.moveForward(forward * step)
-      controls.moveRight(right * step)
-      camera.position.y += up * step
+      controls.moveForward(step.forward)
+      controls.moveRight(step.right)
+      camera.position.y += step.up
       invalidateAim()
     }
     if (aimChanged) render()
@@ -149,9 +158,8 @@ export function createBoard3DScene(
   canvas.addEventListener('mousedown', (event) => {
     if (!captured() || (event.button !== 0 && event.button !== 2)) return
     event.preventDefault()
-    blocks.edit(camera, event.button === 2 ? 'add' : 'remove')
-    invalidateAim()
-    render()
+    const edit = blocks.aimedEdit(camera, event.button === 2 ? 'add' : 'remove')
+    if (edit) onEdit(edit)
   }, options)
   canvas.addEventListener('contextmenu', (event) => {
     if (captured()) event.preventDefault()
@@ -167,6 +175,12 @@ export function createBoard3DScene(
   })
   resize.observe(viewport)
 
+  function setCells(cells: Board3DCell[]) {
+    blocks.setCells(cells)
+    invalidateAim()
+    render()
+  }
+
   function dispose() {
     events.abort()
     pause()
@@ -179,5 +193,5 @@ export function createBoard3DScene(
     canvas.remove()
   }
 
-  return { capture, pause, dispose }
+  return { capture, pause, setCells, dispose }
 }

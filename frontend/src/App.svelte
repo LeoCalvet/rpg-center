@@ -481,7 +481,7 @@
        {/key}
     {:else if isBoard3DPage}
       {#if isMaster}
-        <Board3D {menuOpen} />
+        <Board3D {menuOpen} marker={sessionMarker} />
       {:else}
         <section class="panel" aria-labelledby="board3d-empty">
           <h2 id="board3d-empty">Mesa 3D</h2>

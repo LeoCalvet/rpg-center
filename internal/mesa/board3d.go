@@ -1,0 +1,130 @@
+package mesa
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+)
+
+var ErrBoard3DAnchor = errors.New("o cubo da origem é fixo e não pode ser removido")
+
+const board3DBaseSize = 8
+
+// The instance buffer uses float32. Keep both faces at x, y, z ± 0.5 representable.
+const maxBoard3DCoordinate = 1<<23 - 1
+
+type Board3DCell struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+	Z int `json:"z"`
+}
+
+type Board3D struct {
+	Anchor Board3DCell   `json:"anchor"`
+	Cells  []Board3DCell `json:"cells"`
+}
+
+type Board3DEdit struct {
+	Action string       `json:"action"`
+	Origin *Board3DCell `json:"origin"`
+	Face   *Board3DCell `json:"face,omitempty"`
+}
+
+var board3DFaces = [...]Board3DCell{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}}
+
+func (cell Board3DCell) representable() bool {
+	return min(cell.X, cell.Y, cell.Z) >= -maxBoard3DCoordinate &&
+		max(cell.X, cell.Y, cell.Z) <= maxBoard3DCoordinate
+}
+
+func (s *Store) ViewBoard3D(role Role) (Board3D, error) {
+	if role != RoleMaster {
+		return Board3D{}, ErrForbidden
+	}
+	s.board3DMu.Lock()
+	defer s.board3DMu.Unlock()
+	return readBoard3D(s.board3DPath())
+}
+
+func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
+	if role != RoleMaster {
+		return Board3D{}, ErrForbidden
+	}
+	if edit.Origin == nil || !edit.Origin.representable() {
+		return Board3D{}, ErrInvalid
+	}
+	s.board3DMu.Lock()
+	defer s.board3DMu.Unlock()
+
+	path := s.board3DPath()
+	board, err := readBoard3D(path)
+	if err != nil {
+		return Board3D{}, err
+	}
+	origin := *edit.Origin
+	index := slices.Index(board.Cells, origin)
+	if index < 0 {
+		return Board3D{}, ErrNotFound
+	}
+	switch edit.Action {
+	case "remove":
+		if origin == board.Anchor {
+			return Board3D{}, ErrBoard3DAnchor
+		}
+		board.Cells = slices.Delete(board.Cells, index, index+1)
+	case "add":
+		if edit.Face == nil || !slices.Contains(board3DFaces[:], *edit.Face) {
+			return Board3D{}, ErrInvalid
+		}
+		face := *edit.Face
+		destination := Board3DCell{X: origin.X + face.X, Y: origin.Y + face.Y, Z: origin.Z + face.Z}
+		if !destination.representable() {
+			return Board3D{}, ErrInvalid
+		}
+		if slices.Contains(board.Cells, destination) {
+			return Board3D{}, ErrConflict
+		}
+		board.Cells = append(board.Cells, destination)
+	default:
+		return Board3D{}, ErrInvalid
+	}
+	data, err := json.Marshal(board.Cells)
+	if err != nil {
+		return Board3D{}, err
+	}
+	if err := replaceFile(path, data); err != nil {
+		return Board3D{}, err
+	}
+	return board, nil
+}
+
+func (s *Store) board3DPath() string {
+	return filepath.Join(filepath.Dir(s.path), "mesa-3d.json")
+}
+
+func readBoard3D(path string) (Board3D, error) {
+	var board Board3D // The cell at (0, 0, 0) is reserved as the anchor.
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		board.Cells = make([]Board3DCell, 0, board3DBaseSize*board3DBaseSize)
+		for x := 0; x < board3DBaseSize; x++ {
+			for z := 0; z < board3DBaseSize; z++ {
+				board.Cells = append(board.Cells, Board3DCell{X: x, Z: z})
+			}
+		}
+		return board, nil
+	}
+	if err != nil {
+		return Board3D{}, err
+	}
+	if err := json.Unmarshal(data, &board.Cells); err != nil {
+		return Board3D{}, fmt.Errorf("ler cenário 3D: %w", err)
+	}
+	if !slices.Contains(board.Cells, board.Anchor) {
+		return Board3D{}, errors.New("cenário 3D sem o cubo da origem")
+	}
+	return board, nil
+}

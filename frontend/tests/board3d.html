@@ -34,10 +34,13 @@
 
   try {
     const { createBoard3DBlocks } = await import('../src/board3d-blocks.ts')
+    const { board3DFlightStep } = await import('../src/board3d-scene.ts')
 
-    function test(name, run, width = 1, depth = 1) {
+    const origin = { x: 0, y: 0, z: 0 }
+
+    function test(name, run, cells = [origin]) {
       count++
-      const blocks = createBoard3DBlocks(width, depth)
+      const blocks = createBoard3DBlocks(cells)
       try {
         run(blocks)
       } catch (error) {
@@ -47,52 +50,41 @@
       }
     }
 
-    test('camada inicial em Y = 0', blocks => {
-      expectCells(blocks, [[0, 0, 0], [0, 0, 1], [1, 0, 0], [1, 0, 1]])
-    }, 2, 2)
+    test('carrega e substitui somente os cubos recebidos', blocks => {
+      expectCells(blocks, [[0, 0, 0]])
+      blocks.setCells([origin, { x: -1, y: 0, z: 0 }])
+      expectCells(blocks, [[0, 0, 0], [-1, 0, 0]])
+      blocks.setCells([origin])
+      expectCells(blocks, [[0, 0, 0]])
+    })
 
     for (const face of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
-      test(`adicionar e remover pela face ${face}`, blocks => {
+      test(`edição pela face ${face}`, blocks => {
         const camera = aim(face.map(value => value * 3))
-        blocks.edit(camera, 'add')
-        expectCells(blocks, [[0, 0, 0], face])
-        blocks.edit(camera, 'remove')
+        const edit = blocks.aimedEdit(camera, 'add')
+        if (!edit || edit.action !== 'add' || Object.values(edit.face).join(',') !== face.join(',')) {
+          throw new Error(`Face esperada: ${face}. Pedido: ${JSON.stringify(edit)}.`)
+        }
         expectCells(blocks, [[0, 0, 0]])
+        const [x, y, z] = face
+        blocks.setCells([origin, { x, y, z }])
+        const removal = blocks.aimedEdit(camera, 'remove')
+        if (!removal || removal.action !== 'remove' || Object.values(removal.origin).join(',') !== face.join(',')) {
+          throw new Error(`O cubo mais próximo é ${face}. Pedido: ${JSON.stringify(removal)}.`)
+        }
       })
     }
 
     test('alcance de 5 unidades medido até a face', blocks => {
-      blocks.edit(aim([0, 0, 5.51]), 'remove')
-      expectCells(blocks, [[0, 0, 0]])
-      blocks.edit(aim([0, 0, 5.5]), 'remove')
-      expectCells(blocks, [])
+      if (blocks.aimedEdit(aim([0, 0, 5.51]), 'remove')) throw new Error('O bloco está fora de alcance.')
+      if (!blocks.aimedEdit(aim([0, 0, 5.5]), 'remove')) throw new Error('O bloco está ao alcance.')
     })
 
-    test('adicionar e remover no vazio não alteram a base', blocks => {
+    test('adicionar e remover no vazio não produzem pedido de edição', blocks => {
       const camera = aim([0, 0, 3], [0, 0, 4])
-      blocks.edit(camera, 'add')
-      blocks.edit(camera, 'remove')
-      expectCells(blocks, [[0, 0, 0]])
-    })
-
-    test('adição não substitui um vizinho já ocupado', blocks => {
-      // Vista de dentro do vizinho, a face atingida aponta para a célula já ocupada.
-      const camera = aim([0.6, 0, 0], [0, 0, 0])
-      blocks.edit(camera, 'add')
-      expectCells(blocks, [[0, 0, 0], [1, 0, 0]])
-    }, 2)
-
-    test('remover um apoio deixa o cubo suspenso', blocks => {
-      blocks.edit(aim([0, 3, 0]), 'add')
-      blocks.edit(aim([0, -3, 0]), 'remove')
-      expectCells(blocks, [[0, 1, 0]])
-    })
-
-    test('não é possível construir por faces após remover o último cubo', blocks => {
-      const camera = aim([0, 0, 3])
-      blocks.edit(camera, 'remove')
-      blocks.edit(camera, 'add')
-      expectCells(blocks, [])
+      if (blocks.aimedEdit(camera, 'add') || blocks.aimedEdit(camera, 'remove')) {
+        throw new Error('A mira não encontra nenhum cubo.')
+      }
     })
 
     test('destaque acompanha o cubo mirado', blocks => {
@@ -100,7 +92,7 @@
       if (!blocks.outline.visible) throw new Error('Destaque deveria estar visível ao mirar um cubo.')
       const [x, y, z] = blocks.outline.position.toArray()
       if (x !== 1 || y !== 0 || z !== 0) throw new Error(`Destaque deveria estar em (1,0,0). Obtido: ${x},${y},${z}.`)
-    }, 2)
+    }, [origin, { x: 1, y: 0, z: 0 }])
 
     test('destaque some ao mirar o vazio', blocks => {
       blocks.hover(aim([0, 0, 3]))
@@ -114,6 +106,21 @@
       if (!blocks.outline.visible) throw new Error('O bloco deve estar destacado no limite do alcance.')
       blocks.hover(aim([0, 0, 5.51]))
       if (blocks.outline.visible) throw new Error('O bloco está fora do alcance do editor.')
+    })
+
+    test('Espaço sobe e Control desce', () => {
+      if (board3DFlightStep(new Set(['Space']), 1)?.up !== 4) throw new Error('Espaço deveria subir a 4 unidades/s.')
+      if (board3DFlightStep(new Set(['ControlLeft']), 1)?.up !== -4) throw new Error('Control deveria descer a 4 unidades/s.')
+    })
+
+    test('Shift dobra a velocidade sem mover a câmera sozinho', () => {
+      for (const shift of ['ShiftLeft', 'ShiftRight']) {
+        if (board3DFlightStep(new Set([shift]), 1)) throw new Error(`${shift} sozinho não deve mover a câmera.`)
+        const sprint = board3DFlightStep(new Set([shift, 'KeyW', 'ControlLeft']), 1)
+        if (!sprint || Math.abs(Math.hypot(sprint.forward, sprint.right, sprint.up) - 8) > 1e-10 || sprint.up >= 0) {
+          throw new Error(`${shift} deveria dobrar a velocidade total sem impedir a descida.`)
+        }
+      }
     })
 
     if (failures.length) throw new Error(failures.join('\n'))

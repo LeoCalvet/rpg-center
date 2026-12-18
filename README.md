@@ -15,6 +15,12 @@ No desktop, a Mesa ocupa a janela abaixo da barra superior. O mapa tem uma marge
 - Ative **Laser** e arraste para desenhar um traço temporário. Quem está com a Mesa aberta vê o traço e o nome de quem desenhou. A cor sorteada aparece no botão **Laser** e permanece a mesma ao trocar de tema. Ao soltar o botão do mouse, o traço leva 2 segundos para desaparecer.
 - O fundo e os tokens aceitam PNG, JPEG e GIF de até 10 MiB, 8192 pixels por lado e 24 megapixels.
 
+## Mesa 3D
+
+- Em **Mesa 3D** (`/mesa-3d`), o mestre pode editar um cenário por mesa. As alterações confirmadas são salvas automaticamente e aparecem ao voltar à aba, recarregar a página ou reiniciar o servidor. Nesta etapa a edição é exclusiva do mestre.
+- Clique em **Capturar mouse**. Use `WASD` para voar, `Espaço` para subir, `Ctrl` para descer e segure `Shift` para dobrar a velocidade. `Esc` libera o mouse.
+- Mire em um cubo. O clique esquerdo remove o bloco apontado; o direito adiciona um bloco na face apontada. O cubo da origem `(0, 0, 0)` é fixo e permite retomar a construção mesmo que todo o restante seja removido.
+
 ## Entrar e navegar
 
 - Entre com o código privado daquela mesa. Quem joga também informa o nome de exibição. Dois jogadores podem usar o mesmo nome: cada um entra com seu próprio código. No menu do topo, use **Alterar nome** para mudar o nome na sessão e nas próximas rolagens. As anteriores conservam o nome original.
@@ -186,6 +192,8 @@ Nesse caso, use `http://mesa:8080` como destino. Passe ao grupo a URL pública c
 
 O volume `mesa-rpg-dados` guarda `acessos.json` com as referências e os digests e, para cada mesa nova, `mesas/<referência>/mesa.json` e `mesas/<referência>/imagens/`. A mesa legada registrada usa `mesa.json` e `imagens/` na raiz. Use um servidor por volume, em armazenamento local que suporte `flock`. O servidor é o único que grava o estado das mesas. Os comandos locais serializam as mudanças no registro de acessos e o substituem por renomeação atômica. Trocar o fundo mantém a imagem antiga no diretório de dados. Para mapear uma pasta em vez de usar o volume, dê permissão de escrita ao UID/GID `65532:65532` usado no contêiner.
 
+Após a primeira edição da Mesa 3D, o cenário fica em `mesa-3d.json`, no mesmo diretório que `mesa.json`. Esse arquivo faz parte do backup do volume.
+
 Para copiar o estado e as imagens juntos, pare o servidor e espere o backup terminar antes de administrar códigos. Rode os comandos na raiz do projeto; se usa outro volume, ajuste o nome no comando de cópia:
 
 ```bash
@@ -225,6 +233,8 @@ Para testar o teto do vídeo no navegador, rode `npm exec -- vite --host localho
 ponytail: um registro JSON local lido a cada requisição autenticada; a leitura cresce com o número de acessos; reavalie se começar a atrasar o polling.
 
 ponytail: um JSON local com o histórico público por mesa; cada escrita regrava seu arquivo; reavalie se o histórico ou a frequência de gravação começar a afetar o jogo.
+
+ponytail: um cenário 3D por mesa em JSON, regravado e devolvido inteiro por edição; o custo cresce com a quantidade de cubos; reavalie ao medir cenários grandes ou adicionar múltiplos cenários.
 
 ponytail: trajetória animada até a face sorteada pelo servidor; não simula colisões entre dados; reavalie se colisões fizerem parte da experiência desejada.
 

@@ -1,25 +1,16 @@
 import { BoxGeometry, EdgesGeometry, Group, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, MeshLambertMaterial, Raycaster, Vector2 } from 'three'
 import type { PerspectiveCamera } from 'three'
 
-type Cell = { x: number; y: number; z: number }
-type Edit = 'add' | 'remove'
+export type Board3DCell = { x: number; y: number; z: number }
+export type Board3D = { anchor: Board3DCell; cells: Board3DCell[] }
+export type Board3DEdit =
+  | { action: 'add'; origin: Board3DCell; face: Board3DCell }
+  | { action: 'remove'; origin: Board3DCell }
 
 const interactionReach = 5
 const highlightScale = 1.04
 
-function cellKey({ x, y, z }: Cell) {
-  return `${x},${y},${z}`
-}
-
-export function createBoard3DBlocks(width: number, depth: number) {
-  const cells = new Map<string, Cell>()
-  for (let x = 0; x < width; x++) {
-    for (let z = 0; z < depth; z++) {
-      const cell = { x, y: 0, z }
-      cells.set(cellKey(cell), cell)
-    }
-  }
-
+export function createBoard3DBlocks(cells: Board3DCell[]) {
   const object = new Group()
   const geometry = new BoxGeometry(1, 1, 1)
   const material = new MeshLambertMaterial()
@@ -31,7 +22,7 @@ export function createBoard3DBlocks(width: number, depth: number) {
   outline.scale.setScalar(highlightScale)
   outline.visible = false
   object.add(outline)
-  let instances: Cell[] = []
+  let instances = cells
   let mesh: InstancedMesh | undefined
 
   function clearMesh() {
@@ -41,9 +32,9 @@ export function createBoard3DBlocks(width: number, depth: number) {
     mesh = undefined
   }
 
-  function rebuild() {
+  function setCells(next: Board3DCell[]) {
     clearMesh()
-    instances = Array.from(cells.values())
+    instances = next
     if (!instances.length) return
     mesh = new InstancedMesh(geometry, material, instances.length)
     for (const [index, { x, y, z }] of instances.entries()) {
@@ -73,25 +64,17 @@ export function createBoard3DBlocks(width: number, depth: number) {
     outline.visible = true
   }
 
-  function edit(camera: PerspectiveCamera, action: Edit) {
+  function aimedEdit(camera: PerspectiveCamera, action: Board3DEdit['action']): Board3DEdit | undefined {
     const hit = pick(camera)
     if (!hit?.face || hit.instanceId === undefined) return
 
     const origin = instances[hit.instanceId]
-    if (action === 'remove') {
-      cells.delete(cellKey(origin))
-    } else {
-      const normal = hit.face.normal
-      const destination = {
-        x: origin.x + Math.round(normal.x),
-        y: origin.y + Math.round(normal.y),
-        z: origin.z + Math.round(normal.z),
-      }
-      const key = cellKey(destination)
-      if (cells.has(key)) return
-      cells.set(key, destination)
+    if (action === 'remove') return { action, origin }
+    const normal = hit.face.normal
+    return {
+      action, origin,
+      face: { x: Math.round(normal.x), y: Math.round(normal.y), z: Math.round(normal.z) },
     }
-    rebuild()
   }
 
   function dispose() {
@@ -102,6 +85,6 @@ export function createBoard3DBlocks(width: number, depth: number) {
     outline.material.dispose()
   }
 
-  rebuild()
-  return { object, material, outline, edit, hover, dispose }
+  setCells(cells)
+  return { object, material, outline, aimedEdit, setCells, hover, dispose }
 }

@@ -129,10 +129,11 @@ type tableState struct {
 }
 
 type Store struct {
-	mu       sync.RWMutex
-	path     string
-	mediaDir string
-	state    tableState
+	mu        sync.RWMutex
+	board3DMu sync.Mutex
+	path      string
+	mediaDir  string
+	state     tableState
 }
 
 func (s *Store) View(role Role, after *uint64, revision uint64) (View, error) {
