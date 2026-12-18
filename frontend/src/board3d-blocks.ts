@@ -1,10 +1,11 @@
-import { BoxGeometry, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Raycaster, Vector2 } from 'three'
+import { BoxGeometry, EdgesGeometry, Group, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, MeshLambertMaterial, Raycaster, Vector2 } from 'three'
 import type { PerspectiveCamera } from 'three'
 
 type Cell = { x: number; y: number; z: number }
 type Edit = 'add' | 'remove'
 
 const interactionReach = 5
+const highlightScale = 1.04
 
 function cellKey({ x, y, z }: Cell) {
   return `${x},${y},${z}`
@@ -25,6 +26,11 @@ export function createBoard3DBlocks(width: number, depth: number) {
   const matrix = new Matrix4()
   const raycaster = new Raycaster(undefined, undefined, 0, interactionReach)
   const center = new Vector2()
+  const outline = new LineSegments(new EdgesGeometry(geometry), new LineBasicMaterial())
+  // O pequeno afastamento evita que as linhas disputem profundidade com as faces.
+  outline.scale.setScalar(highlightScale)
+  outline.visible = false
+  object.add(outline)
   let instances: Cell[] = []
   let mesh: InstancedMesh | undefined
 
@@ -47,12 +53,28 @@ export function createBoard3DBlocks(width: number, depth: number) {
     object.add(mesh)
   }
 
-  function edit(camera: PerspectiveCamera, action: Edit) {
-    if (!mesh) return
+  function pick(camera: PerspectiveCamera) {
+    if (!mesh) return undefined
     camera.updateMatrixWorld()
     raycaster.near = camera.near
     raycaster.setFromCamera(center, camera)
     const [hit] = raycaster.intersectObject(mesh, false)
+    return hit
+  }
+
+  function hover(camera: PerspectiveCamera) {
+    const hit = pick(camera)
+    if (!hit || hit.instanceId === undefined) {
+      outline.visible = false
+      return
+    }
+    const { x, y, z } = instances[hit.instanceId]
+    outline.position.set(x, y, z)
+    outline.visible = true
+  }
+
+  function edit(camera: PerspectiveCamera, action: Edit) {
+    const hit = pick(camera)
     if (!hit?.face || hit.instanceId === undefined) return
 
     const origin = instances[hit.instanceId]
@@ -76,8 +98,10 @@ export function createBoard3DBlocks(width: number, depth: number) {
     clearMesh()
     geometry.dispose()
     material.dispose()
+    outline.geometry.dispose()
+    outline.material.dispose()
   }
 
   rebuild()
-  return { object, material, edit, dispose }
+  return { object, material, outline, edit, hover, dispose }
 }

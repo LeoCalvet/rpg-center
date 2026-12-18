@@ -33,6 +33,7 @@
   --board3d-background: var(--surface);
   --board3d-block: #878580;
   --board3d-light: #fffcf0;
+  --board3d-highlight: #4385be;
   font-family: system-ui, sans-serif;
   color: var(--text);
   background: var(--background);

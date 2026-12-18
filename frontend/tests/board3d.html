@@ -16,7 +16,7 @@
   }
 
   function expectCells(blocks, expected) {
-    const mesh = blocks.object.children[0]
+    const mesh = blocks.object.children.find(child => child.isInstancedMesh)
     const matrix = new Matrix4()
     const position = new Vector3()
     const cells = []
@@ -95,9 +95,30 @@
       expectCells(blocks, [])
     })
 
+    test('destaque acompanha o cubo mirado', blocks => {
+      blocks.hover(aim([1, 0, 3], [1, 0, 0]))
+      if (!blocks.outline.visible) throw new Error('Destaque deveria estar visível ao mirar um cubo.')
+      const [x, y, z] = blocks.outline.position.toArray()
+      if (x !== 1 || y !== 0 || z !== 0) throw new Error(`Destaque deveria estar em (1,0,0). Obtido: ${x},${y},${z}.`)
+    }, 2)
+
+    test('destaque some ao mirar o vazio', blocks => {
+      blocks.hover(aim([0, 0, 3]))
+      if (!blocks.outline.visible) throw new Error('O bloco precisa estar destacado antes de mudar a mira.')
+      blocks.hover(aim([0, 0, 3], [0, 0, 4]))
+      if (blocks.outline.visible) throw new Error('Destaque deveria estar oculto ao mirar o vazio.')
+    })
+
+    test('destaque some ao afastar a mira além do alcance', blocks => {
+      blocks.hover(aim([0, 0, 5.5]))
+      if (!blocks.outline.visible) throw new Error('O bloco deve estar destacado no limite do alcance.')
+      blocks.hover(aim([0, 0, 5.51]))
+      if (blocks.outline.visible) throw new Error('O bloco está fora do alcance do editor.')
+    })
+
     if (failures.length) throw new Error(failures.join('\n'))
     result.dataset.status = 'passed'
-    result.textContent = `Passou: ${count} casos de construção e remoção.`
+    result.textContent = `Passou: ${count} casos da Mesa 3D.`
   } catch (error) {
     result.dataset.status = 'failed'
     result.textContent = error.stack

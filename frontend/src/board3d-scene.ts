@@ -5,7 +5,10 @@ import { createBoard3DBlocks } from './board3d-blocks'
 const baseWidth = 8
 const baseDepth = 8
 const flightSpeed = 4
-const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'])
+const movementKeys = new Set([
+  'KeyW', 'KeyA', 'KeyS', 'KeyD',
+  'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight',
+])
 
 export type Board3DScene = ReturnType<typeof createBoard3DScene>
 
@@ -29,6 +32,7 @@ export function createBoard3DScene(
   daylight.position.set(-3, 7, 5)
   const blocks = createBoard3DBlocks(baseWidth, baseDepth)
   blocks.material.color.set(palette.getPropertyValue('--board3d-block').trim())
+  blocks.outline.material.color.set(palette.getPropertyValue('--board3d-highlight').trim())
   scene.add(new AmbientLight(lightColor, 0.8), daylight, blocks.object)
 
   const camera = new PerspectiveCamera(65, 1, 0.05, 150)
@@ -41,6 +45,7 @@ export function createBoard3DScene(
   const events = new AbortController()
   const options = { signal: events.signal }
   let wantsCapture = false
+  let aimChanged = true
   let lastFrame: number | undefined
   let frame = 0
 
@@ -49,7 +54,15 @@ export function createBoard3DScene(
   }
 
   function render() {
+    if (captured() && aimChanged) {
+      blocks.hover(camera)
+      aimChanged = false
+    }
     renderer.render(scene, camera)
+  }
+
+  function invalidateAim() {
+    aimChanged = true
   }
 
   function animate(now: number) {
@@ -58,15 +71,18 @@ export function createBoard3DScene(
     lastFrame = now
     const forward = Number(pressed.has('KeyW')) - Number(pressed.has('KeyS'))
     const right = Number(pressed.has('KeyD')) - Number(pressed.has('KeyA'))
-    const up = Number(pressed.has('Space')) - Number(pressed.has('ShiftLeft') || pressed.has('ShiftRight'))
+    const ascending = pressed.has('Space') || pressed.has('ShiftLeft') || pressed.has('ShiftRight')
+    const descending = pressed.has('ControlLeft') || pressed.has('ControlRight')
+    const up = Number(ascending) - Number(descending)
     if (forward || right || up) {
       const step = flightSpeed * elapsed / Math.hypot(forward, right, up)
       camera.updateMatrix()
       controls.moveForward(forward * step)
       controls.moveRight(right * step)
       camera.position.y += up * step
+      invalidateAim()
     }
-    render()
+    if (aimChanged) render()
     frame = requestAnimationFrame(animate)
   }
 
@@ -75,6 +91,10 @@ export function createBoard3DScene(
     pressed.clear()
     cancelAnimationFrame(frame)
     lastFrame = undefined
+    if (blocks.outline.visible) {
+      blocks.outline.visible = false
+      render()
+    }
     if (document.pointerLockElement === canvas) document.exitPointerLock()
     onCapture(false)
   }
@@ -100,12 +120,14 @@ export function createBoard3DScene(
     }
   }
 
+  controls.addEventListener('change', invalidateAim)
   document.addEventListener('pointerlockchange', () => {
     if (!captured() || document.hidden || !document.hasFocus()) {
       pause()
       return
     }
     canvas.focus({ preventScroll: true })
+    invalidateAim()
     onCapture(true)
     frame = requestAnimationFrame(animate)
   }, options)
@@ -116,7 +138,8 @@ export function createBoard3DScene(
   window.addEventListener('blur', pause, options)
   canvas.addEventListener('blur', pause, options)
   canvas.addEventListener('keydown', (event) => {
-    if (!captured() || !movementKeys.has(event.code) || event.ctrlKey || event.metaKey || event.altKey) return
+    // Control pode ser combinado com WASD para descer na diagonal.
+    if (!captured() || !movementKeys.has(event.code) || event.metaKey || event.altKey) return
     event.preventDefault()
     if (!event.repeat) pressed.add(event.code)
   }, options)
@@ -127,6 +150,7 @@ export function createBoard3DScene(
     if (!captured() || (event.button !== 0 && event.button !== 2)) return
     event.preventDefault()
     blocks.edit(camera, event.button === 2 ? 'add' : 'remove')
+    invalidateAim()
     render()
   }, options)
   canvas.addEventListener('contextmenu', (event) => {
@@ -146,6 +170,7 @@ export function createBoard3DScene(
   function dispose() {
     events.abort()
     pause()
+    controls.removeEventListener('change', invalidateAim)
     controls.dispose()
     resize.disconnect()
     blocks.dispose()

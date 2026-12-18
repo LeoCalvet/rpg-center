@@ -44,7 +44,7 @@
     <button type="button" onclick={capture} disabled={!scene || menuOpen} aria-disabled={captured}>
       {captured ? 'Mouse capturado' : 'Capturar mouse'}
     </button>
-    <p class="muted">WASD: voar · Espaço/Shift: subir/descer · Clique esquerdo: remover · Direito: adicionar · Esc: liberar mouse</p>
+    <p class="muted">WASD: voar · Espaço/Shift: subir · Control: descer · Clique esquerdo: remover · Direito: adicionar · Esc: liberar mouse</p>
     <p class="muted">As edições são temporárias e se perdem ao sair da aba ou recarregar.</p>
   </div>
   {#if error}<p class="banner" role="alert">{error}</p>{/if}
