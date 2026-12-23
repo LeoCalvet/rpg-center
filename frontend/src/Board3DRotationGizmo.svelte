@@ -77,8 +77,10 @@
 </svg>
 
 <div class="actions" style:left={`${gizmo.x}px`} style:top={`${gizmo.y + gizmo.rings[2].radius + 12}px`}>
-  <button type="button" class="secondary" aria-label="Confirmar rotação" title="Confirmar rotação" onclick={() => onFinish(true)}>✓</button>
-  <button type="button" class="secondary" aria-label="Cancelar rotação" title="Cancelar rotação" onclick={() => onFinish(false)}>×</button>
+  <button type="button" class="secondary" aria-label="Girar menos 90 graus" title="Girar -90°" onclick={() => onTurn(-2)}>↺</button>
+  <button type="button" class="secondary" aria-label="Girar mais 90 graus" title="Girar +90°" onclick={() => onTurn(2)}>↻</button>
+  <button type="button" aria-label="Confirmar rotação" title="Confirmar rotação (Enter)" onclick={() => onFinish(true)}>✓</button>
+  <button type="button" class="secondary" aria-label="Cancelar rotação" title="Cancelar rotação (Esc)" onclick={() => onFinish(false)}>×</button>
 </div>
 
 <style>

@@ -14,6 +14,20 @@
   type HistoryEntry = { undo: Board3DEdit; redo: Board3DEdit }
   const maxHistory = 100
 
+  // Paleta de materiais de diorama inspirada em Townscaper / Tiny Glade / TaleSpire.
+  const blockSwatches = [
+    { name: 'Pedra clara', color: '#8f96a3' },
+    { name: 'Ardósia', color: '#4b5563' },
+    { name: 'Arenito', color: '#a89b86' },
+    { name: 'Tijolo', color: '#9c4f3d' },
+    { name: 'Carvalho', color: '#8b5e3c' },
+    { name: 'Madeira escura', color: '#563925' },
+    { name: 'Grama', color: '#588247' },
+    { name: 'Tapete bordô', color: '#8a2f3a' },
+    { name: 'Água', color: '#3b7ba8' },
+    { name: 'Ouro', color: '#c89b3c' },
+  ] as const
+
   let {
     blocked = false,
     marker,
@@ -33,6 +47,7 @@
   let libraryOpen = $state(true)
   let mapJsonOpen = $state(false)
   let selected = $state('')
+  let selectedColor = $state<string>(blockSwatches[0].color)
   let saving = $state(false)
   let error = $state('')
   let graphicsStatus = $state('')
@@ -43,7 +58,7 @@
   let redoAction: (() => void) | undefined
   let catalogModels = $state.raw<Board3DLibraryModel[]>([])
   let editor = $state.raw<Board3DEditorState>({
-    tool: 'build',
+    rotateMode: false,
     axis: 'y',
     rotation: { x: 0, y: 0, z: 0 },
     gizmo: null,
@@ -55,8 +70,10 @@
   const hasRotation = $derived(hasBoard3DRotation(editor.rotation))
   const hint = $derived(
     editor.gizmo
-      ? 'Arraste um anel ou ←/→ · Enter/✓: confirmar · Esc/×: cancelar'
-      : 'Clique: 1 bloco · Shift+Clique: apagar · Botão direito: olhar · Meio: mover/subir · WASD + E/Q (ou Espaço/C): voar · Alt+Esquerdo: orbitar · R: girar',
+      ? 'Arraste um anel ou clique ↺/↻ · Enter/✓: salvar · Esc/×: cancelar'
+      : editor.rotateMode
+        ? 'Clique esquerdo em uma peça no mapa para selecionar e girar · Esc: voltar a construir'
+        : 'Esquerdo: colocar · Direito: apagar · Segurar scroll: olhar · Roda: zoom · WASD + E/Q (ou Espaço/C): voar · R: girar prévia',
   )
 
   function syncCatalog(models: Board3DLibraryModel[]) {
@@ -95,7 +112,13 @@
     function inverseFor(cells: Board3DBlock[], edit: Board3DEdit): HistoryEntry | undefined {
       if (edit.action === 'add') {
         const dest = { x: edit.origin.x + edit.face.x, y: edit.origin.y + edit.face.y, z: edit.origin.z + edit.face.z }
-        const redo: Board3DEdit = { action: 'place', origin: dest, modelId: edit.modelId, rotation: edit.rotation }
+        const redo: Board3DEdit = {
+          action: 'place',
+          origin: dest,
+          modelId: edit.modelId,
+          rotation: edit.rotation,
+          color: edit.color,
+        }
         return { undo: { action: 'remove', origin: dest }, redo }
       }
       if (edit.action === 'place') {
@@ -109,6 +132,7 @@
           origin: { x: existing.x, y: existing.y, z: existing.z },
           modelId: existing.modelId,
           rotation: existing.rotation,
+          color: existing.color,
         }
         return { undo: restore, redo: edit }
       }
@@ -251,6 +275,7 @@
             scene.setCatalog(new Map(catalogModels.map(m => [m.id, { size: m.size, pixelArt: m.pixelArt }])))
           }
           scene.setSelectedModel(selected)
+          scene.setSelectedColor(selectedColor)
         }
       } catch {
         if (!signal.aborted) error = 'Não foi possível abrir o editor 3D. Verifique se o navegador oferece WebGL 2.'
@@ -272,6 +297,10 @@
 
   $effect(() => {
     scene?.setSelectedModel(selected)
+  })
+
+  $effect(() => {
+    scene?.setSelectedColor(selectedColor)
   })
 
   $effect(() => {
@@ -304,52 +333,39 @@
 
     <div class="hud-bottom">
       <div class="toolbar" role="toolbar" aria-label="Controles da Mesa 3D">
-        <div class="group" role="group" aria-label="Modo do clique">
-          <button
-            type="button"
-            class="secondary"
-            aria-pressed={editor.tool === 'build'}
-            title="Clique esquerdo coloca 1 bloco (Shift+Clique apaga)"
-            onclick={() => scene?.setTool('build')}
-          >
-            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 9 8-4.5M12 12v9M12 12 4 7.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <span>Colocar</span>
-          </button>
-          <button
-            type="button"
-            class="secondary"
-            class:danger={editor.tool === 'remove'}
-            aria-pressed={editor.tool === 'remove'}
-            title="Clique esquerdo apaga 1 bloco"
-            onclick={() => scene?.setTool('remove')}
-          >
-            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M5 7h14M9 7V5h6v2m-8 0 1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <span>Apagar</span>
-          </button>
+        <div class="swatches" role="group" aria-label="Material do bloco">
+          {#each blockSwatches as swatch (swatch.color)}
+            <button
+              type="button"
+              class="swatch"
+              style:--swatch={swatch.color}
+              aria-label={swatch.name}
+              aria-pressed={selectedColor === swatch.color}
+              title={swatch.name}
+              onclick={() => {
+                selectedColor = swatch.color
+                if (editor.rotateMode) scene?.setRotateMode(false)
+              }}
+            ></button>
+          {/each}
         </div>
 
         <span class="divider" aria-hidden="true"></span>
 
-        <div class="group" role="group" aria-label="Rotação">
+        <div class="group" role="group" aria-label="Girar peças">
           <button
             type="button"
             class="secondary"
-            title="Girar peça em +90° (R · Shift+R para 45°)"
-            onclick={() => scene?.rotateHoveredOrPlacement(2)}
-          >↻ Girar <kbd>R</kbd></button>
-          {#if hasRotation || editor.gizmo}
-            <span class="angle" aria-live="polite">{activeDegrees}°</span>
-            <button
-              type="button"
-              class="secondary"
-              title="Zerar rotação (0)"
-              onclick={() => scene?.resetRotation()}
-            >0°</button>
-          {/if}
+            aria-pressed={editor.rotateMode}
+            title="Ativar seleção para clicar e girar uma peça no mapa (G)"
+            onclick={() => scene?.toggleRotateMode()}
+          >
+            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>{editor.rotateMode ? 'Selecionando peça' : 'Girar peça'}</span>
+            <kbd>G</kbd>
+          </button>
           {#if editor.gizmo}
             {#each axes as axis (axis)}
               <button
@@ -360,18 +376,20 @@
               >{axis.toUpperCase()}</button>
             {/each}
           {/if}
-          <button
-            type="button"
-            class="secondary"
-            aria-pressed={Boolean(editor.gizmo)}
-            title="Abrir anéis 3D nos eixos X, Y e Z na peça apontada (G)"
-            onclick={() => scene?.openGizmoAtHover()}
-          >Anéis <kbd>G</kbd></button>
+          {#if hasRotation || editor.gizmo}
+            <span class="angle" aria-live="polite">{activeDegrees}°</span>
+            <button
+              type="button"
+              class="secondary"
+              title="Zerar rotação (0)"
+              onclick={() => scene?.resetRotation()}
+            >0°</button>
+          {/if}
         </div>
 
         <span class="divider" aria-hidden="true"></span>
 
-        <div class="group" role="group" aria-label="Histórico e câmera">
+        <div class="group" role="group" aria-label="Desfazer e refazer">
           <button
             type="button"
             class="secondary icon"
@@ -388,12 +406,6 @@
             aria-label="Refazer"
             onclick={() => redoAction?.()}
           >↷</button>
-          <button
-            type="button"
-            class="secondary"
-            title="Voltar câmera para o centro do mapa (Home · F foca no bloco apontado)"
-            onclick={() => scene?.focusAt()}
-          >Centralizar <kbd>F</kbd></button>
         </div>
       </div>
       <p class="hint">{hint}</p>
@@ -465,29 +477,53 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: .3rem;
-    padding: .3rem .42rem;
+    gap: .35rem;
+    padding: .34rem .5rem;
     background: var(--hud-bg);
     backdrop-filter: blur(14px);
     border: 1px solid var(--hud-border);
-    border-radius: .7rem;
+    border-radius: .75rem;
     box-shadow: var(--shadow-lifted);
     pointer-events: auto;
   }
+  .swatches {
+    display: flex;
+    align-items: center;
+    gap: .28rem;
+  }
+  .swatch {
+    width: 1.5rem;
+    height: 1.5rem;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--swatch);
+    border: 2px solid color-mix(in srgb, var(--text) 18%, transparent);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25);
+  }
+  .swatch:hover:not(:disabled) {
+    background: var(--swatch);
+    transform: scale(1.12);
+  }
+  .swatch[aria-pressed="true"] {
+    background: var(--swatch);
+    border-color: var(--text);
+    box-shadow: 0 0 0 2px var(--accent);
+    transform: scale(1.12);
+  }
   .group { display: flex; align-items: center; gap: .22rem; }
-  .divider { width: 1px; height: 1.4rem; background: var(--line); margin-inline: .1rem; }
+  .divider { width: 1px; height: 1.4rem; background: var(--line); margin-inline: .08rem; }
   .tool-icon { width: .95rem; height: .95rem; flex: none; }
-  .toolbar button {
-    min-height: 1.95rem;
-    padding: .18rem .55rem;
+  .toolbar button:not(.swatch) {
+    min-height: 1.9rem;
+    padding: .18rem .52rem;
     font-size: .8rem;
     display: inline-flex;
     align-items: center;
     gap: .28rem;
   }
-  .toolbar button.icon { padding: .18rem .5rem; font-size: 1rem; }
-  .toolbar button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-  .toolbar button.danger[aria-pressed="true"] { background: var(--danger); color: var(--on-accent); border-color: var(--danger); }
+  .toolbar button.icon { padding: .18rem .48rem; font-size: 1rem; }
+  .toolbar button:not(.swatch)[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .toolbar button.axis.x[aria-pressed="true"] { background: var(--board3d-axis-x); border-color: var(--board3d-axis-x); color: #fff; }
   .toolbar button.axis.y[aria-pressed="true"] { background: var(--board3d-axis-y); border-color: var(--board3d-axis-y); color: #09130c; }
   .toolbar button.axis.z[aria-pressed="true"] { background: var(--board3d-axis-z); border-color: var(--board3d-axis-z); color: #fff; }

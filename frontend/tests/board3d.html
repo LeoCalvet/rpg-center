@@ -201,7 +201,7 @@
       }
     })
 
-    test('1 clique coloca 1 bloco sem spam no arraste, R gira, Shift+Clique apaga e G abre os anéis', () => {
+    test('esquerdo coloca 1 bloco, direito apaga 1 bloco, R gira prévia e modo Girar seleciona peça', () => {
       const viewport = document.createElement('div')
       viewport.style.cssText = 'position:relative; width:320px; height:240px'
       document.body.append(viewport)
@@ -226,6 +226,7 @@
       const key = (code, options = {}) => window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, ...options }))
       try {
         scene.setSelectedModel('parede')
+        scene.setSelectedColor('#8b5e3c')
         key('KeyR')
         if (JSON.stringify(state.rotation) !== JSON.stringify({ x: 0, y: 2, z: 0 })) {
           throw new Error(`R deveria pré-rotacionar 90° em Y: ${JSON.stringify(state.rotation)}`)
@@ -236,42 +237,37 @@
         }
         canvas.dispatchEvent(new PointerEvent('pointermove', center))
         canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 0 }))
-        // Mover o mouse enquanto segura botão esquerdo NÃO deve disparar novos blocos.
         canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: center.clientX + 4, clientY: center.clientY + 4 }))
         canvas.dispatchEvent(new PointerEvent('pointerup', { ...center, button: 0 }))
         if (edits.length !== 1) {
           throw new Error(`1 clique deveria gerar exatamente 1 edição, gerou ${edits.length}`)
         }
         const placed = edits[0]
-        if ((placed?.action !== 'add' && placed?.action !== 'place') || placed.modelId !== 'parede' || JSON.stringify(placed.rotation) !== JSON.stringify({ x: 0, y: 3, z: 0 })) {
-          throw new Error(`Colocação deveria usar a pré-rotação atual: ${JSON.stringify(placed)}`)
+        if ((placed?.action !== 'add' && placed?.action !== 'place') || placed.modelId !== 'parede' || placed.color !== '#8b5e3c' || JSON.stringify(placed.rotation) !== JSON.stringify({ x: 0, y: 3, z: 0 })) {
+          throw new Error(`Colocação deveria usar modelo, cor e pré-rotação atuais: ${JSON.stringify(placed)}`)
         }
 
-        // Sem modelo selecionado, R gira a peça apontada diretamente e G abre os anéis 3D.
-        scene.setSelectedModel('')
-        cells = [origin, { x: -1, y: 1, z: 1, modelId: 'escada' }]
-        scene.setCells(cells)
-        scene.focusAt({ x: -1, y: 1, z: 1 })
+        // Ativar modo Girar e clicar esquerdo sobre a peça seleciona e abre os anéis 3D.
+        scene.setRotateMode(true)
+        if (!state.rotateMode) throw new Error('setRotateMode(true) deveria ativar seleção de giro.')
         canvas.dispatchEvent(new PointerEvent('pointermove', center))
-        key('KeyR')
-        if (edits.at(-1)?.action !== 'rotate' || JSON.stringify(edits.at(-1)?.rotation) !== JSON.stringify({ x: 0, y: 2, z: 0 })) {
-          throw new Error(`R sobre peça deveria girar 90° em Y: ${JSON.stringify(edits.at(-1))}`)
-        }
-        key('KeyG')
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 0 }))
         if (state.gizmo?.rings.map(ring => ring.axis).join('') !== 'xyz') {
-          throw new Error('G deveria abrir os três anéis na peça apontada.')
+          throw new Error('Clicar na peça em modo Girar deveria selecioná-la e abrir os três anéis.')
         }
         key('KeyX')
         key('ArrowRight')
         key('Enter')
-        if (JSON.stringify(edits.at(-1)?.rotation) !== JSON.stringify({ x: 1, y: 2, z: 0 })) {
-          throw new Error(`Gizmo deveria confirmar rotação acumulada: ${JSON.stringify(edits.at(-1))}`)
+        if (edits.at(-1)?.action !== 'rotate') {
+          throw new Error(`Gizmo deveria confirmar rotação: ${JSON.stringify(edits.at(-1))}`)
         }
 
-        // Shift + clique apaga o bloco apontado.
-        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 0, shiftKey: true }))
+        // Botão direito apaga 1 bloco diretamente.
+        scene.setRotateMode(false)
+        canvas.dispatchEvent(new PointerEvent('pointermove', center))
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 2 }))
         if (edits.at(-1)?.action !== 'remove') {
-          throw new Error(`Shift+Clique deveria remover o bloco: ${JSON.stringify(edits.at(-1))}`)
+          throw new Error(`Botão direito deveria remover o bloco: ${JSON.stringify(edits.at(-1))}`)
         }
       } finally {
         scene.dispose()

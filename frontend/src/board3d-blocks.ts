@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, CanvasTexture, EdgesGeometry, Group, InstancedMesh, LineBasicMaterial,
+  BoxGeometry, CanvasTexture, Color, EdgesGeometry, Group, InstancedMesh, LineBasicMaterial,
   LineSegments, Matrix4, MeshLambertMaterial, NearestFilter, Plane, Raycaster,
   SRGBColorSpace, Vector2, Vector3,
 } from 'three'
@@ -11,11 +11,11 @@ export type Board3DCell = { x: number; y: number; z: number }
 export type Board3DRotation = { x: number; y: number; z: number }
 export const board3DRotationStep = Math.PI / 4
 export const board3DInteractionReach = 96
-export type Board3DBlock = Board3DCell & { modelId?: string; rotation?: Board3DRotation }
+export type Board3DBlock = Board3DCell & { modelId?: string; rotation?: Board3DRotation; color?: string }
 export type Board3D = { anchor: Board3DCell; cells: Board3DBlock[] }
 export type Board3DEdit =
-  | { action: 'add'; origin: Board3DCell; face: Board3DCell; modelId?: string; rotation?: Board3DRotation }
-  | { action: 'place'; origin: Board3DCell; modelId?: string; rotation?: Board3DRotation }
+  | { action: 'add'; origin: Board3DCell; face: Board3DCell; modelId?: string; rotation?: Board3DRotation; color?: string }
+  | { action: 'place'; origin: Board3DCell; modelId?: string; rotation?: Board3DRotation; color?: string }
   | { action: 'remove'; origin: Board3DCell }
   | { action: 'rotate'; origin: Board3DCell; rotation: Board3DRotation }
 export type Board3DPointer = { x: number; y: number }
@@ -44,6 +44,15 @@ export function normalizeBoard3DRotation(rotation: Board3DRotation): Board3DRota
   }
 }
 
+// Micro-variação determinística (±4%) inspirada em Tiny Glade / voxel art para quebrar superfícies chapadas.
+export function tintedBlockColor(cell: Board3DBlock, defaultColor: string, target = new Color()) {
+  target.set(cell.color || defaultColor)
+  const hash = Math.imul(cell.x * 73856093 ^ cell.y * 19349663 ^ cell.z * 83492791, 2654435761) >>> 0
+  const delta = ((hash % 17) - 8) * 0.005
+  target.offsetHSL(0, 0, delta)
+  return target
+}
+
 export function applyBoard3DEdit(cells: Board3DBlock[], edit: Board3DEdit): Board3DBlock[] {
   const originKey = board3DCellKey(edit.origin)
   switch (edit.action) {
@@ -63,6 +72,7 @@ export function applyBoard3DEdit(cells: Board3DBlock[], edit: Board3DEdit): Boar
     case 'place': {
       if (cells.some(cell => board3DCellKey(cell) === originKey)) return cells
       const block: Board3DBlock = { ...edit.origin }
+      if (edit.color) block.color = edit.color
       if (edit.modelId) {
         block.modelId = edit.modelId
         if (edit.rotation && hasBoard3DRotation(edit.rotation)) {
@@ -80,6 +90,7 @@ export function applyBoard3DEdit(cells: Board3DBlock[], edit: Board3DEdit): Boar
       const destKey = board3DCellKey(destination)
       if (cells.some(cell => board3DCellKey(cell) === destKey)) return cells
       const block: Board3DBlock = { ...destination }
+      if (edit.color) block.color = edit.color
       if (edit.modelId) {
         block.modelId = edit.modelId
         if (edit.rotation && hasBoard3DRotation(edit.rotation)) {
@@ -98,18 +109,16 @@ function createVoxelTileTexture() {
   canvas.height = 16
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, 16, 16)
-  // Borda sutil e textura pixel art de bloco para separar visualmente voxels adjacentes.
+  // Textura pixel art 16x16 com leve sombreamento de borda (ambient occlusion de bloco) e grão sutil.
   for (let y = 0; y < 16; y++) {
     for (let x = 0; x < 16; x++) {
-      const edge = x === 0 || y === 0 || x === 15 || y === 15
-      const inner = x === 1 || y === 1
+      const outerEdge = x === 0 || y === 0 || x === 15 || y === 15
+      const topHighlight = (x === 1 || y === 1) && !outerEdge
       let shade = 248
-      if (edge) shade = 216
-      else if (inner) shade = 255
-      else if ((x * 7 + y * 13) % 11 === 0) shade = 238
-      else if ((x * 3 + y * 5) % 9 === 0) shade = 243
+      if (outerEdge) shade = 214
+      else if (topHighlight) shade = 255
+      else if ((x * 7 + y * 13) % 13 === 0) shade = 236
+      else if ((x * 3 + y * 5) % 11 === 0) shade = 242
       ctx.fillStyle = `rgb(${shade},${shade},${shade})`
       ctx.fillRect(x, y, 1, 1)
     }
@@ -126,8 +135,10 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
   const object = new Group()
   const geometry = new BoxGeometry(1, 1, 1)
   const voxelTexture = createVoxelTileTexture()
-  const material = new MeshLambertMaterial(voxelTexture ? { map: voxelTexture } : undefined)
+  // Cor base branca para que instanceColor pinte cada bloco sem multiplicar duas vezes.
+  const material = new MeshLambertMaterial(voxelTexture ? { color: '#ffffff', map: voxelTexture } : { color: '#ffffff' })
   const matrix = new Matrix4()
+  const tint = new Color()
   const direction = new Vector3()
   const start = new Vector3()
   const raycaster = new Raycaster()
@@ -141,22 +152,24 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
   object.add(outline)
 
   const occupied = new Map<string, Board3DBlock>()
+  let allCells: Board3DBlock[] = []
+  let defaultColor = '#8f96a3'
   let cubes: string[] = []
   let mesh: InstancedMesh | undefined
 
-  function setCells(next: Board3DBlock[]) {
+  function rebuild(forceColors = false) {
     occupied.clear()
     const nextCubes: Board3DBlock[] = []
     const keys: string[] = []
-    for (const block of next) {
+    for (const block of allCells) {
       const key = board3DCellKey(block)
       occupied.set(key, block)
       if (!block.modelId) {
         nextCubes.push(block)
-        keys.push(key)
+        keys.push(`${key}|${block.color ?? ''}`)
       }
     }
-    if (keys.length === cubes.length && keys.every((key, index) => key === cubes[index])) return
+    if (!forceColors && keys.length === cubes.length && keys.every((key, index) => key === cubes[index])) return
     cubes = keys
     if (mesh) {
       object.remove(mesh)
@@ -167,11 +180,24 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
     mesh = new InstancedMesh(geometry, material, keys.length)
     mesh.castShadow = true
     mesh.receiveShadow = true
-    for (const [index, { x, y, z }] of nextCubes.entries()) {
-      mesh.setMatrixAt(index, matrix.makeTranslation(x, y, z))
+    for (const [index, block] of nextCubes.entries()) {
+      mesh.setMatrixAt(index, matrix.makeTranslation(block.x, block.y, block.z))
+      mesh.setColorAt(index, tintedBlockColor(block, defaultColor, tint))
     }
     mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     object.add(mesh)
+  }
+
+  function setCells(next: Board3DBlock[]) {
+    allCells = next
+    rebuild()
+  }
+
+  function setDefaultColor(color: string) {
+    if (defaultColor === color) return
+    defaultColor = color
+    rebuild(true)
   }
 
   function pick(camera: Board3DCamera, pointer?: Board3DPointer, reach = board3DInteractionReach) {
@@ -219,7 +245,6 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
     camera.updateMatrixWorld()
     screenPoint.set(pointer.x, pointer.y)
     raycaster.setFromCamera(screenPoint, camera)
-    // Plano da base dos blocos do nível buildY: y = buildY - 0.5.
     horizontalPlane.constant = -(buildY - 0.5)
     if (!raycaster.ray.intersectPlane(horizontalPlane, planeHit)) return
     const x = Math.round(planeHit.x)
@@ -269,5 +294,5 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
   }
 
   setCells(cells)
-  return { object, material, outline, aimedEdit, pick, pickPlane, hasCell, getCell, setCells, hover, dispose }
+  return { object, material, outline, aimedEdit, pick, pickPlane, hasCell, getCell, setCells, setDefaultColor, hover, dispose }
 }

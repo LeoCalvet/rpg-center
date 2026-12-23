@@ -1,11 +1,11 @@
 import {
-  Box3, BoxGeometry, Euler, ExtrudeGeometry, Group, InstancedMesh, Line, LoadingManager,
+  Box3, BoxGeometry, Color, Euler, ExtrudeGeometry, Group, InstancedMesh, Line, LoadingManager,
   Matrix4, Mesh, MeshLambertMaterial, NearestFilter, Path, Points, Shape, Sphere,
   SRGBColorSpace, Texture, Vector3,
 } from 'three'
 import type { BufferGeometry, Material, Object3D } from 'three'
 import { request } from './api'
-import { board3DCellKey, board3DRotationStep } from './board3d-blocks'
+import { board3DCellKey, board3DRotationStep, tintedBlockColor } from './board3d-blocks'
 import type { Board3DBlock, Board3DCell, Board3DRotation } from './board3d-blocks'
 
 export type Board3DModelMeta = {
@@ -114,7 +114,6 @@ async function fitGLB(contents: ArrayBuffer, signal: AbortSignal, meta?: Board3D
 
   const model = new Group()
   fitted.scale.setScalar(scale)
-  // Alinha a base do modelo exatamente ao piso da célula âncora (y = -0.5) e alinha dimensões pares à grade.
   fitted.position.set((targetX - 1) / 2, -0.5, (targetZ - 1) / 2)
   model.add(fitted)
   return model
@@ -184,7 +183,7 @@ export function createBoard3DModels(
 ) {
   const object = new Group()
   const placeholder = new Mesh(new BoxGeometry(1, 1, 1), material)
-  const ghostMaterial = new MeshLambertMaterial({ transparent: true, opacity: 0.45, depthWrite: false })
+  const ghostMaterial = new MeshLambertMaterial({ transparent: true, opacity: 0.5, depthWrite: false })
   const ghostContainer = new Group()
   ghostContainer.visible = false
   object.add(ghostContainer)
@@ -196,7 +195,9 @@ export function createBoard3DModels(
   const transform = new Matrix4()
   const matrix = new Matrix4()
   const center = new Vector3()
+  const tint = new Color()
   let allCells: Board3DBlock[] = []
+  let defaultColor = '#8f96a3'
   let ghostKey: string | undefined
 
   function applyRotation(group: ModelPlacements, cell: Board3DBlock, index: number, rotation = cell.rotation) {
@@ -214,6 +215,14 @@ export function createBoard3DModels(
     }
   }
 
+  function applyBatchColor(group: ModelPlacements, cell: Board3DBlock, index: number) {
+    tintedBlockColor(cell, defaultColor, tint)
+    for (const { mesh } of group.batches) {
+      mesh.setColorAt(index, tint)
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    }
+  }
+
   function clearBatches(group: ModelPlacements) {
     for (const { mesh } of group.batches) {
       object.remove(mesh)
@@ -222,14 +231,13 @@ export function createBoard3DModels(
     group.batches = []
   }
 
-  function updateBatches(group: ModelPlacements, source: Object3D, next: Board3DBlock[]) {
+  function updateBatches(group: ModelPlacements, source: Object3D, next: Board3DBlock[], forceColors = false) {
     const sameCells = group.cells.length === next.length &&
       group.cells.every((cell, index) => board3DCellKey(cell) === board3DCellKey(next[index]))
     if (!sameCells) {
       clearBatches(group)
       const bounds = new Box3()
       for (const { x, y, z } of next) bounds.expandByPoint(center.set(x, y, z))
-      // Leave room for any rotated corner without recalculating bounds during preview.
       const sphere = bounds.expandByScalar(Math.sqrt(3) / 2).getBoundingSphere(new Sphere())
       source.updateMatrixWorld()
       source.traverse(part => {
@@ -247,6 +255,9 @@ export function createBoard3DModels(
       const after = cell.rotation ?? unrotated
       if (!sameCells || before.x !== after.x || before.y !== after.y || before.z !== after.z) {
         applyRotation(group, cell, index)
+      }
+      if (!sameCells || forceColors || group.cells[index]?.color !== cell.color) {
+        applyBatchColor(group, cell, index)
       }
     }
   }
@@ -287,10 +298,10 @@ export function createBoard3DModels(
         clearBatches(group)
         updateInstances(group, model, group.cells)
       }
-      if (ghostKey === `${id}:placeholder`) {
+      if (ghostKey?.startsWith(`${id}:placeholder`)) {
         ghostContainer.clear()
         ghostContainer.add(cloneGhostMesh(model, ghostMaterial))
-        ghostKey = `${id}:ready`
+        ghostKey = `${id}:ready:${asset.metaKey}`
       }
       onUpdate()
     } catch {
@@ -316,13 +327,12 @@ export function createBoard3DModels(
     }
     asset = { builtIn: false, metaKey, load: new AbortController() }
     assets.set(modelId, asset)
-    // Includes pending parses from the previous editor when navigating quickly.
     const pending = asset
     modelLoadQueue = modelLoadQueue.then(() => loadAsset(modelId, pending))
     return asset
   }
 
-  function rebuild() {
+  function rebuild(forceColors = false) {
     const byModel = new Map<string, Board3DBlock[]>()
     for (const cell of allCells) {
       const { modelId } = cell
@@ -344,7 +354,7 @@ export function createBoard3DModels(
         placements.set(modelId, group)
       }
       if (!asset.builtIn && asset.source) updateInstances(group, asset.source, cells)
-      else updateBatches(group, asset.source ?? placeholder, cells)
+      else updateBatches(group, asset.source ?? placeholder, cells, forceColors)
       group.cells = cells
     }
   }
@@ -352,6 +362,12 @@ export function createBoard3DModels(
   function setCells(next: Board3DBlock[]) {
     allCells = next
     rebuild()
+  }
+
+  function setDefaultColor(color: string) {
+    if (defaultColor === color) return
+    defaultColor = color
+    rebuild(true)
   }
 
   function setCatalog(entries: Map<string, Board3DModelMeta>) {
@@ -376,7 +392,7 @@ export function createBoard3DModels(
     if (index >= 0) applyRotation(group, group.cells[index], index, rotation)
   }
 
-  function setGhost(cell?: Board3DCell, modelId = '', rotation?: Board3DRotation) {
+  function setGhost(cell?: Board3DCell, modelId = '', rotation?: Board3DRotation, tintColor?: string) {
     if (!cell) {
       ghostContainer.visible = false
       return
@@ -397,6 +413,7 @@ export function createBoard3DModels(
       ghostContainer.add(cloneGhostMesh(source, ghostMaterial))
       ghostKey = nextKey
     }
+    if (tintColor) ghostMaterial.color.set(tintColor)
     ghostContainer.position.set(cell.x, cell.y, cell.z)
     setAngles(ghostContainer.rotation, modelId ? rotation : unrotated)
     ghostContainer.visible = true
@@ -421,5 +438,5 @@ export function createBoard3DModels(
     placeholder.geometry.dispose()
   }
 
-  return { object, ghostMaterial, setCells, setCatalog, preview, setGhost, dispose }
+  return { object, ghostMaterial, setCells, setDefaultColor, setCatalog, preview, setGhost, dispose }
 }

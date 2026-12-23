@@ -117,11 +117,10 @@
         }
 
         canvas.addEventListener('pointerdown', (event) => {
-          if (blocked) return
-          if (event.button !== 2 && event.button !== 1) return
+          if (blocked || event.button !== 1) return
           event.preventDefault()
           canvas.focus({ preventScroll: true })
-          drag = { mode: event.button === 2 ? 'look' : 'pan', id: event.pointerId, x: event.clientX, y: event.clientY }
+          drag = { mode: event.shiftKey ? 'pan' : 'look', id: event.pointerId, x: event.clientX, y: event.clientY }
           canvas.setPointerCapture?.(event.pointerId)
           canvas.style.cursor = 'grabbing'
         }, opts)
@@ -167,12 +166,6 @@
         window.addEventListener('keydown', (event) => {
           if (blocked || event.metaKey || event.altKey || event.ctrlKey) return
           if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
-          if (event.code === 'KeyF' || event.code === 'Home') {
-            event.preventDefault()
-            resetView()
-            requestRender()
-            return
-          }
           if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyE', 'KeyQ', 'KeyC', 'Space', 'ShiftLeft', 'ShiftRight'].includes(event.code)) return
           if (event.code === 'Space' && event.target instanceof Element && event.target.closest('button, a, summary')) return
           event.preventDefault()
@@ -230,7 +223,7 @@
   <div class="stage-status">
     <p class="pill">
       {#if ready}
-        Mesa 3D · Botão direito: olhar · Meio: mover/subir · Roda: aproximar · WASD + E/Q (ou Espaço/C): voar · F: centralizar
+        Mesa 3D · Segurar scroll: olhar · Roda: zoom · WASD + E/Q (ou Espaço/C): voar
       {:else}
         Mesa 3D · Use os controles no topo para abrir Dados, Ficha e Chamada
       {/if}
