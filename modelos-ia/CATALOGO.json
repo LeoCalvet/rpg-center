@@ -1,0 +1,159 @@
+{
+  "updatedAt": "2026-12-23T03:29:39.240Z",
+  "models": [
+    {
+      "modelId": "ia-construcao-chao-taco",
+      "name": "Chão de Taco",
+      "folder": "Construção",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "pixelArt": true,
+      "description": "Piso de taco de madeira (parquet) 1x1x1 em 3 tons quentes de carvalho e nogueira com frisos esculpidos.",
+      "file": "construcao/chao-taco.glb",
+      "bytes": 280552
+    },
+    {
+      "modelId": "ia-construcao-ponte-madeira",
+      "name": "Ponte de Madeira",
+      "folder": "Construção",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "pixelArt": true,
+      "description": "Módulo 1x1x1 de ponte de madeira com vigas inferiores, tábuas espaçadas, guarda-corpo lateral e amarras de corda.",
+      "file": "construcao/ponte-madeira.glb",
+      "bytes": 313480
+    },
+    {
+      "modelId": "ia-construcao-tabua-madeira",
+      "name": "Tábua de Madeira",
+      "folder": "Construção",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "pixelArt": true,
+      "description": "Bloco 1x1x1 de tábuas de madeira rústica encaixadas com sulcos em relevo e pregos escuros.",
+      "file": "construcao/tabua-madeira.glb",
+      "bytes": 315496
+    },
+    {
+      "modelId": "ia-construcao-telhado-fazenda",
+      "name": "Telhado de Fazenda Vermelho",
+      "folder": "Construção",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "pixelArt": true,
+      "description": "Telhado vermelho americano de fazenda 1x1x1 com telhas escalonadas em relevo micro-voxel e ripas de madeira escura.",
+      "file": "construcao/telhado-fazenda.glb",
+      "bytes": 248968
+    },
+    {
+      "modelId": "ia-criaturas-cervo-assimilado",
+      "name": "Cervo Assimilado",
+      "folder": "Criaturas",
+      "size": [
+        1,
+        3,
+        2
+      ],
+      "pixelArt": true,
+      "description": "Cervo infectado (Assimilação RPG) de 1x3x2 blocos com asas emplumadas de avestruz e chifres curvos de mármore estilo presas de elefante.",
+      "file": "criaturas/cervo-assimilado.glb",
+      "bytes": 677376
+    },
+    {
+      "modelId": "ia-mobilia-estante-dostoievski",
+      "name": "Estante de Dostoiévski",
+      "folder": "Mobília",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "pixelArt": false,
+      "description": "Estante 1x1x1 com volumes em relevo e lombadas legíveis de Os Irmãos Karamázov e Noites Brancas.",
+      "file": "mobilia/estante-dostoievski.glb",
+      "bytes": 47224
+    },
+    {
+      "modelId": "ia-mobilia-mesa-madeira",
+      "name": "Mesa de Carvalho (2×1×3)",
+      "folder": "Mobília",
+      "size": [
+        2,
+        1,
+        3
+      ],
+      "pixelArt": true,
+      "description": "Mesa retangular de 2x3 blocos de área por 1 de altura com mapa e caneca.",
+      "file": "mobilia/mesa-madeira.glb",
+      "bytes": 14144
+    },
+    {
+      "modelId": "ia-natureza-agua-corrente",
+      "name": "Água Corrente",
+      "folder": "Natureza",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "pixelArt": true,
+      "description": "Bloco 1x1x1 de água de rio em micro-voxels com ondas esculpidas, reflexos turquesa e cristas de espuma.",
+      "file": "natureza/agua-corrente.glb",
+      "bytes": 256360
+    },
+    {
+      "modelId": "ia-natureza-arvore-frondosa",
+      "name": "Árvore Frondosa",
+      "folder": "Natureza",
+      "size": [
+        2,
+        3,
+        2
+      ],
+      "pixelArt": true,
+      "description": "Árvore Cube World de 2x3x2 blocos com raízes aparentes, tronco de casca texturizada, galhos e copa em clusters de 3 tons de verde.",
+      "file": "natureza/arvore-frondosa.glb",
+      "bytes": 439868
+    },
+    {
+      "modelId": "ia-natureza-tronco-arvore",
+      "name": "Tronco de Árvore",
+      "folder": "Natureza",
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "pixelArt": true,
+      "description": "Bloco 1x1x1 de tronco de árvore com casca esculpida em relevo vertical, nó de madeira e musgo nas fendas.",
+      "file": "natureza/tronco-arvore.glb",
+      "bytes": 275176
+    },
+    {
+      "modelId": "ia-plantas-planta-vaso-quebrado",
+      "name": "Planta Alaranjada (Vaso Quebrado)",
+      "folder": "Plantas",
+      "size": [
+        1,
+        2,
+        1
+      ],
+      "pixelArt": true,
+      "description": "Planta alaranjada de 2 blocos de altura em vaso de terracota rachado com cacos na base.",
+      "file": "plantas/planta-vaso-quebrado.glb",
+      "bytes": 22828
+    }
+  ]
+}

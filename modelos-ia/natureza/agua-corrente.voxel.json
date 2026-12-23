@@ -1,0 +1,17 @@
+{
+  "name": "Água Corrente",
+  "folder": "Natureza",
+  "size": [1, 1, 1],
+  "res": 16,
+  "description": "Bloco 1x1x1 de água de rio em micro-voxels com ondas esculpidas, reflexos turquesa e cristas de espuma.",
+  "ops": [
+    { "box": [0, 0, 0, 15, 12, 15], "color": "#227eb3", "altColor": "#2e96cc", "altColor2": "#48b6e6", "pattern": "water", "jitter": 0.02 },
+    { "box": [0, 13, 0, 15, 13, 15], "color": "#38a6d9", "altColor": "#51bee9", "altColor2": "#c9eeff", "pattern": "water", "jitter": 0.02 },
+    { "tube": [[1, 14, 3], [5, 14, 5], [10, 14, 4], [14, 14, 6]], "r": 0.9, "color": "#64ccf2", "jitter": 0.015 },
+    { "tube": [[0, 14, 11], [4, 14, 13], [9, 14, 11], [15, 14, 13]], "r": 0.9, "color": "#64ccf2", "jitter": 0.015 },
+    { "box": [4, 15, 4, 6, 15, 5], "color": "#dff6ff", "jitter": 0.01 },
+    { "box": [11, 15, 11, 13, 15, 12], "color": "#dff6ff", "jitter": 0.01 },
+    { "voxel": [2, 15, 12], "color": "#eefaff" },
+    { "voxel": [9, 15, 4], "color": "#eefaff" }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "Tábua de Madeira",
+  "folder": "Construção",
+  "size": [
+    1,
+    1,
+    1
+  ],
+  "pixelArt": true,
+  "description": "Bloco 1x1x1 de tábuas de madeira rústica encaixadas com sulcos em relevo e pregos escuros."
+}

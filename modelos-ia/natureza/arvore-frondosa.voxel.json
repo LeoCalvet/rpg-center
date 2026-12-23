@@ -1,0 +1,32 @@
+{
+  "name": "Árvore Frondosa",
+  "folder": "Natureza",
+  "size": [2, 3, 2],
+  "res": 12,
+  "description": "Árvore Cube World de 2x3x2 blocos com raízes aparentes, tronco de casca texturizada, galhos e copa em clusters de 3 tons de verde.",
+  "ops": [
+    { "tube": [[12, 0, 12], [7, 1, 8], [4, 0, 6]], "r": 2.1, "rEnd": 1.0, "color": "#5a3a23", "jitter": 0.025 },
+    { "tube": [[12, 0, 12], [17, 1, 9], [20, 0, 7]], "r": 2.1, "rEnd": 1.0, "color": "#5a3a23", "jitter": 0.025 },
+    { "tube": [[12, 0, 12], [9, 1, 17], [6, 0, 19]], "r": 2.1, "rEnd": 1.0, "color": "#5a3a23", "jitter": 0.025 },
+    { "tube": [[12, 0, 12], [16, 1, 16], [19, 0, 19]], "r": 2.0, "rEnd": 1.0, "color": "#5a3a23", "jitter": 0.025 },
+
+    { "tube": [[12, 0, 12], [11.5, 9, 12], [12, 18, 11.5]], "r": 3.0, "rEnd": 2.1, "color": "#66432b", "altColor": "#4e311d", "altColor2": "#7b5438", "pattern": "bark", "jitter": 0.025 },
+
+    { "tube": [[12, 15, 12], [7, 20, 9]], "r": 1.5, "rEnd": 0.9, "color": "#5e3d26", "jitter": 0.02 },
+    { "tube": [[12, 16, 12], [17, 21, 14]], "r": 1.5, "rEnd": 0.9, "color": "#5e3d26", "jitter": 0.02 },
+    { "tube": [[12, 16, 12], [10, 22, 17]], "r": 1.4, "rEnd": 0.9, "color": "#5e3d26", "jitter": 0.02 },
+
+    { "ellipsoid": [12, 23, 12, 9.5, 5.5, 9.5], "color": "#2f7438", "jitter": 0.03 },
+    { "ellipsoid": [7, 24, 9, 5.8, 4.6, 5.8], "color": "#3d8d42", "jitter": 0.03 },
+    { "ellipsoid": [17, 24, 14, 5.8, 4.8, 5.6], "color": "#39863f", "jitter": 0.03 },
+    { "ellipsoid": [10, 25, 17, 5.5, 4.5, 5.4], "color": "#3f9043", "jitter": 0.03 },
+    { "ellipsoid": [16, 25, 8, 5.4, 4.4, 5.2], "color": "#3b8940", "jitter": 0.03 },
+
+    { "ellipsoid": [12, 29, 12, 7.6, 5.0, 7.6], "color": "#4ba248", "jitter": 0.03 },
+    { "ellipsoid": [9, 31, 10, 4.8, 3.6, 4.8], "color": "#5eb64d", "jitter": 0.025 },
+    { "ellipsoid": [15, 31, 14, 4.8, 3.6, 4.8], "color": "#5eb64d", "jitter": 0.025 },
+    { "ellipsoid": [12, 33, 12, 4.2, 2.6, 4.2], "color": "#74c958", "jitter": 0.02 },
+
+    { "box": [10, 1, 14, 13, 4, 15], "color": "#4b803d", "jitter": 0.02 }
+  ]
+}

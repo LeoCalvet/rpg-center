@@ -1,0 +1,55 @@
+{
+  "name": "Cervo Assimilado",
+  "folder": "Criaturas",
+  "size": [1, 3, 2],
+  "res": 16,
+  "description": "Cervo infectado (Assimilação RPG) de 1x3x2 blocos com asas emplumadas de avestruz e chifres curvos de mármore estilo presas de elefante.",
+  "ops": [
+    { "tube": [[5, 0, 7], [5, 8, 6], [5, 16, 9], [5, 23, 8]], "r": 1.35, "rEnd": 1.85, "color": "#7c6553", "jitter": 0.03, "mirrorX": true },
+    { "box": [4, 0, 6, 6, 2, 8], "color": "#242020", "jitter": 0.02, "mirrorX": true },
+    { "tube": [[5, 0, 21], [5, 9, 21], [5, 17, 20], [5, 24, 20]], "r": 1.3, "rEnd": 1.75, "color": "#7c6553", "jitter": 0.03, "mirrorX": true },
+    { "box": [4, 0, 20, 6, 2, 22], "color": "#242020", "jitter": 0.02, "mirrorX": true },
+    { "tube": [[5, 4, 7], [5, 11, 7]], "r": 0.65, "color": "#3d202b", "jitter": 0.02, "mirrorX": true },
+    { "tube": [[5, 5, 21], [5, 13, 20]], "r": 0.65, "color": "#3d202b", "jitter": 0.02, "mirrorX": true },
+
+    { "ellipsoid": [7.5, 25, 14, 3.8, 4.6, 8.6], "color": "#8c745f", "jitter": 0.03 },
+    { "ellipsoid": [7.5, 26, 8.5, 3.6, 4.2, 4.2], "color": "#866e5a", "jitter": 0.03 },
+    { "ellipsoid": [7.5, 26.5, 19.5, 3.9, 4.8, 4.4], "color": "#947b64", "jitter": 0.03 },
+    { "ellipsoid": [7.5, 22, 14, 2.9, 2.1, 6.8], "color": "#cfc2ae", "jitter": 0.02 },
+
+    { "tube": [[4, 24, 11], [4, 26, 14], [4, 25, 17]], "r": 0.9, "color": "#451f2c", "jitter": 0.03, "mirrorX": true },
+    { "tube": [[4, 25, 12], [4, 27, 13]], "r": 0.55, "color": "#dad4c8", "jitter": 0.02, "mirrorX": true },
+    { "tube": [[4, 25, 15], [4, 27, 16]], "r": 0.55, "color": "#dad4c8", "jitter": 0.02, "mirrorX": true },
+    { "voxel": [4, 24, 14], "color": "#4b6940", "mirrorX": true },
+    { "voxel": [4, 26, 16], "color": "#4b6940", "mirrorX": true },
+
+    { "tube": [[7.5, 26, 5], [7.5, 28, 3], [7.5, 27, 2]], "r": 1.1, "rEnd": 0.7, "color": "#dcd4c4", "jitter": 0.02 },
+
+    { "tube": [[4, 28, 19], [2, 31, 15], [1, 29, 9], [1, 24, 4]], "r": 1.65, "rEnd": 1.15, "color": "#232730", "jitter": 0.03, "mirrorX": true },
+    { "tube": [[3, 27, 17], [1, 27, 12], [1, 22, 6], [2, 18, 3]], "r": 1.6, "rEnd": 1.0, "color": "#2c313c", "jitter": 0.03, "mirrorX": true },
+    { "tube": [[3, 25, 16], [2, 24, 11], [2, 19, 7]], "r": 1.5, "rEnd": 0.95, "color": "#5e5750", "jitter": 0.03, "mirrorX": true },
+    { "tube": [[1, 31, 14], [0, 33, 10], [0, 31, 6]], "r": 1.1, "rEnd": 0.8, "color": "#232730", "jitter": 0.03, "mirrorX": true },
+    { "tube": [[0, 29, 8], [0, 26, 4], [1, 22, 2]], "r": 1.15, "rEnd": 0.85, "color": "#ece6d9", "jitter": 0.02, "mirrorX": true },
+    { "tube": [[1, 24, 10], [0, 21, 6], [1, 17, 4]], "r": 1.05, "rEnd": 0.8, "color": "#f5f1e8", "jitter": 0.02, "mirrorX": true },
+    { "tube": [[2, 21, 13], [1, 18, 9], [2, 16, 7]], "r": 0.95, "rEnd": 0.75, "color": "#ece6d9", "jitter": 0.02, "mirrorX": true },
+    { "tube": [[1, 32, 12], [0, 34, 8]], "r": 0.85, "rEnd": 0.65, "color": "#e8e1d4", "jitter": 0.02, "mirrorX": true },
+
+    { "tube": [[7.5, 27, 21], [7.5, 33, 23], [7.5, 39, 24.5]], "r": 2.9, "rEnd": 2.1, "color": "#8f7761", "jitter": 0.03 },
+    { "tube": [[7.5, 29, 23], [7.5, 36, 25]], "r": 1.5, "rEnd": 1.1, "color": "#cfc2ae", "jitter": 0.02 },
+    { "tube": [[5.5, 31, 22], [5.5, 35, 23.5]], "r": 0.65, "color": "#451f2c", "jitter": 0.02, "mirrorX": true },
+
+    { "ellipsoid": [7.5, 39.5, 26, 2.3, 2.4, 3.0], "color": "#8e755e", "jitter": 0.03 },
+    { "ellipsoid": [7.5, 38.2, 29.2, 1.45, 1.45, 2.2], "color": "#9b826a", "jitter": 0.03 },
+    { "box": [7, 37, 30, 8, 38, 31], "color": "#231f20", "jitter": 0.01 },
+    { "voxel": [5, 40, 27], "color": "#24181c", "mirrorX": true },
+    { "voxel": [5, 40, 28], "color": "#efc24d", "mirrorX": true },
+    { "tube": [[5, 41, 24], [3, 43, 22]], "r": 0.85, "rEnd": 0.55, "color": "#7b6451", "jitter": 0.02, "mirrorX": true },
+    { "voxel": [4, 42, 23], "color": "#c9b5a0", "mirrorX": true },
+
+    { "tube": [[5.5, 41.5, 26], [3.5, 41.0, 28.5], [2.5, 43.0, 30.2], [2.0, 46.5, 30.8]], "r": 1.45, "rEnd": 0.6, "color": "#f3f0e8", "jitter": 0.015, "mirrorX": true },
+    { "tube": [[4.5, 41.2, 27.2], [2.8, 43.8, 30.0]], "r": 0.65, "rEnd": 0.45, "color": "#c2c7d0", "jitter": 0.02, "mirrorX": true },
+    { "tube": [[3.2, 42.5, 29.2], [1.5, 44.5, 27.5], [1.0, 47.0, 26.5]], "r": 0.95, "rEnd": 0.5, "color": "#efece4", "jitter": 0.015, "mirrorX": true },
+    { "voxel": [3, 44, 30], "color": "#a9b0bc", "mirrorX": true },
+    { "voxel": [2, 46, 31], "color": "#ffffff", "mirrorX": true }
+  ]
+}

@@ -184,7 +184,7 @@ func TestBoard3DReplaceRejectsInvalidBlueprintsAtomically(t *testing.T) {
 		{"rotação sem modelo", `{"ops":[{"op":"set","at":[1,0,0],"rotation":[0,2,0]}]}`},
 		{"rotação fora da faixa", `{"ops":[{"op":"set","at":[1,0,0],"modelId":"escada","rotation":[0,8,0]}]}`},
 		{"cor inválida", `{"ops":[{"op":"set","at":[1,0,0],"color":"vermelho"}]}`},
-		{"excede limite de blocos", `{"ops":[{"op":"fill","from":[0,0,0],"to":[30,30,30]}]}`},
+		{"excede limite de blocos", `{"ops":[{"op":"fill","from":[0,0,0],"to":[50,50,50]}]}`},
 		{"fill sem to", `{"ops":[{"op":"fill","from":[0,0,0]}]}`},
 	}
 	for _, tc := range cases {
@@ -246,6 +246,14 @@ func TestBoard3DAIModelsExamplesAreValidGLBs(t *testing.T) {
 		"ia-mobilia-estante-dostoievski":  {X: 1, Y: 1, Z: 1},
 		"ia-plantas-planta-vaso-quebrado": {X: 1, Y: 2, Z: 1},
 		"ia-mobilia-mesa-madeira":         {X: 2, Y: 1, Z: 3},
+		"ia-criaturas-cervo-assimilado":   {X: 1, Y: 3, Z: 2},
+		"ia-construcao-telhado-fazenda":   {X: 1, Y: 1, Z: 1},
+		"ia-construcao-chao-taco":         {X: 1, Y: 1, Z: 1},
+		"ia-construcao-tabua-madeira":     {X: 1, Y: 1, Z: 1},
+		"ia-construcao-ponte-madeira":     {X: 1, Y: 1, Z: 1},
+		"ia-natureza-agua-corrente":       {X: 1, Y: 1, Z: 1},
+		"ia-natureza-tronco-arvore":       {X: 1, Y: 1, Z: 1},
+		"ia-natureza-arvore-frondosa":     {X: 2, Y: 3, Z: 2},
 	}
 	for id, wantSize := range want {
 		idx := library.modelIndex(id)
@@ -255,6 +263,9 @@ func TestBoard3DAIModelsExamplesAreValidGLBs(t *testing.T) {
 		got := library.Models[idx]
 		if got.Size == nil || *got.Size != wantSize {
 			t.Fatalf("modelo %q tem tamanho %+v; esperado %+v", id, got.Size, wantSize)
+		}
+		if got.Version <= 0 {
+			t.Fatalf("modelo %q deveria expor Version > 0 para hot-reload", id)
 		}
 		file, err := store.OpenBoard3DModel(RoleMaster, id)
 		if err != nil {
@@ -273,6 +284,19 @@ func TestBoard3DAIModelsExamplesAreValidGLBs(t *testing.T) {
 	}
 	if furnished.blockIndex(Board3DCell{X: -1, Y: 4, Z: -5}) < 0 {
 		t.Fatal("exemplo mobiliado deveria posicionar a estante de Dostoiévski no mezanino")
+	}
+
+	rawEncounter, err := os.ReadFile(filepath.Join("..", "..", "exemplos", "encontro-cervo-fazenda.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encounter, err := store.ReplaceBoard3D(RoleMaster, rawEncounter)
+	if err != nil {
+		t.Fatalf("exemplo encontro-cervo-fazenda.json inválido: %v", err)
+	}
+	deerIdx := encounter.blockIndex(Board3DCell{X: -1, Y: 2, Z: 0})
+	if deerIdx < 0 || encounter.Cells[deerIdx].ModelID != "ia-criaturas-cervo-assimilado" {
+		t.Fatalf("cervo assimilado deveria estar posicionado em (-1,2,0): %d", deerIdx)
 	}
 }
 

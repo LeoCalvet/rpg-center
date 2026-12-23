@@ -1,0 +1,11 @@
+{
+  "name": "Ponte de Madeira",
+  "folder": "Construção",
+  "size": [
+    1,
+    1,
+    1
+  ],
+  "pixelArt": true,
+  "description": "Módulo 1x1x1 de ponte de madeira com vigas inferiores, tábuas espaçadas, guarda-corpo lateral e amarras de corda."
+}

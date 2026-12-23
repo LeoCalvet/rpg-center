@@ -1,0 +1,11 @@
+{
+  "name": "Água Corrente",
+  "folder": "Natureza",
+  "size": [
+    1,
+    1,
+    1
+  ],
+  "pixelArt": true,
+  "description": "Bloco 1x1x1 de água de rio em micro-voxels com ondas esculpidas, reflexos turquesa e cristas de espuma."
+}

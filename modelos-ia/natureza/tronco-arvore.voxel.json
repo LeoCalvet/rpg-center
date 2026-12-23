@@ -1,0 +1,29 @@
+{
+  "name": "Tronco de Árvore",
+  "folder": "Natureza",
+  "size": [1, 1, 1],
+  "res": 16,
+  "description": "Bloco 1x1x1 de tronco de árvore com casca esculpida em relevo vertical, nó de madeira e musgo nas fendas.",
+  "ops": [
+    { "box": [1, 0, 1, 14, 15, 14], "color": "#65432b", "altColor": "#513420", "altColor2": "#7b5438", "pattern": "bark", "jitter": 0.025 },
+    { "box": [2, 0, 0, 13, 15, 15], "color": "#65432b", "altColor": "#4f321e", "altColor2": "#785236", "pattern": "bark", "jitter": 0.025 },
+    { "box": [0, 0, 2, 15, 15, 13], "color": "#65432b", "altColor": "#4f321e", "altColor2": "#785236", "pattern": "bark", "jitter": 0.025 },
+
+    { "clear": [0, 4, 5, 0, 11, 5] },
+    { "clear": [15, 2, 10, 15, 13, 10] },
+    { "clear": [6, 3, 15, 6, 12, 15] },
+    { "clear": [10, 1, 0, 10, 14, 0] },
+
+    { "box": [0, 0, 0, 3, 2, 3], "color": "#583923", "jitter": 0.02, "mirrorX": true },
+    { "box": [0, 0, 12, 3, 2, 15], "color": "#583923", "jitter": 0.02, "mirrorX": true },
+
+    { "ellipsoid": [11, 8, 14.5, 2.2, 2.2, 1.5], "color": "#4b2e1b", "jitter": 0.02 },
+    { "ellipsoid": [11, 8, 15.2, 1.1, 1.1, 0.8], "color": "#2f1c10", "jitter": 0.01 },
+
+    { "box": [2, 1, 14, 5, 4, 15], "color": "#487b3a", "altColor": "#5fa04a", "pattern": "checker", "jitter": 0.02 },
+    { "box": [12, 10, 1, 14, 14, 2], "color": "#487b3a", "altColor": "#5fa04a", "pattern": "checker", "jitter": 0.02 },
+
+    { "box": [3, 15, 3, 12, 15, 12], "color": "#c99a67", "altColor": "#a87948", "pattern": "checker", "jitter": 0.02 },
+    { "box": [5, 15, 5, 10, 15, 10], "color": "#b4824f", "jitter": 0.02 }
+  ]
+}

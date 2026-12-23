@@ -1,0 +1,22 @@
+{
+  "name": "Ponte de Madeira",
+  "folder": "Construção",
+  "size": [1, 1, 1],
+  "res": 16,
+  "description": "Módulo 1x1x1 de ponte de madeira com vigas inferiores, tábuas espaçadas, guarda-corpo lateral e amarras de corda.",
+  "ops": [
+    { "box": [1, 0, 0, 3, 3, 15], "color": "#583721", "jitter": 0.02, "mirrorX": true },
+    { "box": [0, 4, 1, 15, 5, 3], "color": "#b47c47", "jitter": 0.025 },
+    { "box": [0, 4, 5, 15, 5, 7], "color": "#a26a39", "jitter": 0.025 },
+    { "box": [0, 4, 9, 15, 5, 11], "color": "#bb824d", "jitter": 0.025 },
+    { "box": [0, 4, 13, 15, 5, 15], "color": "#9b6434", "jitter": 0.025 },
+
+    { "box": [0, 0, 1, 2, 15, 3], "color": "#623d24", "jitter": 0.02, "mirrorX": true },
+    { "box": [0, 0, 12, 2, 15, 14], "color": "#623d24", "jitter": 0.02, "mirrorX": true },
+    { "box": [0, 13, 0, 2, 14, 15], "color": "#8f5c31", "jitter": 0.02, "mirrorX": true },
+    { "box": [0, 9, 0, 1, 10, 15], "color": "#7b4e29", "jitter": 0.02, "mirrorX": true },
+
+    { "box": [0, 12, 1, 2, 12, 3], "color": "#d6b87f", "jitter": 0.015, "mirrorX": true },
+    { "box": [0, 12, 12, 2, 12, 14], "color": "#d6b87f", "jitter": 0.015, "mirrorX": true }
+  ]
+}

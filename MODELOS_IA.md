@@ -1,88 +1,100 @@
-# Guia para IAs: geração de modelos 3D para o RPG Center
+# Guia para IAs: geração de modelos 3D e cenários para o RPG Center
 
-Este documento orienta qualquer agente de IA (local ou remoto) a criar modelos `.glb` compatíveis com a Mesa 3D do RPG Center.
+Este documento orienta qualquer IA (OpenAI, OpenRouter, DeepSeek, Kimi/Moonshot, modelos locais no Ollama/LM Studio, ChatGPT ou agentes locais) a gerar modelos 3D hiper-detalhados no estilo **Cube World** e montar cenários usando o catálogo salvo do projeto.
 
-## Como a integração funciona
+## Fluxo completo (on the fly, sem reiniciar o servidor)
 
-1. O servidor monitora a pasta `./modelos-ia/` (montada em `/dados/modelos-ia` no Docker e configurável por `MESA_AI_MODELS_DIR`).
-2. Qualquer arquivo `.glb` válido salvo em `./modelos-ia/` ou em uma subpasta de primeiro nível (por exemplo `./modelos-ia/mobilia/estante-dostoievski.glb`) aparece automaticamente na **Biblioteca 3D** do mestre, sem precisar reiniciar o servidor.
-3. Um arquivo `.json` com o mesmo nome ao lado do `.glb` informa nome de exibição, pasta, tamanho em blocos (`size`), modo de textura (`pixelArt`) e descrição.
+1. A pasta `./modelos-ia/` é montada em `/dados/modelos-ia` no Docker (`MESA_AI_MODELS_DIR`).
+2. Qualquer modelo salvo em `./modelos-ia/<pasta>/<slug>.glb` (com seu `<slug>.json`) aparece automaticamente em **Inventário (`E`) -> Modelos 3D / IA** com **pré-visualização 3D giratória ao vivo** e recarregamento automático a cada 3 segundos (inclusive quando um arquivo existente é editado).
+3. O arquivo `./modelos-ia/CATALOGO.json` reúne todos os `modelId`, tamanhos em blocos (`size`) e descrições disponíveis no projeto para que uma segunda IA monte cenários inteiros reaproveitando esses modelos em **Mapa JSON**.
 
-## Estrutura de pastas e arquivos
+## Como gerar modelos com qualquer IA via CLI (`scripts/modelo-ia.mjs`)
 
-```text
-modelos-ia/
-├── mobilia/
-│   ├── estante-dostoievski.glb
-│   ├── estante-dostoievski.json
-│   ├── mesa-madeira.glb
-│   └── mesa-madeira.json
-└── plantas/
-    ├── planta-vaso-quebrado.glb
-    └── planta-vaso-quebrado.json
+O script `scripts/modelo-ia.mjs` não usa dependências externas (apenas Node 20+) e fala com qualquer API compatível com OpenAI (`/v1/chat/completions`).
+
+### Exemplos prontos por provedor
+
+```bash
+# Modelo local (Ollama, ex.: Qwen 32B/35B)
+AI_BASE_URL=http://localhost:11434/v1 AI_MODEL=qwen2.5:32b \
+  node scripts/modelo-ia.mjs gerar "Cervo infectado com asas de avestruz e chifres de marmore" \
+  --pasta criaturas --slug cervo-assimilado --size 1x3x2
+
+# Modelo local (LM Studio)
+AI_BASE_URL=http://localhost:1234/v1 AI_MODEL=local-model \
+  node scripts/modelo-ia.mjs gerar "Fogueira de acampamento com pedras e lenha" \
+  --pasta natureza --slug fogueira --size 1x1x1
+
+# OpenRouter (DeepSeek, Kimi, Claude, GPT, etc.)
+AI_BASE_URL=https://openrouter.ai/api/v1 AI_API_KEY=sk-or-... AI_MODEL=deepseek/deepseek-chat \
+  node scripts/modelo-ia.mjs gerar "Telhado vermelho americano de fazenda" \
+  --pasta construcao --slug telhado-fazenda --size 1x1x1
+
+# DeepSeek direto
+AI_BASE_URL=https://api.deepseek.com/v1 AI_API_KEY=sk-... AI_MODEL=deepseek-chat \
+  node scripts/modelo-ia.mjs gerar "Chao de taco de madeira" --pasta construcao --slug chao-taco --size 1x1x1
+
+# Kimi / Moonshot
+AI_BASE_URL=https://api.moonshot.cn/v1 AI_API_KEY=sk-... AI_MODEL=moonshot-v1-8k \
+  node scripts/modelo-ia.mjs gerar "Ponte de madeira com cordas" --pasta construcao --slug ponte-madeira --size 1x1x1
+
+# OpenAI direto
+AI_BASE_URL=https://api.openai.com/v1 AI_API_KEY=sk-... AI_MODEL=gpt-4.1 \
+  node scripts/modelo-ia.mjs gerar "Arvore frondosa com raizes" --pasta natureza --slug arvore-frondosa --size 2x3x2
 ```
 
-Regras de nomes:
-- Use apenas letras minúsculas sem acento, dígitos e hífens (`a-z`, `0-9`, `-`) nos nomes de pastas e arquivos.
-- Apenas um nível de subpasta dentro de `modelos-ia/`.
-- O `modelId` gerado automaticamente pelo servidor é `ia-<pasta>-<arquivo>` (ou `ia-<arquivo>` na raiz). Exemplo: `modelos-ia/plantas/planta-vaso-quebrado.glb` vira `ia-plantas-planta-vaso-quebrado`.
-- Esse `modelId` também funciona em mapas gerados via **Mapa JSON** (`PUT /api/mesa-3d`).
+### Modo sem API (ChatGPT app, agente local ou edição manual)
 
-## Contrato do arquivo `.json` de metadados
+Qualquer IA pode gravar ou devolver uma receita compacta `*.voxel.json` dentro de `modelos-ia/<pasta>/<slug>.voxel.json`.
 
-Salve `<nome>.json` ao lado de `<nome>.glb`:
+- Para compilar um arquivo específico: `node scripts/modelo-ia.mjs compilar modelos-ia/criaturas/cervo-assimilado.voxel.json`
+- Para compilar tudo e atualizar `CATALOGO.json`: `node scripts/modelo-ia.mjs compilar-todos`
+- Para deixar compilando automaticamente ao salvar qualquer `.voxel.json`: `node scripts/modelo-ia.mjs assistir`
+
+## Formato da receita micro-voxel (`*.voxel.json`)
+
+Em vez de gerar binário `.glb` na mão, a IA escreve uma receita de micro-voxels (padrão `res: 16` micro-cubos por bloco, ou `12` em modelos maiores). O compilador remove faces internas e assa **Ambient Occlusion real por vértice** dentro do `.glb` (estilo *Cube World*):
 
 ```json
 {
-  "name": "Estante de Dostoiévski",
-  "folder": "Mobília",
-  "size": [1, 1, 1],
-  "pixelArt": false,
-  "description": "Estante 1x1x1 com lombadas legíveis de Os Irmãos Karamázov e Noites Brancas."
+  "name": "Cervo Assimilado",
+  "folder": "Criaturas",
+  "size": [1, 3, 2],
+  "res": 16,
+  "description": "Cervo infectado de 1x3x2 blocos com asas de avestruz e chifres de marmore.",
+  "ops": [
+    { "tube": [[5, 0, 7], [5, 16, 9], [5, 23, 8]], "r": 1.35, "rEnd": 1.85, "color": "#7c6553", "mirrorX": true },
+    { "ellipsoid": [7.5, 25, 14, 3.8, 4.6, 8.6], "color": "#8c745f", "jitter": 0.03 },
+    { "box": [4, 0, 6, 6, 2, 8], "color": "#242020", "mirrorX": true },
+    { "voxel": [5, 40, 28], "color": "#efc24d", "mirrorX": true },
+    { "clear": [0, 3, 0, 15, 3, 0] }
+  ]
 }
 ```
 
-Campos:
-- `name`: nome exibido na Biblioteca 3D (até 120 caracteres).
-- `folder`: nome da pasta na Biblioteca 3D (opcional; se omitido, usa o nome da subpasta ou `Modelos IA`).
-- `size`: `[larguraX, alturaY, profundidadeZ]` em blocos inteiros de `1` a `16`. Sempre respeite exatamente o tamanho pedido pelo mestre (ex.: `[1, 2, 1]` para uma planta com 2 blocos de altura, `[2, 1, 3]` para uma mesa de 2×3 de área por 1 de altura, `[1, 1, 1]` para uma estante de um bloco).
-- `pixelArt`: `true` aplica filtragem `NearestFilter` sem mipmaps para estética voxel/pixel art nítida; `false` mantém filtragem linear + anisotropia para modelos com detalhes finos ou texto legível em alta resolução (como lombadas de livros).
-- `description`: resumo curto (até 240 caracteres) do que o modelo contém.
+Operações aceitas em `ops`:
+- `box`: `[x1, y1, z1, x2, y2, z2]` com `color`, `altColor`, `altColor2`, `pattern` (`solid`, `checker`, `stripeX`, `stripeY`, `stripeZ`, `parquet`, `bark`, `shingles`, `water`), `jitter` e `mirrorX`.
+- `ellipsoid`: `[cx, cy, cz, rx, ry, rz]` para volumes orgânicos (corpos, copas de árvores, pedras).
+- `tube`: lista de pontos `[[x,y,z], ...]` com `r` e `rEnd` opcionais para pernas, galhos, asas, chifres e caudas.
+- `voxel`: `[x, y, z]` para detalhes pontuais (olhos, pregos, esporos).
+- `clear` / `clearEllipsoid`: escava frisos, janelas e sulcos reais em 3D.
+- `mirrorX: true`: espelha automaticamente a operação no eixo `X`.
 
-## Regras de escala e riqueza interna
+## Como uma IA de cenário usa os modelos já criados
 
-- **Envelope externo obrigatório:** o modelo inteiro deve respeitar a proporção de `size = [W, H, D]` em unidades da grade (1 unidade = 1 bloco, eixo `Y` para cima). O renderer ajusta o bounding box do GLB para caber dentro de `W × H × D` blocos, apoiando a base do modelo exatamente no piso da célula âncora (`y = -0.5`).
-- **Centro e orientação frontal:**
-  - Base do objeto em `Y = 0` (crescendo até `Y = H`).
-  - Centralizado em `X` (`[-W/2, +W/2]`) e `Z` (`[-D/2, +D/2]`).
-  - Frente do objeto voltada para `+Z` (assim `rotation: [0, 0, 0]` olha para frente e `rotation: [0, 2, 0]` gira 90°).
-- **Detalhamento interno livre (estética Cube World / micro-voxels):** o terreno e a arquitetura do mapa vivem em blocos inteiros de `1 × 1 × 1` (sem subdivisão entre células), mas dentro do envelope `W × H × D` de um modelo o detalhamento vem da granularidade de micro-voxels (sub-cubos limpos de cores vivas e contrastantes, estilo *Cube World*). Quando o pedido exigir detalhes textuais específicos (como lombadas de *Os Irmãos Karamázov* e *Noites Brancas* numa estante `1 × 1 × 1`), combine micro-voxels com uma textura PNG embutida de 512×512 ou 1024×1024 (`pixelArt: false`).
-- **Estilo visual:** siga a estética *Cube World*: volumes compostos por micro-cubos limpos, cores saturadas e naturais (grama `#58a846`, madeira `#b07846`, pedra `#8c96a6`, água `#38a6d9`, folhagem `#3b8c42`, ouro `#e0ac38`), sem ruído fotográfico nem texturas sujas.
-
-## Requisitos técnicos do arquivo `.glb`
-
-O backend valida todo arquivo em `internal/mesa/board3d_glb.go`. Para ser aceito, o `.glb` precisa seguir todas as regras abaixo:
-
-1. Formato binário **glTF 2.0** (`magic = "glTF"`, `version = 2`), tamanho máximo de **16 MiB**.
-2. Exatamente **2 chunks** alinhados a 4 bytes: chunk `JSON` seguido do chunk `BIN\0`.
-3. **Estático:** sem `animations`, sem `skins` e sem `extensionsRequired`.
-4. **Autocontido:** `buffers` deve ter exatamente 1 buffer sem `uri`; cada imagem em `images` deve usar `bufferView` com `mimeType` igual a `image/png` ou `image/jpeg` (nunca `uri` externo).
-5. **Acessores válidos:** todo `accessor` deve ter `count` entre `1` e `1.048.576` e sem `sparse`.
-6. **Gravação segura em tempo real:** escreva primeiro em um arquivo temporário oculto (ex.: `.planta.glb.tmp`) e renomeie para `planta.glb` ao concluir, para o servidor não tentar ler um arquivo pela metade.
-
-## Como criar e validar rapidamente
-
-Veja o gerador de referência em `scripts/gerar-modelos-ia.mjs`, que constrói geometria voxel/box, gera texturas PNG embutidas (incluindo texto legível em alta resolução) e grava arquivos `.glb` + `.json` válidos sem dependências externas:
+Rode o comando abaixo para atualizar `modelos-ia/CATALOGO.json` e gerar o prompt pronto com todos os `modelId` da pasta:
 
 ```bash
-node scripts/gerar-modelos-ia.mjs
-CGO_ENABLED=0 go test -count=1 -tags server ./internal/mesa/...
+node scripts/modelo-ia.mjs catalogo --prompt
 ```
 
-## Exemplos de pedidos do mestre -> saída esperada
+Cole esse prompt (ou aponte a IA para `modelos-ia/CATALOGO.json`) junto com o pedido do cenário (ex.: *"faça um encontro perto de uma fazenda com rio, ponte, árvores e o cervo assimilado na clareira"*). O JSON resultante é importado em **Inventário (`E`) -> Mapa JSON** (suporta até 5.000 operações e 100.000 blocos, cobrindo mapas de 100×100+).
 
-| Pedido do mestre | Pasta / arquivo | `size` | `pixelArt` |
-| --- | --- | --- | --- |
-| "Planta alaranjada de 2 blocos de altura com vaso quebrado" | `modelos-ia/plantas/planta-vaso-quebrado.glb` | `[1, 2, 1]` | `true` |
-| "Estante 1x1x1 com livros detalhados, incluindo Os Irmãos Karamázov e Noites Brancas" | `modelos-ia/mobilia/estante-dostoievski.glb` | `[1, 1, 1]` | `false` |
-| "Mesa de madeira de 2 por 3 e 1 de altura com mapa em cima" | `modelos-ia/mobilia/mesa-madeira.glb` | `[2, 1, 3]` | `true` |
+Veja o exemplo completo já montado com os modelos atuais em `exemplos/encontro-cervo-fazenda.json`.
+
+## Regras de escala e validação técnica do `.glb`
+
+- **Envelope inteiro (`size = [W, H, D]`):** cada unidade é 1 bloco da mesa (até `16×16×16`). A escala narrativa depende do tamanho em blocos (ex.: `1×3×2` para o Cervo Assimilado com traseira em ~2 blocos e chifres chegando a 3; `2×3×2` para uma árvore grande; `1×1×1` para pisos, telhados e troncos).
+- **Frente e chão:** base apoiada em `Y = 0` e frente voltada para `+Z`.
+- **Regras do validador (`internal/mesa/board3d_glb.go`):** glTF 2.0 binário de até 16 MiB, 2 chunks (`JSON` + `BIN\0`) alinhados a 4 bytes, 1 buffer embutido sem `uri`, imagens PNG/JPEG apenas por `bufferView`, sem `animations`, `skins`, `extensionsRequired` ou `sparse`, até 1.048.576 vértices/índices por accessor.
+- **Modelos com texto legível em alta resolução:** quando precisar de lombadas de livros ou placas legíveis, use textura PNG embutida (`pixelArt: false`), como em `scripts/gerar-modelos-ia.mjs` (`estante-dostoievski`).

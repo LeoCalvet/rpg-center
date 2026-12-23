@@ -1,0 +1,32 @@
+{
+  "name": "Telhado de Fazenda Vermelho",
+  "folder": "Construção",
+  "size": [1, 1, 1],
+  "res": 16,
+  "description": "Telhado vermelho americano de fazenda 1x1x1 com telhas escalonadas em relevo micro-voxel e ripas de madeira escura.",
+  "ops": [
+    { "box": [0, 0, 0, 15, 2, 15], "color": "#583721", "altColor": "#452918", "pattern": "stripeX", "period": 4, "jitter": 0.02 },
+    { "box": [0, 3, 2, 15, 5, 15], "color": "#583721", "altColor": "#452918", "pattern": "stripeX", "period": 4, "jitter": 0.02 },
+    { "box": [0, 6, 5, 15, 8, 15], "color": "#583721", "altColor": "#452918", "pattern": "stripeX", "period": 4, "jitter": 0.02 },
+    { "box": [0, 9, 8, 15, 11, 15], "color": "#583721", "altColor": "#452918", "pattern": "stripeX", "period": 4, "jitter": 0.02 },
+    { "box": [0, 12, 11, 15, 14, 15], "color": "#583721", "altColor": "#452918", "pattern": "stripeX", "period": 4, "jitter": 0.02 },
+
+    { "box": [0, 2, 0, 15, 4, 3], "color": "#b23a30", "altColor": "#9d2f27", "altColor2": "#7b221b", "pattern": "shingles", "jitter": 0.025 },
+    { "box": [0, 5, 3, 15, 7, 6], "color": "#ba4136", "altColor": "#a4332a", "altColor2": "#7f231c", "pattern": "shingles", "jitter": 0.025 },
+    { "box": [0, 8, 6, 15, 10, 9], "color": "#b23a30", "altColor": "#9d2f27", "altColor2": "#7b221b", "pattern": "shingles", "jitter": 0.025 },
+    { "box": [0, 11, 9, 15, 13, 12], "color": "#ba4136", "altColor": "#a4332a", "altColor2": "#7f231c", "pattern": "shingles", "jitter": 0.025 },
+    { "box": [0, 14, 12, 15, 15, 15], "color": "#c4493d", "altColor": "#a8352c", "altColor2": "#7e221b", "pattern": "shingles", "jitter": 0.025 },
+
+    { "clear": [3, 4, 0, 3, 4, 3] },
+    { "clear": [11, 4, 0, 11, 4, 3] },
+    { "clear": [7, 7, 3, 7, 7, 6] },
+    { "clear": [15, 7, 3, 15, 7, 6] },
+    { "clear": [3, 10, 6, 3, 10, 9] },
+    { "clear": [11, 10, 6, 11, 10, 9] },
+    { "clear": [7, 13, 9, 7, 13, 12] },
+    { "clear": [3, 15, 12, 3, 15, 15] },
+    { "clear": [11, 15, 12, 11, 15, 15] },
+
+    { "box": [0, 1, 0, 15, 1, 0], "color": "#e8e3d8", "jitter": 0.01 }
+  ]
+}
