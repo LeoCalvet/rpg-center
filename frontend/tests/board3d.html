@@ -110,10 +110,12 @@
       if (blocks.outline.visible) throw new Error('O bloco está fora do alcance do editor.')
     })
 
-    test('Espaço sobe e Control ou C descem', () => {
+    test('Espaço sobe, C desce e Control não move a câmera', () => {
       if (board3DFlightStep(new Set(['Space']), 1)?.up !== 4) throw new Error('Espaço deveria subir a 4 unidades/s.')
-      if (board3DFlightStep(new Set(['ControlLeft']), 1)?.up !== -4) throw new Error('Control deveria descer a 4 unidades/s.')
       if (board3DFlightStep(new Set(['KeyC']), 1)?.up !== -4) throw new Error('C deveria descer a 4 unidades/s.')
+      if (board3DFlightStep(new Set(['ControlLeft']), 1) || board3DFlightStep(new Set(['ControlRight']), 1)) {
+        throw new Error('Control não deveria mover a câmera.')
+      }
     })
 
     test('Shift dobra a velocidade sem mover a câmera sozinho', () => {

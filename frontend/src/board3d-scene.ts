@@ -20,7 +20,7 @@ const rotationKeys = new Map<string, Board3DAxis>([
 ])
 const movementKeys = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC',
-  'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight',
+  'Space', 'ShiftLeft', 'ShiftRight',
 ])
 
 export type Board3DTool = 'build' | 'rotate' | 'remove'
@@ -43,8 +43,7 @@ type GizmoSession = {
 export function board3DFlightStep(pressed: ReadonlySet<string>, elapsed: number) {
   const forward = Number(pressed.has('KeyW')) - Number(pressed.has('KeyS'))
   const right = Number(pressed.has('KeyD')) - Number(pressed.has('KeyA'))
-  const descending = pressed.has('KeyC') || pressed.has('ControlLeft') || pressed.has('ControlRight')
-  const up = Number(pressed.has('Space')) - Number(descending)
+  const up = Number(pressed.has('Space')) - Number(pressed.has('KeyC'))
   const length = Math.hypot(forward, right, up)
   if (!length || !elapsed) return
 
@@ -578,7 +577,7 @@ export function createBoard3DScene(
     }
     if (!movementKeys.has(event.code)) return
     if (event.code === 'Space' && isButtonLikeTarget(event.target)) return
-    if (event.ctrlKey && event.code !== 'ControlLeft' && event.code !== 'ControlRight') return
+    if (event.ctrlKey) return
     event.preventDefault()
     if (!event.repeat) {
       pressed.add(event.code)

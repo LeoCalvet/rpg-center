@@ -156,10 +156,9 @@
         viewport.addEventListener('contextmenu', event => event.preventDefault(), opts)
 
         window.addEventListener('keydown', (event) => {
-          if (blocked || event.metaKey || event.altKey) return
+          if (blocked || event.metaKey || event.altKey || event.ctrlKey) return
           if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
-          if (event.ctrlKey && event.code !== 'ControlLeft' && event.code !== 'ControlRight') return
-          if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight'].includes(event.code)) return
+          if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'Space', 'ShiftLeft', 'ShiftRight'].includes(event.code)) return
           if (event.code === 'Space' && event.target instanceof Element && event.target.closest('button, a, summary')) return
           event.preventDefault()
           pressed.add(event.code)
