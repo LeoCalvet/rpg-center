@@ -1,0 +1,35 @@
+services:
+  mesa:
+    develop:
+      watch: !override
+        - action: rebuild
+          path: .
+          include:
+            - "**/*.go"
+            - go.mod
+            - go.sum
+            - Dockerfile
+            - .dockerignore
+
+  frontend:
+    image: node:24-bookworm-slim
+    working_dir: /app
+    command: ["sh", "-c", "npm ci && exec npm run dev -- --host 0.0.0.0 --strictPort"]
+    depends_on:
+      - mesa
+    environment:
+      MESA_API_URL: http://mesa:8080
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./frontend:/app
+      - frontend-node-modules:/app/node_modules
+    develop:
+      watch:
+        - action: restart
+          path: ./frontend/package.json
+        - action: restart
+          path: ./frontend/package-lock.json
+
+volumes:
+  frontend-node-modules:
