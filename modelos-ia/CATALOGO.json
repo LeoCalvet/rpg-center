@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-23T03:45:34.844Z",
+  "updatedAt": "2026-12-23T03:58:24.040Z",
   "models": [
     {
       "modelId": "ia-construcao-chao-taco",
@@ -12,7 +12,7 @@
       ],
       "pixelArt": true,
       "description": "Piso de taco de madeira (parquet) 1x1x1 em 3 tons quentes de carvalho e nogueira com frisos esculpidos.",
-      "file": "construcao/chao-taco.glb",
+      "file": "modelos-ia/construcao/chao-taco.glb",
       "bytes": 280552
     },
     {
@@ -26,7 +26,7 @@
       ],
       "pixelArt": true,
       "description": "Módulo 1x1x1 de ponte de madeira com vigas inferiores, tábuas espaçadas, guarda-corpo lateral e amarras de corda.",
-      "file": "construcao/ponte-madeira.glb",
+      "file": "modelos-ia/construcao/ponte-madeira.glb",
       "bytes": 313480
     },
     {
@@ -40,7 +40,7 @@
       ],
       "pixelArt": true,
       "description": "Bloco 1x1x1 de tábuas de madeira rústica encaixadas com sulcos em relevo e pregos escuros.",
-      "file": "construcao/tabua-madeira.glb",
+      "file": "modelos-ia/construcao/tabua-madeira.glb",
       "bytes": 315496
     },
     {
@@ -54,7 +54,7 @@
       ],
       "pixelArt": true,
       "description": "Telhado vermelho americano de fazenda 1x1x1 com telhas escalonadas em relevo micro-voxel e ripas de madeira escura.",
-      "file": "construcao/telhado-fazenda.glb",
+      "file": "modelos-ia/construcao/telhado-fazenda.glb",
       "bytes": 248968
     },
     {
@@ -68,7 +68,7 @@
       ],
       "pixelArt": true,
       "description": "Cervo infectado (Assimilação RPG) de 1x3x2 blocos com asas emplumadas de avestruz e chifres curvos de mármore estilo presas de elefante.",
-      "file": "criaturas/cervo-assimilado.glb",
+      "file": "modelos-ia/criaturas/cervo-assimilado.glb",
       "bytes": 677376
     },
     {
@@ -82,7 +82,7 @@
       ],
       "pixelArt": false,
       "description": "Estante 1x1x1 com volumes em relevo e lombadas legíveis de Os Irmãos Karamázov e Noites Brancas.",
-      "file": "mobilia/estante-dostoievski.glb",
+      "file": "modelos-ia/mobilia/estante-dostoievski.glb",
       "bytes": 47224
     },
     {
@@ -96,7 +96,7 @@
       ],
       "pixelArt": true,
       "description": "Mesa de taverna/jantar de madeira em escala 2x2x3 blocos com 4 cadeiras de encosto alto, pratos, canecas, mapa e vela.",
-      "file": "mobilia/mesa-cadeiras.glb",
+      "file": "modelos-ia/mobilia/mesa-cadeiras.glb",
       "bytes": 691228
     },
     {
@@ -110,7 +110,7 @@
       ],
       "pixelArt": true,
       "description": "Mesa retangular de 2x3 blocos de área por 1 de altura com mapa e caneca.",
-      "file": "mobilia/mesa-madeira.glb",
+      "file": "modelos-ia/mobilia/mesa-madeira.glb",
       "bytes": 14144
     },
     {
@@ -124,7 +124,7 @@
       ],
       "pixelArt": true,
       "description": "Bloco 1x1x1 de água de rio em micro-voxels com ondas esculpidas, reflexos turquesa e cristas de espuma.",
-      "file": "natureza/agua-corrente.glb",
+      "file": "modelos-ia/natureza/agua-corrente.glb",
       "bytes": 256360
     },
     {
@@ -138,7 +138,7 @@
       ],
       "pixelArt": true,
       "description": "Árvore imponente estilo Cube World de 4x6x4 blocos com raízes grossas, tronco esculpido com musgo, galhos abertos, cipós e copa volumosa em 4 tons de verde.",
-      "file": "natureza/arvore-frondosa.glb",
+      "file": "modelos-ia/natureza/arvore-frondosa.glb",
       "bytes": 903172
     },
     {
@@ -152,7 +152,7 @@
       ],
       "pixelArt": true,
       "description": "Bloco 1x1x1 de tronco de árvore com casca esculpida em relevo vertical, nó de madeira e musgo nas fendas.",
-      "file": "natureza/tronco-arvore.glb",
+      "file": "modelos-ia/natureza/tronco-arvore.glb",
       "bytes": 275176
     },
     {
@@ -166,7 +166,7 @@
       ],
       "pixelArt": true,
       "description": "Planta alaranjada de 2 blocos de altura em vaso de terracota rachado com cacos na base.",
-      "file": "plantas/planta-vaso-quebrado.glb",
+      "file": "modelos-ia/plantas/planta-vaso-quebrado.glb",
       "bytes": 22828
     }
   ]

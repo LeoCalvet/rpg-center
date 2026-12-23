@@ -41,6 +41,77 @@ func (rotation Board3DRotation) valid() bool {
 	return min(rotation.X, rotation.Y, rotation.Z) >= 0 && max(rotation.X, rotation.Y, rotation.Z) < 8
 }
 
+func board3DBlockExtent(size *Board3DSize, rotation *Board3DRotation) Board3DSize {
+	ext := Board3DSize{X: 1, Y: 1, Z: 1}
+	if size != nil {
+		ext.X = max(1, size.X)
+		ext.Y = max(1, size.Y)
+		ext.Z = max(1, size.Z)
+	}
+	if rotation == nil {
+		return ext
+	}
+	if ((rotation.Z%4)+4)%4 == 2 {
+		ext.X, ext.Y = ext.Y, ext.X
+	}
+	if ((rotation.X%4)+4)%4 == 2 {
+		ext.Y, ext.Z = ext.Z, ext.Y
+	}
+	if ((rotation.Y%4)+4)%4 == 2 {
+		ext.X, ext.Z = ext.Z, ext.X
+	}
+	return ext
+}
+
+func (s *Store) board3DHasFootprintConflict(board Board3D, excludeIdx int, dest Board3DCell, modelID string, rotation *Board3DRotation) (bool, error) {
+	needLibrary := modelID != ""
+	if !needLibrary {
+		for i, cell := range board.Cells {
+			if i != excludeIdx && cell.ModelID != "" {
+				needLibrary = true
+				break
+			}
+		}
+	}
+	var sizes map[string]*Board3DSize
+	if needLibrary {
+		library, err := s.readBoard3DLibrary()
+		if err != nil {
+			return false, err
+		}
+		sizes = make(map[string]*Board3DSize, len(library.Models))
+		for _, m := range library.Models {
+			if m.Size != nil {
+				sizes[m.ID] = m.Size
+			}
+		}
+	}
+
+	newExt := Board3DSize{X: 1, Y: 1, Z: 1}
+	if modelID != "" {
+		newExt = board3DBlockExtent(sizes[modelID], rotation)
+	}
+	newMaxX := dest.X + newExt.X - 1
+	newMaxY := dest.Y + newExt.Y - 1
+	newMaxZ := dest.Z + newExt.Z - 1
+
+	for i, existing := range board.Cells {
+		if i == excludeIdx {
+			continue
+		}
+		ext := Board3DSize{X: 1, Y: 1, Z: 1}
+		if existing.ModelID != "" {
+			ext = board3DBlockExtent(sizes[existing.ModelID], existing.Rotation)
+		}
+		if dest.X <= existing.X+ext.X-1 && newMaxX >= existing.X &&
+			dest.Y <= existing.Y+ext.Y-1 && newMaxY >= existing.Y &&
+			dest.Z <= existing.Z+ext.Z-1 && newMaxZ >= existing.Z {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func normalizeBoard3DColor(raw string) (string, bool) {
 	if raw == "" {
 		return "", true
@@ -144,6 +215,13 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		if board.Cells[index].ModelID == "" || edit.Rotation == nil || !edit.Rotation.valid() {
 			return Board3D{}, ErrInvalid
 		}
+		conflict, err := s.board3DHasFootprintConflict(board, index, origin, board.Cells[index].ModelID, edit.Rotation)
+		if err != nil {
+			return Board3D{}, err
+		}
+		if conflict {
+			return Board3D{}, ErrConflict
+		}
 		board.Cells[index].Rotation = edit.Rotation
 		if *edit.Rotation == (Board3DRotation{}) {
 			board.Cells[index].Rotation = nil
@@ -164,6 +242,13 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		if err != nil {
 			return Board3D{}, err
 		}
+		conflict, err := s.board3DHasFootprintConflict(board, -1, origin, edit.ModelID, rotation)
+		if err != nil {
+			return Board3D{}, err
+		}
+		if conflict {
+			return Board3D{}, ErrConflict
+		}
 		board.Cells = append(board.Cells, Board3DBlock{Board3DCell: origin, ModelID: edit.ModelID, Rotation: rotation, Color: color})
 	case "add":
 		if index < 0 {
@@ -183,6 +268,13 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		rotation, color, err := s.validateBlockPlacement(edit.ModelID, edit.Rotation, edit.Color)
 		if err != nil {
 			return Board3D{}, err
+		}
+		conflict, err := s.board3DHasFootprintConflict(board, -1, destination, edit.ModelID, rotation)
+		if err != nil {
+			return Board3D{}, err
+		}
+		if conflict {
+			return Board3D{}, ErrConflict
 		}
 		board.Cells = append(board.Cells, Board3DBlock{Board3DCell: destination, ModelID: edit.ModelID, Rotation: rotation, Color: color})
 	default:

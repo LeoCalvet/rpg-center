@@ -31,8 +31,22 @@ export type Board3DPointer = { x: number; y: number }
 
 export type Board3DPickHit = {
   block: Board3DBlock
+  cell: Board3DCell
   normal: Board3DCell
   localY: number
+}
+
+export type Board3DBlockSize = { x: number; y: number; z: number }
+
+export function board3DBlockExtent(size?: Board3DBlockSize, rotation?: Board3DRotation): Board3DBlockSize {
+  let x = Math.max(1, size?.x ?? 1)
+  let y = Math.max(1, size?.y ?? 1)
+  let z = Math.max(1, size?.z ?? 1)
+  if (!rotation) return { x, y, z }
+  if (((rotation.z % 4) + 4) % 4 === 2) [x, y] = [y, x]
+  if (((rotation.x % 4) + 4) % 4 === 2) [y, z] = [z, y]
+  if (((rotation.y % 4) + 4) % 4 === 2) [x, z] = [z, x]
+  return { x, y, z }
 }
 
 const highlightScale = 1.024
@@ -308,10 +322,16 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
   object.add(outline)
 
   const occupied = new Map<string, Board3DBlock>()
+  const modelSizes = new Map<string, Board3DBlockSize>()
   let allCells: Board3DBlock[] = []
   let defaultColor = '#8c96a6'
   let cubesSignature: string[] = []
   let voxelMesh: Mesh | undefined
+
+  function extentOf(block: { modelId?: string; rotation?: Board3DRotation }) {
+    if (!block.modelId) return { x: 1, y: 1, z: 1 }
+    return board3DBlockExtent(modelSizes.get(block.modelId), block.rotation)
+  }
 
   function rebuild(forceColors = false) {
     occupied.clear()
@@ -319,9 +339,19 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
     const nextCubes: Board3DBlock[] = []
     const signature: string[] = []
     for (const block of allCells) {
-      const key = board3DCellKey(block)
-      occupied.set(key, block)
+      const ext = extentOf(block)
+      for (let dx = 0; dx < ext.x; dx++) {
+        for (let dy = 0; dy < ext.y; dy++) {
+          for (let dz = 0; dz < ext.z; dz++) {
+            const cellKey = `${block.x + dx},${block.y + dy},${block.z + dz}`
+            if (!occupied.has(cellKey) || (dx === 0 && dy === 0 && dz === 0)) {
+              occupied.set(cellKey, block)
+            }
+          }
+        }
+      }
       if (!block.modelId) {
+        const key = board3DCellKey(block)
         solidSet.add(key)
         nextCubes.push(block)
         signature.push(`${key}|${block.color ?? ''}`)
@@ -347,6 +377,39 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
   function setCells(next: Board3DBlock[]) {
     allCells = next
     rebuild()
+  }
+
+  function setCatalogSizes(entries: Map<string, { size?: Board3DBlockSize }>) {
+    modelSizes.clear()
+    for (const [id, meta] of entries) {
+      if (meta.size) modelSizes.set(id, meta.size)
+    }
+    rebuild()
+  }
+
+  function setOutline(origin: Board3DCell, extent: Board3DBlockSize = { x: 1, y: 1, z: 1 }) {
+    outline.position.set(
+      origin.x + (extent.x - 1) / 2,
+      origin.y + (extent.y - 1) / 2,
+      origin.z + (extent.z - 1) / 2,
+    )
+    outline.scale.set(
+      extent.x + (highlightScale - 1),
+      extent.y + (highlightScale - 1),
+      extent.z + (highlightScale - 1),
+    )
+    outline.visible = true
+  }
+
+  function isBoxFree(origin: Board3DCell, extent: Board3DBlockSize) {
+    for (let dx = 0; dx < extent.x; dx++) {
+      for (let dy = 0; dy < extent.y; dy++) {
+        for (let dz = 0; dz < extent.z; dz++) {
+          if (occupied.has(`${origin.x + dx},${origin.y + dy},${origin.z + dz}`)) return false
+        }
+      }
+    }
+    return true
   }
 
   function setDefaultColor(color: string) {
@@ -392,8 +455,8 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
       const block = occupied.get(board3DCellKey(cell))
       if (block && distance >= minDistance) {
         const hitY = start.y + direction.y * distance
-        const localY = Math.max(-0.5, Math.min(0.5, hitY - block.y))
-        return { block, normal, localY }
+        const localY = Math.max(-0.5, Math.min(0.5, hitY - cell.y))
+        return { block, cell: { x: cell.x, y: cell.y, z: cell.z }, normal, localY }
       }
     }
   }
@@ -424,9 +487,7 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
       outline.visible = false
       return
     }
-    const { x, y, z } = hit.block
-    outline.position.set(x, y, z)
-    outline.visible = true
+    setOutline(hit.block, extentOf(hit.block))
     return hit
   }
 
@@ -446,6 +507,7 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
     }
     object.clear()
     occupied.clear()
+    modelSizes.clear()
     unitBox.dispose()
     material.dispose()
     voxelMaterial.dispose()
@@ -454,5 +516,22 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
   }
 
   setCells(cells)
-  return { object, material, outline, aimedEdit, pick, pickPlane, hasCell, getCell, setCells, setDefaultColor, hover, dispose }
+  return {
+    object,
+    material,
+    outline,
+    aimedEdit,
+    pick,
+    pickPlane,
+    hasCell,
+    getCell,
+    extentOf,
+    isBoxFree,
+    setOutline,
+    setCatalogSizes,
+    setCells,
+    setDefaultColor,
+    hover,
+    dispose,
+  }
 }

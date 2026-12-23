@@ -50,8 +50,8 @@ type discoveredAIModel struct {
 	path  string
 }
 
-func scanAIModels(root string) ([]Folder, []Board3DModel) {
-	folders, discovered := discoverAIModels(root)
+func scanExternalModels(aiRoot, mapsRoot string) ([]Folder, []Board3DModel) {
+	folders, discovered := discoverExternalModels(aiRoot, mapsRoot)
 	models := make([]Board3DModel, 0, len(discovered))
 	for _, entry := range discovered {
 		models = append(models, entry.model)
@@ -59,8 +59,8 @@ func scanAIModels(root string) ([]Folder, []Board3DModel) {
 	return folders, models
 }
 
-func resolveAIModelPath(root, id string) (string, bool) {
-	_, discovered := discoverAIModels(root)
+func resolveExternalModelPath(aiRoot, mapsRoot, id string) (string, bool) {
+	_, discovered := discoverExternalModels(aiRoot, mapsRoot)
 	for _, entry := range discovered {
 		if entry.model.ID == id {
 			return entry.path, true
@@ -69,18 +69,13 @@ func resolveAIModelPath(root, id string) (string, bool) {
 	return "", false
 }
 
-// ponytail: escaneia modelos-ia a cada leitura da biblioteca; custo cresce com a quantidade de arquivos GLB; reavalie com cache por mtime se passar de dezenas de modelos grandes.
-func discoverAIModels(root string) ([]Folder, []discoveredAIModel) {
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return nil, nil
-	}
-
+// ponytail: escaneia modelos-ia e mapas/*/modelos a cada leitura da biblioteca; custo cresce com a quantidade de arquivos GLB; reavalie com cache por mtime se passar de dezenas de modelos grandes.
+func discoverExternalModels(aiRoot, mapsRoot string) ([]Folder, []discoveredAIModel) {
 	folderNames := map[string]string{}
 	seenIDs := map[string]bool{}
 	var discovered []discoveredAIModel
 
-	register := func(dirPath, groupSlug, groupLabel, fileName string) {
+	register := func(dirPath, prefixSlug, defaultFolder, fileName string) {
 		if !strings.EqualFold(filepath.Ext(fileName), ".glb") {
 			return
 		}
@@ -100,8 +95,8 @@ func discoverAIModels(root string) ([]Folder, []discoveredAIModel) {
 			return
 		}
 		id := aiModelIDPrefix + stem
-		if groupSlug != "" {
-			id = aiModelIDPrefix + groupSlug + "-" + stem
+		if prefixSlug != "" {
+			id = aiModelIDPrefix + prefixSlug + "-" + stem
 		}
 		if !localModelID(id) || seenIDs[id] {
 			return
@@ -114,8 +109,8 @@ func discoverAIModels(root string) ([]Folder, []discoveredAIModel) {
 		}
 		folderName := strings.TrimSpace(meta.Folder)
 		if folderName == "" || !validName(folderName) {
-			if groupLabel != "" {
-				folderName = groupLabel
+			if defaultFolder != "" {
+				folderName = defaultFolder
 			} else {
 				folderName = "Modelos IA"
 			}
@@ -157,30 +152,63 @@ func discoverAIModels(root string) ([]Folder, []discoveredAIModel) {
 		})
 	}
 
-	for _, entry := range entries {
-		name := entry.Name()
-		if strings.HasPrefix(name, ".") {
-			continue
+	scanRoot := func(root, campaignSlug, campaignLabel string) {
+		if root == "" {
+			return
 		}
-		if !entry.IsDir() {
-			register(root, "", "", name)
-			continue
-		}
-		subSlug := slugifyAI(name)
-		if subSlug == "" {
-			continue
-		}
-		subPath := filepath.Join(root, name)
-		subEntries, err := os.ReadDir(subPath)
+		entries, err := os.ReadDir(root)
 		if err != nil {
-			continue
+			return
 		}
-		subLabel := humanizeSlug(name)
-		for _, sub := range subEntries {
-			if sub.IsDir() || strings.HasPrefix(sub.Name(), ".") {
+		for _, entry := range entries {
+			name := entry.Name()
+			if strings.HasPrefix(name, ".") {
 				continue
 			}
-			register(subPath, subSlug, subLabel, sub.Name())
+			if !entry.IsDir() {
+				register(root, campaignSlug, campaignLabel, name)
+				continue
+			}
+			subSlug := slugifyAI(name)
+			if subSlug == "" {
+				continue
+			}
+			prefix := subSlug
+			label := humanizeSlug(name)
+			if campaignSlug != "" {
+				prefix = campaignSlug + "-" + subSlug
+				label = campaignLabel + " · " + label
+			}
+			subPath := filepath.Join(root, name)
+			subEntries, err := os.ReadDir(subPath)
+			if err != nil {
+				continue
+			}
+			for _, sub := range subEntries {
+				if sub.IsDir() || strings.HasPrefix(sub.Name(), ".") {
+					continue
+				}
+				register(subPath, prefix, label, sub.Name())
+			}
+		}
+	}
+
+	scanRoot(aiRoot, "", "")
+
+	// Escaneia também campanhas organizadas em mapas/<campanha>/modelos/<categoria>/*.glb.
+	if mapsRoot != "" {
+		if campaigns, err := os.ReadDir(mapsRoot); err == nil {
+			for _, campaign := range campaigns {
+				if !campaign.IsDir() || strings.HasPrefix(campaign.Name(), ".") {
+					continue
+				}
+				cSlug := slugifyAI(campaign.Name())
+				if cSlug == "" {
+					continue
+				}
+				modelsPath := filepath.Join(mapsRoot, campaign.Name(), "modelos")
+				scanRoot(modelsPath, cSlug, humanizeSlug(campaign.Name()))
+			}
 		}
 	}
 

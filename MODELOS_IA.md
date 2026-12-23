@@ -4,9 +4,12 @@ Este documento orienta qualquer IA (OpenAI, OpenRouter, DeepSeek, Kimi/Moonshot,
 
 ## Fluxo completo (on the fly, sem reiniciar o servidor)
 
-1. A pasta `./modelos-ia/` é montada em `/dados/modelos-ia` no Docker (`MESA_AI_MODELS_DIR`).
-2. Qualquer modelo salvo em `./modelos-ia/<pasta>/<slug>.glb` (com seu `<slug>.json`) aparece automaticamente em **Inventário (`E`) -> Modelos 3D / IA** com **pré-visualização 3D giratória ao vivo** e recarregamento automático a cada 3 segundos (inclusive quando um arquivo existente é editado).
-3. O arquivo `./modelos-ia/CATALOGO.json` reúne todos os `modelId`, tamanhos em blocos (`size`) e descrições disponíveis no projeto para que uma segunda IA monte cenários inteiros reaproveitando esses modelos em **Mapa JSON**.
+1. O servidor monitora automaticamente duas origens de modelos 3D (montadas no Docker e embutidas no build):
+   - Modelos globais: `./modelos-ia/<categoria>/<slug>.glb` (`modelId = ia-<categoria>-<slug>`).
+   - Modelos por campanha: `./mapas/<campanha>/modelos/<categoria>/<slug>.glb` (`modelId = ia-<campanha>-<categoria>-<slug>`, com mapa salvo em `./mapas/<campanha>/mapa.json`).
+2. Qualquer modelo salvo em qualquer uma dessas pastas aparece automaticamente em **Inventário (`E`)** girando ao vivo em 3D, com atualização a cada 3 segundos (inclusive quando um arquivo existente é editado).
+3. A hitbox, o contorno azul de mira e a colisão acompanham automaticamente o tamanho `size = [W, H, D]` (e giram junto com o modelo).
+4. O arquivo `./modelos-ia/CATALOGO.json` reúne todos os `modelId` (globais e de campanhas), tamanhos e descrições disponíveis no projeto para que uma IA monte cenários em **Mapa JSON**.
 
 ## Como gerar modelos com qualquer IA via CLI (`scripts/modelo-ia.mjs`)
 

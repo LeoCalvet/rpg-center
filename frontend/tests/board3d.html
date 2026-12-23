@@ -31,7 +31,8 @@
 
   try {
     const {
-      applyBoard3DEdit, board3DAutoRotation, board3DInteractionReach, createBoard3DBlocks,
+      applyBoard3DEdit, board3DAutoRotation, board3DBlockExtent, board3DInteractionReach,
+      createBoard3DBlocks,
     } = await import('../src/board3d-blocks.ts')
     const { board3DFlightStep, createBoard3DScene } = await import('../src/board3d-scene.ts')
     const { createBoard3DModels, createBoard3DShape } = await import('../src/board3d-models.ts')
@@ -83,6 +84,25 @@
       const camera = aim([0, 0, 3], [0, 0, 4])
       if (blocks.aimedEdit(camera, 'add') || blocks.aimedEdit(camera, 'remove')) {
         throw new Error('A mira não encontra nenhum cubo.')
+      }
+    })
+
+    test('hitbox multi-bloco acompanha WxHxD, rotaciona e impede sobreposição', blocks => {
+      const rotated = board3DBlockExtent({ x: 1, y: 3, z: 2 }, { x: 0, y: 2, z: 0 })
+      if (rotated.x !== 2 || rotated.y !== 3 || rotated.z !== 1) {
+        throw new Error(`Extensão rotacionada 90° em Y inesperada: ${JSON.stringify(rotated)}`)
+      }
+      blocks.setCatalogSizes(new Map([['ia-natureza-arvore-frondosa', { size: { x: 4, y: 6, z: 4 } }]]))
+      blocks.setCells([origin, { x: 2, y: 1, z: 2, modelId: 'ia-natureza-arvore-frondosa' }])
+      if (blocks.isBoxFree({ x: 4, y: 4, z: 4 }, { x: 1, y: 1, z: 1 })) {
+        throw new Error('Célula interna (4,4,4) da árvore 4x6x4 deveria estar ocupada.')
+      }
+      if (!blocks.isBoxFree({ x: 6, y: 1, z: 2 }, { x: 1, y: 1, z: 1 })) {
+        throw new Error('Célula fora da hitbox (6,1,2) deveria estar livre.')
+      }
+      const hit = blocks.pick(aim([4, 4, 8], [4, 4, 4]))
+      if (!hit || hit.block.x !== 2 || hit.block.y !== 1 || hit.block.z !== 2) {
+        throw new Error(`Mirar a copa da árvore deveria retornar a origem (2,1,2): ${JSON.stringify(hit)}`)
       }
     })
 

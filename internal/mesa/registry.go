@@ -194,6 +194,22 @@ func (r *Registry) AIModelsDir() string {
 	return local
 }
 
+func (r *Registry) CampaignMapsDir() string {
+	if configured := os.Getenv("MESA_MAPS_DIR"); configured != "" {
+		if info, err := os.Stat(configured); err == nil && info.IsDir() {
+			return configured
+		}
+	}
+	local := filepath.Join(r.dir, "mapas")
+	if info, err := os.Stat(local); err == nil && info.IsDir() {
+		return local
+	}
+	if info, err := os.Stat("/app/mapas"); err == nil && info.IsDir() {
+		return "/app/mapas"
+	}
+	return local
+}
+
 func newCode() string {
 	var random [32]byte
 	rand.Read(random[:])

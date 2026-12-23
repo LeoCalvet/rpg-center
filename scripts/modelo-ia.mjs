@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 const scriptDir = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(scriptDir, '..')
 const defaultModelsRoot = resolve(repoRoot, process.env.MESA_AI_MODELS_DIR || 'modelos-ia')
+const defaultMapsRoot = resolve(repoRoot, process.env.MESA_MAPS_DIR || 'mapas')
 
 // Cada face obedece u × v = n (mão direita) para normais externas consistentes.
 const VOXEL_FACES = [
@@ -442,7 +443,7 @@ function writeAtomic(targetPath, data) {
   renameSync(tmpPath, targetPath)
 }
 
-export function compileRecipeFile(recipePath, modelsRoot = defaultModelsRoot) {
+export function compileRecipeFile(recipePath, modelsRoot = defaultModelsRoot, mapsRoot = defaultMapsRoot) {
   const absPath = resolve(recipePath)
   const recipe = JSON.parse(readFileSync(absPath, 'utf8'))
   const raster = rasterizeVoxelRecipe(recipe)
@@ -450,16 +451,34 @@ export function compileRecipeFile(recipePath, modelsRoot = defaultModelsRoot) {
 
   const baseName = basename(absPath).replace(/\.voxel\.json$/i, '').replace(/\.json$/i, '')
   const slug = slugify(recipe.slug || baseName) || 'modelo'
-  const relDir = relative(modelsRoot, dirname(absPath))
-  const inModelsRoot = !relDir.startsWith('..') && relDir !== ''
-  const folderSlug = slugify(recipe.folderSlug || (inModelsRoot ? relDir.split('/')[0] : recipe.folder) || 'geral')
-  const outDir = join(modelsRoot, folderSlug)
+
+  // Detecta se a receita está dentro de mapas/<campanha>/modelos/<categoria>/.
+  const relMaps = relative(mapsRoot, dirname(absPath)).replace(/\\/g, '/')
+  const mapParts = !relMaps.startsWith('..') && relMaps !== '' ? relMaps.split('/') : []
+  let outDir
+  let modelId
+  let defaultFolderName
+
+  if (mapParts.length >= 2 && mapParts[1] === 'modelos') {
+    const campaignSlug = slugify(mapParts[0])
+    const folderSlug = slugify(recipe.folderSlug || mapParts[2] || recipe.folder || 'geral')
+    outDir = join(mapsRoot, mapParts[0], 'modelos', folderSlug)
+    modelId = `ia-${campaignSlug}-${folderSlug}-${slug}`
+    defaultFolderName = `${humanizeSlug(campaignSlug)} · ${humanizeSlug(folderSlug)}`
+  } else {
+    const relDir = relative(modelsRoot, dirname(absPath)).replace(/\\/g, '/')
+    const inModelsRoot = !relDir.startsWith('..') && relDir !== ''
+    const folderSlug = slugify(recipe.folderSlug || (inModelsRoot ? relDir.split('/')[0] : recipe.folder) || 'geral')
+    outDir = join(modelsRoot, folderSlug)
+    modelId = `ia-${folderSlug}-${slug}`
+    defaultFolderName = humanizeSlug(folderSlug)
+  }
+
   const glbPath = join(outDir, `${slug}.glb`)
   const metaPath = join(outDir, `${slug}.json`)
-
   const meta = {
     name: String(recipe.name || humanizeSlug(slug)).slice(0, 120),
-    folder: String(recipe.folder || humanizeSlug(folderSlug)).slice(0, 80),
+    folder: String(recipe.folder || defaultFolderName).slice(0, 80),
     size: raster.size,
     pixelArt: true,
     description: String(recipe.description || '').slice(0, 240),
@@ -468,25 +487,31 @@ export function compileRecipeFile(recipePath, modelsRoot = defaultModelsRoot) {
   writeAtomic(glbPath, glb)
   writeAtomic(metaPath, JSON.stringify(meta, null, 2) + '\n')
 
-  const modelId = `ia-${folderSlug}-${slug}`
   return { modelId, glbPath, metaPath, meta, bytes: glb.length, vertexCount, triangleCount }
 }
 
-export function rebuildCatalog(modelsRoot = defaultModelsRoot) {
+export function rebuildCatalog(modelsRoot = defaultModelsRoot, mapsRoot = defaultMapsRoot) {
   const entries = []
-  if (!existsSync(modelsRoot)) return { updatedAt: new Date().toISOString(), models: [] }
 
-  const scanDir = (dirPath, groupSlug) => {
+  const scanDir = (dirPath, prefixSlug, defaultFolder) => {
+    if (!existsSync(dirPath)) return
     for (const entry of readdirSync(dirPath, { withFileTypes: true })) {
       if (entry.name.startsWith('.')) continue
       if (entry.isDirectory()) {
-        if (!groupSlug) scanDir(join(dirPath, entry.name), slugify(entry.name))
+        const subSlug = slugify(entry.name)
+        if (!subSlug) continue
+        const nextPrefix = prefixSlug ? `${prefixSlug}-${subSlug}` : subSlug
+        const nextFolder = defaultFolder ? `${defaultFolder} · ${humanizeSlug(subSlug)}` : humanizeSlug(subSlug)
+        // Somente um nível de categoria dentro de cada raiz de modelos.
+        if (!prefixSlug || !prefixSlug.includes('-')) {
+          scanDir(join(dirPath, entry.name), nextPrefix, nextFolder)
+        }
         continue
       }
       if (extname(entry.name).toLowerCase() !== '.glb') continue
       const stem = slugify(basename(entry.name, '.glb'))
       if (!stem) continue
-      const modelId = groupSlug ? `ia-${groupSlug}-${stem}` : `ia-${stem}`
+      const modelId = prefixSlug ? `ia-${prefixSlug}-${stem}` : `ia-${stem}`
       const metaPath = join(dirPath, `${basename(entry.name, '.glb')}.json`)
       let meta = {}
       if (existsSync(metaPath)) {
@@ -500,17 +525,29 @@ export function rebuildCatalog(modelsRoot = defaultModelsRoot) {
       entries.push({
         modelId,
         name: meta.name || humanizeSlug(stem),
-        folder: meta.folder || (groupSlug ? humanizeSlug(groupSlug) : 'Modelos IA'),
+        folder: meta.folder || defaultFolder || 'Modelos IA',
         size,
         pixelArt: Boolean(meta.pixelArt),
         description: meta.description || '',
-        file: relative(modelsRoot, glbPath).replace(/\\/g, '/'),
+        file: relative(repoRoot, glbPath).replace(/\\/g, '/'),
         bytes: st.size,
       })
     }
   }
 
-  scanDir(modelsRoot, '')
+  if (existsSync(modelsRoot)) scanDir(modelsRoot, '', '')
+  if (existsSync(mapsRoot)) {
+    for (const campaign of readdirSync(mapsRoot, { withFileTypes: true })) {
+      if (!campaign.isDir && !campaign.isDirectory()) continue
+      if (campaign.name.startsWith('.')) continue
+      const cSlug = slugify(campaign.name)
+      const modelsDir = join(mapsRoot, campaign.name, 'modelos')
+      if (cSlug && existsSync(modelsDir)) {
+        scanDir(modelsDir, cSlug, humanizeSlug(cSlug))
+      }
+    }
+  }
+
   entries.sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name))
   const catalog = {
     updatedAt: new Date().toISOString(),
@@ -646,7 +683,7 @@ async function generateWithAI(promptText, flags) {
   console.log(`OK ${compiled.modelId} -> ${relative(repoRoot, compiled.glbPath)} (${compiled.triangleCount} triângulos, ${(compiled.bytes / 1024).toFixed(1)} KiB)`)
 }
 
-function compileAll(modelsRoot = defaultModelsRoot) {
+function compileAll(modelsRoot = defaultModelsRoot, mapsRoot = defaultMapsRoot) {
   const results = []
   const walk = (dir) => {
     if (!existsSync(dir)) return
@@ -655,12 +692,18 @@ function compileAll(modelsRoot = defaultModelsRoot) {
       const full = join(dir, entry.name)
       if (entry.isDirectory()) walk(full)
       else if (entry.name.endsWith('.voxel.json')) {
-        results.push(compileRecipeFile(full, modelsRoot))
+        results.push(compileRecipeFile(full, modelsRoot, mapsRoot))
       }
     }
   }
   walk(modelsRoot)
-  const catalog = rebuildCatalog(modelsRoot)
+  if (existsSync(mapsRoot)) {
+    for (const campaign of readdirSync(mapsRoot, { withFileTypes: true })) {
+      if (!campaign.isDirectory() || campaign.name.startsWith('.')) continue
+      walk(join(mapsRoot, campaign.name, 'modelos'))
+    }
+  }
+  const catalog = rebuildCatalog(modelsRoot, mapsRoot)
   return { results, catalog }
 }
 

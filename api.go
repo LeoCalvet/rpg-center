@@ -103,6 +103,7 @@ func (a *api) storeFor(access mesa.Access) (*mesa.Store, error) {
 			return nil, err
 		}
 		store.SetAIModelsDir(a.registry.AIModelsDir())
+		store.SetCampaignMapsDir(a.registry.CampaignMapsDir())
 		a.stores[path] = store
 	}
 	return store, nil

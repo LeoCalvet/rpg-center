@@ -368,3 +368,77 @@ func TestBoard3DBatchEditFillPaintRemoveAndPreserveAnchor(t *testing.T) {
 		t.Fatal("blocos da área deveriam ter sido removidos")
 	}
 }
+
+func TestBoard3DMultiBlockHitboxBlocksOverlapAndDiscoversCampaignModels(t *testing.T) {
+	dir := t.TempDir()
+	store, err := Open(filepath.Join(dir, "mesa.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.SetAIModelsDir(filepath.Join("..", "..", "modelos-ia"))
+
+	// Coloca a árvore 4x6x4 em (2, 1, 2): ocupa X=2..5, Y=1..6, Z=2..5.
+	if _, err := store.EditBoard3D(RoleMaster, Board3DEdit{
+		Action:  "place",
+		Origin:  &Board3DCell{X: 2, Y: 1, Z: 2},
+		ModelID: "ia-natureza-arvore-frondosa",
+	}); err != nil {
+		t.Fatalf("posicionar árvore 4x6x4: %v", err)
+	}
+	// Tentar colocar um cubo ou outra árvore dentro da caixa 4x6x4 deve retornar ErrConflict.
+	if _, err := store.EditBoard3D(RoleMaster, Board3DEdit{
+		Action: "place",
+		Origin: &Board3DCell{X: 4, Y: 3, Z: 4},
+	}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("bloco dentro da hitbox da árvore deveria falhar com ErrConflict, obteve %v", err)
+	}
+	if _, err := store.EditBoard3D(RoleMaster, Board3DEdit{
+		Action:  "place",
+		Origin:  &Board3DCell{X: 0, Y: 1, Z: 0},
+		ModelID: "ia-natureza-arvore-frondosa",
+	}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("segunda árvore sobrepondo a primeira deveria falhar com ErrConflict, obteve %v", err)
+	}
+	// Posicionar fora da hitbox (X=6, Y=1, Z=2) funciona normalmente.
+	if _, err := store.EditBoard3D(RoleMaster, Board3DEdit{
+		Action: "place",
+		Origin: &Board3DCell{X: 6, Y: 1, Z: 2},
+	}); err != nil {
+		t.Fatalf("bloco fora da hitbox deveria ser permitido: %v", err)
+	}
+
+	// Testa também a descoberta automática em mapas/<campanha>/modelos/<categoria>/.
+	mapsDir := filepath.Join(dir, "mapas")
+	campaignModels := filepath.Join(mapsDir, "recomeco", "modelos", "criaturas")
+	if err := os.MkdirAll(campaignModels, 0755); err != nil {
+		t.Fatal(err)
+	}
+	sampleGLB, err := os.ReadFile(filepath.Join("..", "..", "modelos-ia", "criaturas", "cervo-assimilado.glb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(campaignModels, "espreitador.glb"), sampleGLB, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(campaignModels, "espreitador.json"), []byte(`{"name":"Espreitador","size":[1,2,1]}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	store.SetCampaignMapsDir(mapsDir)
+
+	lib, err := store.ViewBoard3DLibrary(RoleMaster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx := lib.modelIndex("ia-recomeco-criaturas-espreitador")
+	if idx < 0 {
+		t.Fatalf("modelo de campanha em mapas/recomeco/modelos/ não descoberto: %+v", lib.Models)
+	}
+	if lib.Models[idx].Size == nil || *lib.Models[idx].Size != (Board3DSize{X: 1, Y: 2, Z: 1}) {
+		t.Fatalf("tamanho inesperado para modelo de campanha: %+v", lib.Models[idx].Size)
+	}
+	f, err := store.OpenBoard3DModel(RoleMaster, "ia-recomeco-criaturas-espreitador")
+	if err != nil {
+		t.Fatalf("abrir GLB de campanha: %v", err)
+	}
+	f.Close()
+}

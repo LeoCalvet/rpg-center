@@ -129,18 +129,25 @@ type tableState struct {
 }
 
 type Store struct {
-	mu          sync.RWMutex
-	board3DMu   sync.Mutex
-	path        string
-	mediaDir    string
-	aiModelsDir string
-	state       tableState
+	mu              sync.RWMutex
+	board3DMu       sync.Mutex
+	path            string
+	mediaDir        string
+	aiModelsDir     string
+	campaignMapsDir string
+	state           tableState
 }
 
 func (s *Store) SetAIModelsDir(dir string) {
 	s.board3DMu.Lock()
 	defer s.board3DMu.Unlock()
 	s.aiModelsDir = strings.TrimSpace(dir)
+}
+
+func (s *Store) SetCampaignMapsDir(dir string) {
+	s.board3DMu.Lock()
+	defer s.board3DMu.Unlock()
+	s.campaignMapsDir = strings.TrimSpace(dir)
 }
 
 func (s *Store) View(role Role, after *uint64, revision uint64) (View, error) {

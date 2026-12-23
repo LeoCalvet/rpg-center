@@ -4,8 +4,8 @@ import {
   Mesh, MeshBasicMaterial, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
 } from 'three'
 import {
-  board3DAutoRotation, createBoard3DBlocks, hasBoard3DRotation, maxBoard3DBatchItems,
-  sameBoard3DCell,
+  board3DAutoRotation, board3DBlockExtent, createBoard3DBlocks, hasBoard3DRotation,
+  maxBoard3DBatchItems, sameBoard3DCell,
 } from './board3d-blocks'
 import type {
   Board3D, Board3DBatchItem, Board3DBlock, Board3DCell, Board3DEdit, Board3DPointer,
@@ -238,6 +238,7 @@ export function createBoard3DScene(
   let lastWDownAt = 0
   let selectedModel = ''
   let selectedColor = '#58a846'
+  const catalogMeta = new Map<string, Board3DModelMeta>()
   let manualYawOffset = 0
   let manualPitchX = 0
   let manualTiltZ = 0
@@ -332,32 +333,61 @@ export function createBoard3DScene(
     camera.getWorldDirection(lookVec)
     const hit = blocks.pick(camera, ptr)
     if (hit) {
+      const rotation = board3DAutoRotation(
+        selectedModel,
+        { x: lookVec.x, z: lookVec.z },
+        hit.normal,
+        hit.localY,
+        manualYawOffset,
+        manualPitchX,
+        manualTiltZ,
+      )
+      const ext = selectedModel
+        ? board3DBlockExtent(catalogMeta.get(selectedModel)?.size, rotation)
+        : { x: 1, y: 1, z: 1 }
+      const multiBlock = ext.x > 1 || ext.y > 1 || ext.z > 1
+
+      // Centraliza modelos multi-bloco na mira ao colocar sobre piso/teto e encosta rente à face nas laterais.
       const dest: Board3DCell = {
-        x: hit.block.x + hit.normal.x,
-        y: hit.block.y + hit.normal.y,
-        z: hit.block.z + hit.normal.z,
+        x: hit.normal.x > 0
+          ? hit.cell.x + 1
+          : hit.normal.x < 0
+            ? hit.cell.x - ext.x
+            : hit.cell.x - Math.floor((ext.x - 1) / 2),
+        y: hit.normal.y > 0
+          ? hit.cell.y + 1
+          : hit.normal.y < 0
+            ? hit.cell.y - ext.y
+            : hit.cell.y,
+        z: hit.normal.z > 0
+          ? hit.cell.z + 1
+          : hit.normal.z < 0
+            ? hit.cell.z - ext.z
+            : hit.cell.z - Math.floor((ext.z - 1) / 2),
       }
-      if (!blocks.hasCell(dest)) {
-        const rotation = board3DAutoRotation(
-          selectedModel,
-          { x: lookVec.x, z: lookVec.z },
-          hit.normal,
-          hit.localY,
-          manualYawOffset,
-          manualPitchX,
-          manualTiltZ,
-        )
-        const edit: Board3DEdit = {
-          action: 'add',
-          origin: { x: hit.block.x, y: hit.block.y, z: hit.block.z },
-          face: hit.normal,
-        }
+      if (blocks.isBoxFree(dest, ext)) {
+        const hitExtent = blocks.extentOf(hit.block)
+        const edit: Board3DEdit = multiBlock || hitExtent.x > 1 || hitExtent.y > 1 || hitExtent.z > 1
+          ? { action: 'place', origin: dest }
+          : {
+              action: 'add',
+              origin: { x: hit.block.x, y: hit.block.y, z: hit.block.z },
+              face: hit.normal,
+            }
         if (selectedColor) edit.color = selectedColor
         if (selectedModel) {
           edit.modelId = selectedModel
           if (hasBoard3DRotation(rotation)) edit.rotation = rotation
         }
-        return { edit, targetCell: dest, highlightCell: hit.block, rotation }
+        return { edit, targetCell: dest, targetExtent: ext, highlightOrigin: hit.block, highlightExtent: hitExtent, rotation }
+      }
+      return {
+        edit: undefined,
+        targetCell: undefined,
+        targetExtent: ext,
+        highlightOrigin: hit.block,
+        highlightExtent: blocks.extentOf(hit.block),
+        rotation,
       }
     }
     const planeCell = blocks.pickPlane(camera, ptr, board.anchor.y, {
@@ -365,7 +395,7 @@ export function createBoard3DScene(
       y: board.anchor.y,
       z: Math.round(camera.position.z + lookVec.z * 10),
     })
-    if (!planeCell || blocks.hasCell(planeCell)) return
+    if (!planeCell) return
     const rotation = board3DAutoRotation(
       selectedModel,
       { x: lookVec.x, z: lookVec.z },
@@ -375,18 +405,27 @@ export function createBoard3DScene(
       manualPitchX,
       manualTiltZ,
     )
-    const edit: Board3DEdit = { action: 'place', origin: planeCell }
+    const ext = selectedModel
+      ? board3DBlockExtent(catalogMeta.get(selectedModel)?.size, rotation)
+      : { x: 1, y: 1, z: 1 }
+    const dest: Board3DCell = {
+      x: planeCell.x - Math.floor((ext.x - 1) / 2),
+      y: planeCell.y,
+      z: planeCell.z - Math.floor((ext.z - 1) / 2),
+    }
+    if (!blocks.isBoxFree(dest, ext)) return
+    const edit: Board3DEdit = { action: 'place', origin: dest }
     if (selectedColor) edit.color = selectedColor
     if (selectedModel) {
       edit.modelId = selectedModel
       if (hasBoard3DRotation(rotation)) edit.rotation = rotation
     }
-    return { edit, targetCell: planeCell, highlightCell: planeCell, rotation }
+    return { edit, targetCell: dest, targetExtent: ext, highlightOrigin: dest, highlightExtent: ext, rotation }
   }
 
   function resolveSelectionCell(ptr: Board3DPointer): Board3DCell | undefined {
     const hit = blocks.pick(camera, ptr)
-    if (hit) return { x: hit.block.x, y: hit.block.y, z: hit.block.z }
+    if (hit) return { x: hit.cell.x, y: hit.cell.y, z: hit.cell.z }
     camera.getWorldDirection(lookVec)
     return blocks.pickPlane(camera, ptr, board.anchor.y, {
       x: Math.round(camera.position.x + lookVec.x * 10),
@@ -414,8 +453,7 @@ export function createBoard3DScene(
         if (changed && selStart) emitState()
       }
       if (cell) {
-        blocks.outline.position.set(cell.x, cell.y, cell.z)
-        blocks.outline.visible = true
+        blocks.setOutline(cell, { x: 1, y: 1, z: 1 })
       } else {
         blocks.outline.visible = false
       }
@@ -437,9 +475,12 @@ export function createBoard3DScene(
       previewRotation = resolved.rotation
       emitState()
     }
-    blocks.outline.position.set(resolved.highlightCell.x, resolved.highlightCell.y, resolved.highlightCell.z)
-    blocks.outline.visible = true
-    models.setGhost(resolved.targetCell, selectedModel, resolved.rotation, selectedColor || highlightColor)
+    blocks.setOutline(resolved.highlightOrigin, resolved.highlightExtent)
+    if (resolved.targetCell) {
+      models.setGhost(resolved.targetCell, selectedModel, resolved.rotation, selectedColor || highlightColor)
+    } else {
+      models.setGhost()
+    }
   }
 
   function markHoverDirty() {
@@ -617,6 +658,9 @@ export function createBoard3DScene(
   }
 
   function setCatalog(entries: Map<string, Board3DModelMeta>) {
+    catalogMeta.clear()
+    for (const [id, meta] of entries) catalogMeta.set(id, meta)
+    blocks.setCatalogSizes(entries)
     models.setCatalog(entries)
     markHoverDirty()
   }
@@ -723,11 +767,11 @@ export function createBoard3DScene(
       return
     }
 
-    // Botão esquerdo: coloca 1 bloco/peça com orientação automática.
+    // Botão esquerdo: coloca 1 bloco/peça com orientação automática (bloqueando sobreposição de hitbox).
     if (event.button === 0) {
       event.preventDefault()
       const resolved = resolveBuildTarget(ptr)
-      if (resolved) onEdit(resolved.edit)
+      if (resolved?.edit) onEdit(resolved.edit)
     }
   }, options)
 

@@ -5,7 +5,7 @@ import {
 } from 'three'
 import type { BufferGeometry, Material, Object3D } from 'three'
 import { request } from './api'
-import { board3DCellKey, board3DRotationStep, tintedBlockColor } from './board3d-blocks'
+import { board3DBlockExtent, board3DCellKey, board3DRotationStep, tintedBlockColor } from './board3d-blocks'
 import type { Board3DBlock, Board3DCell, Board3DRotation } from './board3d-blocks'
 
 export type Board3DModelMeta = {
@@ -113,9 +113,10 @@ export async function fitGLB(contents: ArrayBuffer, signal: AbortSignal, meta?: 
   scene.position.y += size.y / 2
   fitted.add(scene)
 
+  // Centraliza a caixa alvo (W×H×D) em (0, 0, 0) com base em y = -targetY/2 para girar no próprio eixo sem escapar da hitbox.
   const model = new Group()
   fitted.scale.setScalar(scale)
-  fitted.position.set((targetX - 1) / 2, -0.5, (targetZ - 1) / 2)
+  fitted.position.set(0, -targetY / 2, 0)
   model.add(fitted)
   return model
 }
@@ -201,9 +202,20 @@ export function createBoard3DModels(
   let defaultColor = '#8f96a3'
   let ghostKey: string | undefined
 
+  function instanceCenter(cell: Board3DCell, modelId: string, rotation?: Board3DRotation) {
+    const ext = board3DBlockExtent(catalog.get(modelId)?.size, rotation)
+    return {
+      x: cell.x + (ext.x - 1) / 2,
+      y: cell.y + (ext.y - 1) / 2,
+      z: cell.z + (ext.z - 1) / 2,
+    }
+  }
+
   function applyRotation(group: ModelPlacements, cell: Board3DBlock, index: number, rotation = cell.rotation) {
     const instance = group.instances.get(board3DCellKey(cell))
     if (instance) {
+      const pos = instanceCenter(cell, cell.modelId ?? '', rotation)
+      instance.position.set(pos.x, pos.y, pos.z)
       setAngles(instance.rotation, rotation)
       return
     }
@@ -417,7 +429,12 @@ export function createBoard3DModels(
       ghostKey = nextKey
     }
     if (tintColor) ghostMaterial.color.set(tintColor)
-    ghostContainer.position.set(cell.x, cell.y, cell.z)
+    if (modelId && catalog.get(modelId)?.size) {
+      const pos = instanceCenter(cell, modelId, rotation)
+      ghostContainer.position.set(pos.x, pos.y, pos.z)
+    } else {
+      ghostContainer.position.set(cell.x, cell.y, cell.z)
+    }
     setAngles(ghostContainer.rotation, modelId ? rotation : unrotated)
     ghostContainer.visible = true
   }

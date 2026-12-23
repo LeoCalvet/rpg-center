@@ -18,6 +18,7 @@ RUN mkdir -p /dados && chown 65532:65532 /dados
 COPY --from=backend /mesa-rpg /mesa-rpg
 COPY --from=frontend /src/frontend/dist /app/frontend
 COPY modelos-ia /app/modelos-ia
+COPY mapas /app/mapas
 ENV WAILS_SERVER_HOST=0.0.0.0 MESA_DATA_DIR=/dados MESA_FRONTEND_DIR=/app/frontend
 EXPOSE 8080
 USER 65532:65532

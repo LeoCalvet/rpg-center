@@ -175,9 +175,10 @@ func (s *Store) OpenBoard3DModel(role Role, id string) (*os.File, error) {
 	}
 	s.board3DMu.Lock()
 	aiDir := s.aiModelsDir
+	mapsDir := s.campaignMapsDir
 	s.board3DMu.Unlock()
-	if strings.HasPrefix(id, aiModelIDPrefix) && aiDir != "" {
-		if aiPath, ok := resolveAIModelPath(aiDir, id); ok {
+	if strings.HasPrefix(id, aiModelIDPrefix) && (aiDir != "" || mapsDir != "") {
+		if aiPath, ok := resolveExternalModelPath(aiDir, mapsDir, id); ok {
 			file, err := os.Open(aiPath)
 			if errors.Is(err, os.ErrNotExist) {
 				return nil, ErrNotFound
@@ -222,8 +223,8 @@ func (s *Store) readBoard3DLibrary() (Board3DLibrary, error) {
 	if err != nil {
 		return Board3DLibrary{}, err
 	}
-	if s.aiModelsDir != "" {
-		aiFolders, aiModels := scanAIModels(s.aiModelsDir)
+	if s.aiModelsDir != "" || s.campaignMapsDir != "" {
+		aiFolders, aiModels := scanExternalModels(s.aiModelsDir, s.campaignMapsDir)
 		for _, folder := range aiFolders {
 			if library.folderIndex(folder.ID) < 0 {
 				library.Folders = append(library.Folders, folder)
