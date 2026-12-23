@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorText, request } from './api'
-  import { formatBoard3DAIGuide, sampleBoard3DBlueprint } from './board3d-blueprint'
+  import { formatBoard3DAIGuide } from './board3d-blueprint'
   import type { Board3DLibraryModel } from './board3d-blueprint'
   import type { Board3D } from './board3d-blocks'
 
@@ -33,12 +33,6 @@
     } finally {
       input.value = ''
     }
-  }
-
-  function loadSample() {
-    error = ''
-    draft = JSON.stringify(sampleBoard3DBlueprint, null, 2)
-    notice = 'Exemplo de salão com mezanino carregado. Clique em Aplicar mapa para substituir a cena.'
   }
 
   async function applyMap(event: SubmitEvent) {
@@ -127,7 +121,6 @@
   <div class="quick-actions">
     <button type="button" class="secondary" onclick={copyAIGuide} disabled={busy}>Copiar guia para IA</button>
     <button type="button" class="secondary" onclick={downloadCurrent} disabled={busy}>Baixar JSON</button>
-    <button type="button" class="secondary" onclick={loadSample} disabled={busy}>Carregar exemplo</button>
   </div>
 
   <form onsubmit={applyMap}>
