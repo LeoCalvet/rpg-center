@@ -18,7 +18,7 @@ func (a *api) viewBoard3D(w http.ResponseWriter, _ *http.Request, session sessio
 }
 
 func (a *api) editBoard3D(w http.ResponseWriter, r *http.Request, session session) error {
-	edit, err := readJSON[mesa.Board3DEdit](w, r)
+	edit, err := readLimitedJSON[mesa.Board3DEdit](w, r, 1<<20)
 	if err != nil {
 		return err
 	}

@@ -260,3 +260,71 @@ func TestBoard3DAIModelsExamplesAreValidGLBs(t *testing.T) {
 		t.Fatal("exemplo mobiliado deveria posicionar a estante de Dostoiévski no mezanino")
 	}
 }
+
+func TestBoard3DBatchEditFillPaintRemoveAndPreserveAnchor(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "mesa.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := store.EditBoard3D(RolePlayer, Board3DEdit{
+		Action: "batch",
+		Items:  []Board3DBatchItem{{Board3DCell: Board3DCell{X: 1, Y: 1, Z: 1}, Color: "#58a846"}},
+	}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("jogador deveria receber ErrForbidden no batch: %v", err)
+	}
+
+	// Batch inválido não pode mutar parcialmente o tabuleiro.
+	if _, err := store.EditBoard3D(RoleMaster, Board3DEdit{
+		Action: "batch",
+		Items: []Board3DBatchItem{
+			{Board3DCell: Board3DCell{X: 1, Y: 1, Z: 1}, Color: "#58a846"},
+			{Board3DCell: Board3DCell{X: 2, Y: 1, Z: 1}, Color: "cor-invalida"},
+		},
+	}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("batch com cor inválida deveria falhar: %v", err)
+	}
+	untouched, err := store.ViewBoard3D(RoleMaster)
+	if err != nil || untouched.blockIndex(Board3DCell{X: 1, Y: 1, Z: 1}) >= 0 {
+		t.Fatalf("batch inválido não deveria gravar bloco parcial: %v", err)
+	}
+
+	// Preencher, sobrescrever âncora mantendo-a cubo e remover área preservando (0,0,0).
+	board, err := store.EditBoard3D(RoleMaster, Board3DEdit{
+		Action: "batch",
+		Items: []Board3DBatchItem{
+			{Board3DCell: Board3DCell{X: 0, Y: 0, Z: 0}, ModelID: "escada", Color: "#58A846"},
+			{Board3DCell: Board3DCell{X: 1, Y: 1, Z: 1}, ModelID: "escada", Rotation: &Board3DRotation{Y: 2, Z: 4}, Color: "#B07846"},
+			{Board3DCell: Board3DCell{X: 2, Y: 1, Z: 1}, Color: "#38a6d9"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("batch válido falhou: %v", err)
+	}
+	anchor := board.Cells[board.blockIndex(Board3DCell{})]
+	if anchor.ModelID != "" || anchor.Rotation != nil || anchor.Color != "#58a846" {
+		t.Fatalf("âncora deveria permanecer cubo simples com a cor normalizada: %+v", anchor)
+	}
+	stair := board.Cells[board.blockIndex(Board3DCell{X: 1, Y: 1, Z: 1})]
+	if stair.ModelID != "escada" || stair.Rotation == nil || *stair.Rotation != (Board3DRotation{Y: 2, Z: 4}) || stair.Color != "#b07846" {
+		t.Fatalf("escada invertida inesperada: %+v", stair)
+	}
+
+	cleared, err := store.EditBoard3D(RoleMaster, Board3DEdit{
+		Action: "batch",
+		Items: []Board3DBatchItem{
+			{Board3DCell: Board3DCell{X: 0, Y: 0, Z: 0}, Remove: true},
+			{Board3DCell: Board3DCell{X: 1, Y: 1, Z: 1}, Remove: true},
+			{Board3DCell: Board3DCell{X: 2, Y: 1, Z: 1}, Remove: true},
+		},
+	})
+	if err != nil {
+		t.Fatalf("batch de remoção falhou: %v", err)
+	}
+	if cleared.blockIndex(Board3DCell{}) < 0 {
+		t.Fatal("batch de remoção não pode apagar a origem (0,0,0)")
+	}
+	if cleared.blockIndex(Board3DCell{X: 1, Y: 1, Z: 1}) >= 0 || cleared.blockIndex(Board3DCell{X: 2, Y: 1, Z: 1}) >= 0 {
+		t.Fatal("blocos da área deveriam ter sido removidos")
+	}
+}

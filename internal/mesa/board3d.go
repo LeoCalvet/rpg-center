@@ -12,6 +12,7 @@ import (
 var ErrBoard3DAnchor = errors.New("o cubo da origem é fixo")
 
 const board3DBaseSize = 8
+const maxBoard3DBatchItems = 4096
 
 // The instance buffer uses float32. Keep both faces at x, y, z ± 0.5 representable.
 const maxBoard3DCoordinate = 1<<23 - 1
@@ -68,13 +69,22 @@ type Board3D struct {
 	Cells  []Board3DBlock `json:"cells"`
 }
 
-type Board3DEdit struct {
-	Action   string           `json:"action"`
-	Origin   *Board3DCell     `json:"origin"`
-	Face     *Board3DCell     `json:"face,omitempty"`
+type Board3DBatchItem struct {
+	Board3DCell
+	Remove   bool             `json:"remove,omitempty"`
 	ModelID  string           `json:"modelId,omitempty"`
 	Rotation *Board3DRotation `json:"rotation,omitempty"`
 	Color    string           `json:"color,omitempty"`
+}
+
+type Board3DEdit struct {
+	Action   string             `json:"action"`
+	Origin   *Board3DCell       `json:"origin,omitempty"`
+	Face     *Board3DCell       `json:"face,omitempty"`
+	ModelID  string             `json:"modelId,omitempty"`
+	Rotation *Board3DRotation   `json:"rotation,omitempty"`
+	Color    string             `json:"color,omitempty"`
+	Items    []Board3DBatchItem `json:"items,omitempty"`
 }
 
 var board3DFaces = [...]Board3DCell{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}}
@@ -97,7 +107,7 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 	if role != RoleMaster {
 		return Board3D{}, ErrForbidden
 	}
-	if edit.Origin == nil || !edit.Origin.representable() {
+	if edit.Action != "batch" && (edit.Origin == nil || !edit.Origin.representable()) {
 		return Board3D{}, ErrInvalid
 	}
 	s.board3DMu.Lock()
@@ -107,6 +117,19 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 	board, err := readBoard3D(path)
 	if err != nil {
 		return Board3D{}, err
+	}
+	if edit.Action == "batch" {
+		if err := s.applyBoard3DBatch(&board, edit.Items); err != nil {
+			return Board3D{}, err
+		}
+		data, err := json.Marshal(board.Cells)
+		if err != nil {
+			return Board3D{}, err
+		}
+		if err := replaceFile(path, data); err != nil {
+			return Board3D{}, err
+		}
+		return board, nil
 	}
 	origin := *edit.Origin
 	index := board.blockIndex(origin)
@@ -173,6 +196,97 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		return Board3D{}, err
 	}
 	return board, nil
+}
+
+func (s *Store) applyBoard3DBatch(board *Board3D, items []Board3DBatchItem) error {
+	if len(items) == 0 || len(items) > maxBoard3DBatchItems {
+		return ErrInvalid
+	}
+	var library Board3DLibrary
+	libraryLoaded := false
+
+	grid := make(map[Board3DCell]Board3DBlock, len(board.Cells))
+	order := make([]Board3DCell, 0, len(board.Cells)+len(items))
+	for _, block := range board.Cells {
+		grid[block.Board3DCell] = block
+		order = append(order, block.Board3DCell)
+	}
+
+	for _, item := range items {
+		if !item.Board3DCell.representable() {
+			return ErrInvalid
+		}
+		if item.Remove {
+			if item.Board3DCell == board.Anchor {
+				continue
+			}
+			delete(grid, item.Board3DCell)
+			continue
+		}
+		color, ok := normalizeBoard3DColor(item.Color)
+		if !ok {
+			return ErrInvalid
+		}
+		modelID := item.ModelID
+		var rotation *Board3DRotation
+		if item.Rotation != nil {
+			if !item.Rotation.valid() {
+				return ErrInvalid
+			}
+			if *item.Rotation != (Board3DRotation{}) {
+				if modelID == "" {
+					return ErrInvalid
+				}
+				copied := *item.Rotation
+				rotation = &copied
+			}
+		}
+		if modelID != "" {
+			if !libraryLoaded {
+				loaded, err := s.readBoard3DLibrary()
+				if err != nil {
+					return err
+				}
+				library = loaded
+				libraryLoaded = true
+			}
+			if library.modelIndex(modelID) < 0 {
+				return ErrNotFound
+			}
+		}
+		if item.Board3DCell == board.Anchor {
+			modelID = ""
+			rotation = nil
+		}
+		if _, exists := grid[item.Board3DCell]; !exists {
+			if len(grid) >= maxBoard3DImportCells {
+				return ErrInvalid
+			}
+			order = append(order, item.Board3DCell)
+		}
+		grid[item.Board3DCell] = Board3DBlock{
+			Board3DCell: item.Board3DCell,
+			ModelID:     modelID,
+			Rotation:    rotation,
+			Color:       color,
+		}
+	}
+
+	next := make([]Board3DBlock, 0, len(grid))
+	emitted := make(map[Board3DCell]struct{}, len(grid))
+	for _, cell := range order {
+		if _, done := emitted[cell]; done {
+			continue
+		}
+		block, exists := grid[cell]
+		if !exists {
+			continue
+		}
+		emitted[cell] = struct{}{}
+		next = append(next, block)
+	}
+	board.Cells = next
+	return nil
 }
 
 func (s *Store) validateBlockPlacement(modelID string, rawRotation *Board3DRotation, rawColor string) (*Board3DRotation, string, error) {

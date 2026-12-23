@@ -291,9 +291,13 @@ func TestBoard3DReplaceViaJSONIsMasterOnlyAndIsolated(t *testing.T) {
 	request(t, master, server.URL, "POST", path, "application/json", strings.NewReader(`{"action":"place","origin":{"x":5,"y":2,"z":-3},"modelId":"escada","rotation":{"x":0,"y":2,"z":0},"color":"#8B5E3C"}`), http.StatusOK)
 	request(t, master, server.URL, "POST", path, "application/json", strings.NewReader(`{"action":"place","origin":{"x":6,"y":2,"z":-3},"color":"nao-hex"}`), http.StatusBadRequest)
 	request(t, master, server.URL, "POST", path, "application/json", strings.NewReader(`{"action":"place","origin":{"x":5,"y":2,"z":-3}}`), http.StatusConflict)
+	player = testClient(t, server)
+	login(t, player, server.URL, playerCode, "Nina", http.StatusNoContent)
+	request(t, player, server.URL, "POST", path, "application/json", strings.NewReader(`{"action":"batch","items":[{"x":2,"y":1,"z":2,"color":"#58a846"}]}`), http.StatusForbidden)
+	request(t, master, server.URL, "POST", path, "application/json", strings.NewReader(`{"action":"batch","items":[{"x":2,"y":1,"z":2,"color":"#58A846"},{"x":3,"y":1,"z":2,"modelId":"escada","rotation":{"x":0,"y":4,"z":4},"color":"#B07846"}]}`), http.StatusOK)
 	withColor := request(t, master, server.URL, "GET", path, "", nil, http.StatusOK)
-	if !bytes.Contains(withColor, []byte(`"color":"#8b5e3c"`)) {
-		t.Fatalf("cor normalizada não persistida: %s", withColor)
+	if !bytes.Contains(withColor, []byte(`"color":"#8b5e3c"`)) || !bytes.Contains(withColor, []byte(`"color":"#58a846"`)) {
+		t.Fatalf("cores normalizadas não persistidas: %s", withColor)
 	}
 }
 

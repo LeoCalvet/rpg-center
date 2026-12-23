@@ -56,8 +56,8 @@ Campos:
   - Base do objeto em `Y = 0` (crescendo até `Y = H`).
   - Centralizado em `X` (`[-W/2, +W/2]`) e `Z` (`[-D/2, +D/2]`).
   - Frente do objeto voltada para `+Z` (assim `rotation: [0, 0, 0]` olha para frente e `rotation: [0, 2, 0]` gira 90°).
-- **Detalhamento interno livre:** dentro do envelope `W × H × D`, o objeto pode ter o nível de detalhe geométrico e de textura que o pedido exigir. Uma estante `1 × 1 × 1` pode conter prateleiras, livros com larguras e alturas diferentes, e uma textura PNG embutida de 512×512 ou 1024×1024 onde títulos específicos (como *Os Irmãos Karamázov* e *Noites Brancas*) são legíveis ao aproximar a câmera.
-- **Estilo visual:** prefira volumes legíveis por blocos/voxels combinados com paletas ricas e contraste claro entre materiais (madeira, pedra, terracota, folhagem, tecido, papel).
+- **Detalhamento interno livre (estética Cube World / micro-voxels):** o terreno e a arquitetura do mapa vivem em blocos inteiros de `1 × 1 × 1` (sem subdivisão entre células), mas dentro do envelope `W × H × D` de um modelo o detalhamento vem da granularidade de micro-voxels (sub-cubos limpos de cores vivas e contrastantes, estilo *Cube World*). Quando o pedido exigir detalhes textuais específicos (como lombadas de *Os Irmãos Karamázov* e *Noites Brancas* numa estante `1 × 1 × 1`), combine micro-voxels com uma textura PNG embutida de 512×512 ou 1024×1024 (`pixelArt: false`).
+- **Estilo visual:** siga a estética *Cube World*: volumes compostos por micro-cubos limpos, cores saturadas e naturais (grama `#58a846`, madeira `#b07846`, pedra `#8c96a6`, água `#38a6d9`, folhagem `#3b8c42`, ouro `#e0ac38`), sem ruído fotográfico nem texturas sujas.
 
 ## Requisitos técnicos do arquivo `.glb`
 
