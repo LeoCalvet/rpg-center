@@ -177,6 +177,13 @@ func (r *Registry) StorePath(access Access) string {
 	return filepath.Join(r.dir, "mesas", access.Table, "mesa.json")
 }
 
+func (r *Registry) AIModelsDir() string {
+	if configured := os.Getenv("MESA_AI_MODELS_DIR"); configured != "" {
+		return configured
+	}
+	return filepath.Join(r.dir, "modelos-ia")
+}
+
 func newCode() string {
 	var random [32]byte
 	rand.Read(random[:])

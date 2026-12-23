@@ -9,11 +9,21 @@ import (
 	"strings"
 )
 
+type Board3DSize struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+	Z int `json:"z"`
+}
+
 type Board3DModel struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	FolderID string `json:"folderId"`
-	File     bool   `json:"file,omitempty"`
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	FolderID    string       `json:"folderId"`
+	File        bool         `json:"file,omitempty"`
+	Size        *Board3DSize `json:"size,omitempty"`
+	PixelArt    bool         `json:"pixelArt,omitempty"`
+	Description string       `json:"description,omitempty"`
+	Source      string       `json:"source,omitempty"`
 }
 
 type Board3DLibrary struct {
@@ -34,7 +44,7 @@ func (s *Store) ChangeBoard3DFolder(role Role, folder Folder, create, remove boo
 	if role != RoleMaster {
 		return ErrForbidden
 	}
-	if folder.ID == defaultFolderID {
+	if folder.ID == defaultFolderID || strings.HasPrefix(folder.ID, aiFolderIDPrefix) {
 		return ErrDefaultFolder
 	}
 	folder.Name = strings.TrimSpace(folder.Name)
@@ -71,6 +81,9 @@ func (s *Store) ChangeBoard3DFolder(role Role, folder Folder, create, remove boo
 }
 
 func (s *Store) MoveBoard3DModel(role Role, id, folderID string) error {
+	if strings.HasPrefix(id, aiModelIDPrefix) || strings.HasPrefix(folderID, aiFolderIDPrefix) {
+		return ErrForbidden
+	}
 	return s.changeBoard3DLibrary(role, func(library *Board3DLibrary) error {
 		index := library.modelIndex(id)
 		if index < 0 || library.folderIndex(folderID) < 0 {
@@ -94,7 +107,7 @@ func (s *Store) UploadBoard3DModel(role Role, model Board3DModel, contents []byt
 	}
 	s.board3DMu.Lock()
 	defer s.board3DMu.Unlock()
-	library, err := s.readBoard3DLibrary()
+	library, err := s.readLocalBoard3DLibrary()
 	if err != nil {
 		return err
 	}
@@ -124,6 +137,22 @@ func (s *Store) OpenBoard3DModel(role Role, id string) (*os.File, error) {
 	if !localModelID(id) {
 		return nil, ErrNotFound
 	}
+	if role != RoleMaster {
+		return nil, ErrForbidden
+	}
+	s.board3DMu.Lock()
+	aiDir := s.aiModelsDir
+	s.board3DMu.Unlock()
+	if strings.HasPrefix(id, aiModelIDPrefix) && aiDir != "" {
+		if aiPath, ok := resolveAIModelPath(aiDir, id); ok {
+			file, err := os.Open(aiPath)
+			if errors.Is(err, os.ErrNotExist) {
+				return nil, ErrNotFound
+			}
+			return file, err
+		}
+		return nil, ErrNotFound
+	}
 	library, err := s.ViewBoard3DLibrary(role)
 	if err != nil {
 		return nil, err
@@ -145,7 +174,7 @@ func (s *Store) changeBoard3DLibrary(role Role, change func(*Board3DLibrary) err
 	}
 	s.board3DMu.Lock()
 	defer s.board3DMu.Unlock()
-	library, err := s.readBoard3DLibrary()
+	library, err := s.readLocalBoard3DLibrary()
 	if err != nil {
 		return err
 	}
@@ -156,6 +185,27 @@ func (s *Store) changeBoard3DLibrary(role Role, change func(*Board3DLibrary) err
 }
 
 func (s *Store) readBoard3DLibrary() (Board3DLibrary, error) {
+	library, err := s.readLocalBoard3DLibrary()
+	if err != nil {
+		return Board3DLibrary{}, err
+	}
+	if s.aiModelsDir != "" {
+		aiFolders, aiModels := scanAIModels(s.aiModelsDir)
+		for _, folder := range aiFolders {
+			if library.folderIndex(folder.ID) < 0 {
+				library.Folders = append(library.Folders, folder)
+			}
+		}
+		for _, model := range aiModels {
+			if library.modelIndex(model.ID) < 0 {
+				library.Models = append(library.Models, model)
+			}
+		}
+	}
+	return library, nil
+}
+
+func (s *Store) readLocalBoard3DLibrary() (Board3DLibrary, error) {
 	const shapes = "formas-basicas"
 	sideWall := Board3DModel{ID: "parede-lateral", Name: "Parede lateral", FolderID: shapes}
 	data, err := os.ReadFile(s.board3DLibraryPath())

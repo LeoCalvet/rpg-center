@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"mime/multipart"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -287,6 +288,60 @@ func TestBoard3DReplaceViaJSONIsMasterOnlyAndIsolated(t *testing.T) {
 		t.Fatalf("cenário importado não sobreviveu ao reinício: %s", saved)
 	}
 	request(t, master, server.URL, "POST", path, "application/json", strings.NewReader(`{"action":"add","origin":{"x":1,"y":0,"z":1},"face":{"x":0,"y":1,"z":0}}`), http.StatusOK)
+	request(t, master, server.URL, "POST", path, "application/json", strings.NewReader(`{"action":"place","origin":{"x":5,"y":2,"z":-3},"modelId":"escada","rotation":{"x":0,"y":2,"z":0}}`), http.StatusOK)
+	request(t, master, server.URL, "POST", path, "application/json", strings.NewReader(`{"action":"place","origin":{"x":5,"y":2,"z":-3}}`), http.StatusConflict)
+}
+
+func TestBoard3DAIModelsFolderDiscoversMultiBlockModelsLive(t *testing.T) {
+	dataDir := t.TempDir()
+	aiDir := dataDir + "/modelos-ia/plantas"
+	if err := os.MkdirAll(aiDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	valid := testBoard3DGLB("")
+	if err := os.WriteFile(aiDir+"/vaso-quebrado.glb", valid, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(aiDir+"/vaso-quebrado.json", []byte(`{"name":"Planta Alaranjada","size":[1,2,1],"pixelArt":true,"description":"Vaso rachado"}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	// Arquivo corrompido deve ser ignorado sem quebrar a biblioteca.
+	if err := os.WriteFile(aiDir+"/incompleto.glb", []byte("corrompido"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	registry := mesa.NewRegistry(dataDir)
+	masterCode := createTestTable(t, registry, "vale")
+	playerCode := issueTestCode(t, registry, "vale", "jogador-1")
+	server := serveTestRegistry(t, registry)
+	master, player := testClient(t, server), testClient(t, server)
+	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
+	login(t, player, server.URL, playerCode, "Nina", http.StatusNoContent)
+
+	var library mesa.Board3DLibrary
+	body := request(t, master, server.URL, "GET", "/api/mesa-3d/biblioteca", "", nil, http.StatusOK)
+	if err := json.Unmarshal(body, &library); err != nil {
+		t.Fatal(err)
+	}
+	idx := slices.IndexFunc(library.Models, func(m mesa.Board3DModel) bool { return m.ID == "ia-plantas-vaso-quebrado" })
+	if idx < 0 {
+		t.Fatalf("modelo IA não descoberto: %+v", library.Models)
+	}
+	model := library.Models[idx]
+	if model.Name != "Planta Alaranjada" || !model.PixelArt || model.Size == nil || *model.Size != (mesa.Board3DSize{X: 1, Y: 2, Z: 1}) {
+		t.Fatalf("metadados IA inesperados: %+v", model)
+	}
+
+	assetPath := "/api/mesa-3d/modelos/" + model.ID + "/arquivo"
+	request(t, player, server.URL, "GET", assetPath, "", nil, http.StatusForbidden)
+	if got := request(t, master, server.URL, "GET", assetPath, "", nil, http.StatusOK); !bytes.Equal(got, valid) {
+		t.Fatal("conteúdo do modelo IA difere do arquivo salvo")
+	}
+	// Pode ser posicionado direto via place e via PUT blueprint.
+	request(t, master, server.URL, "POST", "/api/mesa-3d", "application/json",
+		strings.NewReader(`{"action":"place","origin":{"x":3,"y":1,"z":3},"modelId":"`+model.ID+`"}`), http.StatusOK)
+	request(t, master, server.URL, "PUT", "/api/mesa-3d", "application/json",
+		strings.NewReader(`{"ops":[{"op":"set","at":[2,1,2],"modelId":"`+model.ID+`"}]}`), http.StatusOK)
 }
 
 type board3DTestCell struct {

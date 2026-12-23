@@ -85,11 +85,11 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 	}
 	origin := *edit.Origin
 	index := board.blockIndex(origin)
-	if index < 0 {
-		return Board3D{}, ErrNotFound
-	}
 	switch edit.Action {
 	case "rotate":
+		if index < 0 {
+			return Board3D{}, ErrNotFound
+		}
 		if origin == board.Anchor {
 			return Board3D{}, ErrBoard3DAnchor
 		}
@@ -101,11 +101,26 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 			board.Cells[index].Rotation = nil
 		}
 	case "remove":
+		if index < 0 {
+			return Board3D{}, ErrNotFound
+		}
 		if origin == board.Anchor {
 			return Board3D{}, ErrBoard3DAnchor
 		}
 		board.Cells = slices.Delete(board.Cells, index, index+1)
+	case "place":
+		if index >= 0 {
+			return Board3D{}, ErrConflict
+		}
+		rotation, err := s.validateBlockPlacement(edit.ModelID, edit.Rotation)
+		if err != nil {
+			return Board3D{}, err
+		}
+		board.Cells = append(board.Cells, Board3DBlock{Board3DCell: origin, ModelID: edit.ModelID, Rotation: rotation})
 	case "add":
+		if index < 0 {
+			return Board3D{}, ErrNotFound
+		}
 		if edit.Face == nil || !slices.Contains(board3DFaces[:], *edit.Face) {
 			return Board3D{}, ErrInvalid
 		}
@@ -117,27 +132,9 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		if board.blockIndex(destination) >= 0 {
 			return Board3D{}, ErrConflict
 		}
-		var rotation *Board3DRotation
-		if edit.Rotation != nil {
-			if !edit.Rotation.valid() {
-				return Board3D{}, ErrInvalid
-			}
-			if *edit.Rotation != (Board3DRotation{}) {
-				if edit.ModelID == "" {
-					return Board3D{}, ErrInvalid
-				}
-				copied := *edit.Rotation
-				rotation = &copied
-			}
-		}
-		if edit.ModelID != "" {
-			library, err := s.readBoard3DLibrary()
-			if err != nil {
-				return Board3D{}, err
-			}
-			if library.modelIndex(edit.ModelID) < 0 {
-				return Board3D{}, ErrNotFound
-			}
+		rotation, err := s.validateBlockPlacement(edit.ModelID, edit.Rotation)
+		if err != nil {
+			return Board3D{}, err
 		}
 		board.Cells = append(board.Cells, Board3DBlock{Board3DCell: destination, ModelID: edit.ModelID, Rotation: rotation})
 	default:
@@ -151,6 +148,32 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		return Board3D{}, err
 	}
 	return board, nil
+}
+
+func (s *Store) validateBlockPlacement(modelID string, rawRotation *Board3DRotation) (*Board3DRotation, error) {
+	var rotation *Board3DRotation
+	if rawRotation != nil {
+		if !rawRotation.valid() {
+			return nil, ErrInvalid
+		}
+		if *rawRotation != (Board3DRotation{}) {
+			if modelID == "" {
+				return nil, ErrInvalid
+			}
+			copied := *rawRotation
+			rotation = &copied
+		}
+	}
+	if modelID != "" {
+		library, err := s.readBoard3DLibrary()
+		if err != nil {
+			return nil, err
+		}
+		if library.modelIndex(modelID) < 0 {
+			return nil, ErrNotFound
+		}
+	}
+	return rotation, nil
 }
 
 func (s *Store) board3DPath() string {

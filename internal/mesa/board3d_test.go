@@ -215,3 +215,47 @@ func TestBoard3DSampleJSONFileCompiles(t *testing.T) {
 		t.Fatalf("esperava 531 blocos com a origem preservada, obteve %d", len(board.Cells))
 	}
 }
+
+func TestBoard3DAIModelsExamplesAreValidGLBs(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "mesa.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.SetAIModelsDir(filepath.Join("..", "..", "modelos-ia"))
+	library, err := store.ViewBoard3DLibrary(RoleMaster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]Board3DSize{
+		"ia-mobilia-estante-dostoievski":  {X: 1, Y: 1, Z: 1},
+		"ia-plantas-planta-vaso-quebrado": {X: 1, Y: 2, Z: 1},
+		"ia-mobilia-mesa-madeira":         {X: 2, Y: 1, Z: 3},
+	}
+	for id, wantSize := range want {
+		idx := library.modelIndex(id)
+		if idx < 0 {
+			t.Fatalf("modelo de exemplo %q não encontrado em modelos-ia/: %+v", id, library.Models)
+		}
+		got := library.Models[idx]
+		if got.Size == nil || *got.Size != wantSize {
+			t.Fatalf("modelo %q tem tamanho %+v; esperado %+v", id, got.Size, wantSize)
+		}
+		file, err := store.OpenBoard3DModel(RoleMaster, id)
+		if err != nil {
+			t.Fatalf("abrir modelo %q: %v", id, err)
+		}
+		file.Close()
+	}
+
+	rawFurnished, err := os.ReadFile(filepath.Join("..", "..", "exemplos", "salao-mobiliado-ia.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	furnished, err := store.ReplaceBoard3D(RoleMaster, rawFurnished)
+	if err != nil {
+		t.Fatalf("exemplo mobiliado com modelos IA inválido: %v", err)
+	}
+	if furnished.blockIndex(Board3DCell{X: -1, Y: 4, Z: -5}) < 0 {
+		t.Fatal("exemplo mobiliado deveria posicionar a estante de Dostoiévski no mezanino")
+	}
+}
