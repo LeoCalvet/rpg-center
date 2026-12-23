@@ -1,18 +1,17 @@
 import {
   Box3, BoxGeometry, Euler, ExtrudeGeometry, Group, InstancedMesh, Line, LoadingManager,
-  Matrix4, Mesh, Path, Points, Shape, Sphere, Texture, Vector3,
+  Matrix4, Mesh, MeshLambertMaterial, Path, Points, Shape, Sphere, Texture, Vector3,
 } from 'three'
 import type { BufferGeometry, Material, Object3D } from 'three'
 import { request } from './api'
-import { board3DCellKey } from './board3d-blocks'
+import { board3DCellKey, board3DRotationStep } from './board3d-blocks'
 import type { Board3DBlock, Board3DCell, Board3DRotation } from './board3d-blocks'
 
-const rotationStep = Math.PI / 4
 const unrotated = { x: 0, y: 0, z: 0 }
 let modelLoadQueue = Promise.resolve()
 
 function setAngles(angles: Euler, rotation = unrotated) {
-  angles.set(rotation.x * rotationStep, rotation.y * rotationStep, rotation.z * rotationStep, 'YXZ')
+  angles.set(rotation.x * board3DRotationStep, rotation.y * board3DRotationStep, rotation.z * board3DRotationStep, 'YXZ')
 }
 
 export function createBoard3DShape(id: string, material: Material) {
@@ -103,13 +102,24 @@ function disposeModel(model: Object3D, sharedMaterial?: Material) {
   for (const bitmap of bitmaps) bitmap.close()
 }
 
+function cloneGhostMesh(source: Object3D, ghostMaterial: Material) {
+  const clone = source.clone()
+  clone.traverse(part => {
+    if (part instanceof Mesh) part.material = ghostMaterial
+  })
+  return clone
+}
+
 type ModelPart = { mesh: InstancedMesh; transform: Matrix4 }
+type CachedAsset = {
+  builtIn: boolean
+  source?: Object3D
+  load?: AbortController
+}
 type ModelPlacements = {
   cells: Board3DBlock[]
-  source?: Object3D
   batches: ModelPart[]
   instances: Map<string, Group>
-  load: AbortController
 }
 
 export function createBoard3DModels(
@@ -120,11 +130,18 @@ export function createBoard3DModels(
 ) {
   const object = new Group()
   const placeholder = new Mesh(new BoxGeometry(1, 1, 1), material)
+  const ghostMaterial = new MeshLambertMaterial({ transparent: true, opacity: 0.45, depthWrite: false })
+  const ghostContainer = new Group()
+  ghostContainer.visible = false
+  object.add(ghostContainer)
+
+  const assets = new Map<string, CachedAsset>()
   const placements = new Map<string, ModelPlacements>()
   const angles = new Euler()
   const transform = new Matrix4()
   const matrix = new Matrix4()
   const center = new Vector3()
+  let ghostKey: string | undefined
 
   function applyRotation(group: ModelPlacements, cell: Board3DBlock, index: number, rotation = cell.rotation) {
     const instance = group.instances.get(board3DCellKey(cell))
@@ -196,9 +213,9 @@ export function createBoard3DModels(
     for (const instance of previous.values()) object.remove(instance)
   }
 
-  async function load(id: string, group: ModelPlacements) {
-    const { signal } = group.load
-    if (signal.aborted) return
+  async function loadAsset(id: string, asset: CachedAsset) {
+    const signal = asset.load?.signal
+    if (!signal || signal.aborted) return
     try {
       const response = await request(`/mesa-3d/modelos/${encodeURIComponent(id)}/arquivo`, { signal }, marker)
       const model = await fitGLB(await response.arrayBuffer(), signal)
@@ -206,13 +223,38 @@ export function createBoard3DModels(
         disposeModel(model, material)
         return
       }
-      group.source = model
-      clearBatches(group)
-      updateInstances(group, model, group.cells)
+      asset.source = model
+      const group = placements.get(id)
+      if (group) {
+        clearBatches(group)
+        updateInstances(group, model, group.cells)
+      }
+      if (ghostKey === `${id}:placeholder`) {
+        ghostContainer.clear()
+        ghostContainer.add(cloneGhostMesh(model, ghostMaterial))
+        ghostKey = `${id}:ready`
+      }
       onUpdate()
     } catch {
       if (!signal.aborted) onError('Não foi possível carregar um dos modelos do cenário.')
     }
+  }
+
+  function ensureAsset(modelId: string): CachedAsset {
+    let asset = assets.get(modelId)
+    if (asset) return asset
+    const shape = createBoard3DShape(modelId, material)
+    if (shape) {
+      asset = { builtIn: true, source: shape }
+      assets.set(modelId, asset)
+      return asset
+    }
+    asset = { builtIn: false, load: new AbortController() }
+    assets.set(modelId, asset)
+    // Includes pending parses from the previous editor when navigating quickly.
+    const pending = asset
+    modelLoadQueue = modelLoadQueue.then(() => loadAsset(modelId, pending))
+    return asset
   }
 
   function setCells(next: Board3DBlock[]) {
@@ -226,25 +268,18 @@ export function createBoard3DModels(
     }
     for (const [id, group] of placements) {
       if (byModel.has(id)) continue
-      disposeGroup(group)
+      clearGroup(group)
       placements.delete(id)
     }
     for (const [modelId, cells] of byModel) {
+      const asset = ensureAsset(modelId)
       let group = placements.get(modelId)
       if (!group) {
-        const shape = createBoard3DShape(modelId, material)
-        group = { cells: [], batches: [], instances: new Map(), load: new AbortController() }
+        group = { cells: [], batches: [], instances: new Map() }
         placements.set(modelId, group)
-        if (shape) {
-          group.source = shape
-        } else {
-          // Includes pending parses from the previous editor when navigating quickly.
-          const pending = group
-          modelLoadQueue = modelLoadQueue.then(() => load(modelId, pending))
-        }
       }
-      if (group.instances.size && group.source) updateInstances(group, group.source, cells)
-      else updateBatches(group, group.source ?? placeholder, cells)
+      if (!asset.builtIn && asset.source) updateInstances(group, asset.source, cells)
+      else updateBatches(group, asset.source ?? placeholder, cells)
       group.cells = cells
     }
   }
@@ -256,18 +291,50 @@ export function createBoard3DModels(
     if (index >= 0) applyRotation(group, group.cells[index], index, rotation)
   }
 
-  function disposeGroup(group: ModelPlacements) {
-    group.load.abort()
+  function setGhost(cell?: Board3DCell, modelId = '', rotation?: Board3DRotation) {
+    if (!cell) {
+      ghostContainer.visible = false
+      return
+    }
+    let source: Object3D = placeholder
+    let nextKey = ':cube'
+    if (modelId) {
+      const asset = ensureAsset(modelId)
+      if (asset.source) {
+        source = asset.source
+        nextKey = `${modelId}:ready`
+      } else {
+        nextKey = `${modelId}:placeholder`
+      }
+    }
+    if (ghostKey !== nextKey) {
+      ghostContainer.clear()
+      ghostContainer.add(cloneGhostMesh(source, ghostMaterial))
+      ghostKey = nextKey
+    }
+    ghostContainer.position.set(cell.x, cell.y, cell.z)
+    setAngles(ghostContainer.rotation, modelId ? rotation : unrotated)
+    ghostContainer.visible = true
+  }
+
+  function clearGroup(group: ModelPlacements) {
     clearBatches(group)
     for (const instance of group.instances.values()) object.remove(instance)
-    if (group.source) disposeModel(group.source, material)
+    group.instances.clear()
   }
 
   function dispose() {
-    for (const group of placements.values()) disposeGroup(group)
+    for (const group of placements.values()) clearGroup(group)
     placements.clear()
+    ghostContainer.clear()
+    ghostMaterial.dispose()
+    for (const asset of assets.values()) {
+      asset.load?.abort()
+      if (asset.source) disposeModel(asset.source, material)
+    }
+    assets.clear()
     placeholder.geometry.dispose()
   }
 
-  return { object, setCells, preview, dispose }
+  return { object, ghostMaterial, setCells, preview, setGhost, dispose }
 }

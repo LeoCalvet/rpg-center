@@ -27,12 +27,11 @@
   const errors = []
   let graphicsStatus = ''
   const editorHandlers = {
-    canCapture: () => true,
+    canNavigate: () => true,
     canEdit: () => true,
     onEdit: () => {},
-    onCapture: () => {},
     onError: message => errors.push(message),
-    onRotation: () => {},
+    onState: () => {},
     onGraphicsStatus: message => { graphicsStatus = message },
   }
   const drawMethods = ['drawArrays', 'drawElements', 'drawElementsInstanced', 'drawArraysInstanced']

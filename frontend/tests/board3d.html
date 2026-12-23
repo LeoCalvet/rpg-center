@@ -33,9 +33,10 @@
   let count = 0
 
   try {
-    const { createBoard3DBlocks } = await import('../src/board3d-blocks.ts')
+    const { applyBoard3DEdit, board3DInteractionReach, createBoard3DBlocks } = await import('../src/board3d-blocks.ts')
     const { board3DFlightStep, createBoard3DScene } = await import('../src/board3d-scene.ts')
     const { createBoard3DModels, createBoard3DShape } = await import('../src/board3d-models.ts')
+    const { projectRotationGizmo, rotationRingAngle } = await import('../src/board3d-rotation-gizmo.ts')
 
     const origin = { x: 0, y: 0, z: 0 }
 
@@ -76,9 +77,9 @@
       })
     }
 
-    test('alcance de 5 unidades medido até a face', blocks => {
-      if (blocks.aimedEdit(aim([0, 0, 5.51]), 'remove')) throw new Error('O bloco está fora de alcance.')
-      if (!blocks.aimedEdit(aim([0, 0, 5.5]), 'remove')) throw new Error('O bloco está ao alcance.')
+    test('alcance medido até a face respeita o limite do editor', blocks => {
+      if (blocks.aimedEdit(aim([0, 0, board3DInteractionReach + 0.51]), 'remove')) throw new Error('O bloco está fora de alcance.')
+      if (!blocks.aimedEdit(aim([0, 0, board3DInteractionReach + 0.5]), 'remove')) throw new Error('O bloco está ao alcance.')
     })
 
     test('adicionar e remover no vazio não produzem pedido de edição', blocks => {
@@ -103,25 +104,43 @@
     })
 
     test('destaque some ao afastar a mira além do alcance', blocks => {
-      blocks.hover(aim([0, 0, 5.5]))
+      blocks.hover(aim([0, 0, board3DInteractionReach + 0.5]))
       if (!blocks.outline.visible) throw new Error('O bloco deve estar destacado no limite do alcance.')
-      blocks.hover(aim([0, 0, 5.51]))
+      blocks.hover(aim([0, 0, board3DInteractionReach + 0.51]))
       if (blocks.outline.visible) throw new Error('O bloco está fora do alcance do editor.')
     })
 
-    test('Espaço sobe e Control desce', () => {
+    test('Espaço sobe e Control ou C descem', () => {
       if (board3DFlightStep(new Set(['Space']), 1)?.up !== 4) throw new Error('Espaço deveria subir a 4 unidades/s.')
       if (board3DFlightStep(new Set(['ControlLeft']), 1)?.up !== -4) throw new Error('Control deveria descer a 4 unidades/s.')
+      if (board3DFlightStep(new Set(['KeyC']), 1)?.up !== -4) throw new Error('C deveria descer a 4 unidades/s.')
     })
 
     test('Shift dobra a velocidade sem mover a câmera sozinho', () => {
       for (const shift of ['ShiftLeft', 'ShiftRight']) {
         if (board3DFlightStep(new Set([shift]), 1)) throw new Error(`${shift} sozinho não deve mover a câmera.`)
-        const sprint = board3DFlightStep(new Set([shift, 'KeyW', 'ControlLeft']), 1)
+        const sprint = board3DFlightStep(new Set([shift, 'KeyW', 'KeyC']), 1)
         if (!sprint || Math.abs(Math.hypot(sprint.forward, sprint.right, sprint.up) - 8) > 1e-10 || sprint.up >= 0) {
           throw new Error(`${shift} deveria dobrar a velocidade total sem impedir a descida.`)
         }
       }
+    })
+
+    test('applyBoard3DEdit aplica add com rotação, rotate e remove localmente', () => {
+      const added = applyBoard3DEdit([origin], {
+        action: 'add',
+        origin,
+        face: { x: 0, y: 1, z: 0 },
+        modelId: 'escada',
+        rotation: { x: 0, y: 2, z: 0 },
+      })
+      if (JSON.stringify(added[1]) !== JSON.stringify({ x: 0, y: 1, z: 0, modelId: 'escada', rotation: { x: 0, y: 2, z: 0 } })) {
+        throw new Error(`Add otimista inesperado: ${JSON.stringify(added)}`)
+      }
+      const zeroed = applyBoard3DEdit(added, { action: 'rotate', origin: { x: 0, y: 1, z: 0 }, rotation: { x: 0, y: 0, z: 0 } })
+      if ('rotation' in zeroed[1]) throw new Error('Rotação zero deve omitir o campo rotation.')
+      const removed = applyBoard3DEdit(zeroed, { action: 'remove', origin: { x: 0, y: 1, z: 0 } })
+      if (removed.length !== 1) throw new Error('Remove otimista deveria retirar a peça.')
     })
 
     test('um modelo ocupa a célula inteira e o pedido só envia as coordenadas', blocks => {
@@ -161,7 +180,7 @@
       try {
         const rotation = { x: 2, y: 0, z: 0 }
         models.setCells([{ x: 3, y: 2, z: 1, modelId: 'escada', rotation }])
-        const wideStep = models.object.children[0]
+        const wideStep = models.object.children[1]
         const transform = new Matrix4()
         wideStep.getMatrixAt(0, transform)
         const center = new Vector3().setFromMatrixPosition(transform)
@@ -173,65 +192,95 @@
       }
     })
 
-    test('X, Y e Z selecionam um eixo por vez e os modificadores continuam funcionando', () => {
+    test('pré-rotação envia rotation no add, modo Girar gira em 1 clique e G abre os anéis', () => {
       const viewport = document.createElement('div')
       viewport.style.cssText = 'position:relative; width:320px; height:240px'
       document.body.append(viewport)
       const edits = []
-      let axis
-      let lock
-      const scene = createBoard3DScene(viewport, { anchor: origin, cells: [{ ...origin, modelId: 'escada' }] }, null, {
-        canCapture: () => true,
+      let state
+      let cells = [origin, { x: 0, y: 1, z: 0, modelId: 'escada' }]
+      const scene = createBoard3DScene(viewport, { anchor: origin, cells }, null, {
+        canNavigate: () => true,
         canEdit: () => true,
-        onEdit: edit => { edits.push(edit) },
-        onCapture: () => {},
+        onEdit: edit => {
+          edits.push(edit)
+          cells = applyBoard3DEdit(cells, edit)
+          scene.setCells(cells)
+        },
         onError: message => { throw new Error(message) },
-        onRotation: value => { axis = value },
+        onState: next => { state = next },
         onGraphicsStatus: () => {},
       })
       const canvas = viewport.querySelector('canvas')
-      // Native pointer lock requires a real user gesture; exercise the editor past that boundary.
-      Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => lock })
-      canvas.requestPointerLock = () => {
-        lock = canvas
-        document.dispatchEvent(new Event('pointerlockchange'))
-      }
-      const key = (code, options = {}, type = 'keydown') => canvas.dispatchEvent(new KeyboardEvent(type, { code, ...options }))
-      const move = movementX => document.dispatchEvent(new MouseEvent('mousemove', { movementX }))
+      const rect = canvas.getBoundingClientRect()
+      const center = { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }
+      const key = (code, options = {}) => window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, ...options }))
       try {
-        canvas.dispatchEvent(new MouseEvent('click'))
-        for (const [code, expectedAxis, steps] of [['KeyX', 'x', 4], ['KeyZ', 'z', 2], ['KeyY', 'y', 1]]) {
-          key('KeyR')
-          key(code)
-          key(code, {}, 'keyup')
-          if (axis !== expectedAxis) throw new Error(`${code} deveria manter o eixo ${expectedAxis}. Obtido: ${axis}.`)
-          if (code === 'KeyX') {
-            for (let i = 0; i < steps; i++) key('ArrowRight')
-          } else {
-            move(steps * 32)
-          }
-          key('Enter')
-          const expected = { x: 0, y: 0, z: 0, [expectedAxis]: steps }
-          if (JSON.stringify(edits.at(-1)?.rotation) !== JSON.stringify(expected)) {
-            throw new Error(`Giro esperado: ${JSON.stringify(expected)}. Obtido: ${JSON.stringify(edits.at(-1))}.`)
-          }
-        }
+        scene.setSelectedModel('parede')
         key('KeyR')
-        key('KeyZ')
-        key('ControlLeft', { ctrlKey: true })
-        move(32)
-        key('ControlLeft', {}, 'keyup')
-        if (axis !== 'z') throw new Error('Ao soltar Ctrl, o eixo volta à seleção Z.')
-        move(32)
+        if (JSON.stringify(state.rotation) !== JSON.stringify({ x: 0, y: 2, z: 0 })) {
+          throw new Error(`R deveria pré-rotacionar 90° em Y: ${JSON.stringify(state.rotation)}`)
+        }
+        key('KeyR', { shiftKey: true })
+        if (JSON.stringify(state.rotation) !== JSON.stringify({ x: 0, y: 3, z: 0 })) {
+          throw new Error(`Shift+R deveria girar 45° em Y: ${JSON.stringify(state.rotation)}`)
+        }
+        canvas.dispatchEvent(new PointerEvent('pointermove', center))
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 0 }))
+        const placed = edits.at(-1)
+        if (placed?.action !== 'add' || placed.modelId !== 'parede' || JSON.stringify(placed.rotation) !== JSON.stringify({ x: 0, y: 3, z: 0 })) {
+          throw new Error(`Add deveria usar a pré-rotação atual: ${JSON.stringify(placed)}`)
+        }
+
+        // Em modo Girar, um clique gira a peça apontada em 90° imediatamente.
+        scene.setCells([{ ...origin, modelId: 'escada' }])
+        cells = [{ ...origin, modelId: 'escada' }]
+        // A célula (0, 0, 0) é âncora; colocamos uma escada acima dela e ajustamos o alvo para testar 1 clique.
+        cells = [origin, { x: -1, y: 1, z: -1, modelId: 'escada' }]
+        scene.setCells(cells)
+        key('Digit2')
+        if (state.tool !== 'rotate') throw new Error('Tecla 2 deveria ativar modo Girar.')
+        canvas.dispatchEvent(new PointerEvent('pointermove', center))
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 0 }))
+        if (edits.at(-1)?.action !== 'rotate' || JSON.stringify(edits.at(-1)?.rotation) !== JSON.stringify({ x: 0, y: 2, z: 0 })) {
+          throw new Error(`Clique no modo Girar deveria girar 90° em Y: ${JSON.stringify(edits.at(-1))}`)
+        }
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 0, shiftKey: true }))
+        if (JSON.stringify(edits.at(-1)?.rotation) !== JSON.stringify({ x: 0, y: 3, z: 0 })) {
+          throw new Error(`Shift+Clique deveria somar 45° em Y: ${JSON.stringify(edits.at(-1))}`)
+        }
+
+        // Tecla G abre o gizmo de 3 anéis na peça apontada sem pointer lock.
+        key('KeyG')
+        if (state.gizmo?.rings.map(ring => ring.axis).join('') !== 'xyz') {
+          throw new Error('G deveria abrir os três anéis na peça apontada.')
+        }
+        key('KeyX')
+        key('ArrowRight')
         key('Enter')
-        if (JSON.stringify(edits.at(-1)?.rotation) !== JSON.stringify({ x: 1, y: 0, z: 1 })) {
-          throw new Error('O movimento deve respeitar o eixo indicado pelo teclado.')
+        if (JSON.stringify(edits.at(-1)?.rotation) !== JSON.stringify({ x: 1, y: 3, z: 0 })) {
+          throw new Error(`Gizmo deveria confirmar rotação acumulada: ${JSON.stringify(edits.at(-1))}`)
         }
       } finally {
-        lock = null
-        delete document.pointerLockElement
         scene.dispose()
         viewport.remove()
+      }
+    })
+
+    test('o arraste segue a direção da seta, inclusive em um anel visto de perfil', () => {
+      const camera = aim([0, 0, 3])
+      const gizmo = projectRotationGizmo(camera, origin, origin, 'x', 640, 480)
+      const ring = gizmo.rings[0]
+      if (ring.thickness <= 0 || ring.thickness >= ring.radius) throw new Error('O anel de perfil precisa continuar visível e clicável.')
+      for (const step of [-1, 1]) {
+        const angle = step * Math.PI / 4
+        const along = ring.radius * Math.cos(angle)
+        const across = ring.thickness * Math.sin(angle * ring.direction)
+        const dx = along * Math.cos(ring.tilt) - across * Math.sin(ring.tilt)
+        const dy = along * Math.sin(ring.tilt) + across * Math.cos(ring.tilt)
+        if (Math.abs(rotationRingAngle(ring, dx, dy) - angle) > 1e-6) {
+          throw new Error(`O arraste deveria acompanhar a seta em ${step * 45}°.`)
+        }
       }
     })
 

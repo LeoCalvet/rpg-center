@@ -1,22 +1,79 @@
-import { BoxGeometry, EdgesGeometry, Group, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, MeshLambertMaterial, Vector3 } from 'three'
+import {
+  BoxGeometry, EdgesGeometry, Group, InstancedMesh, LineBasicMaterial,
+  LineSegments, Matrix4, MeshLambertMaterial, Raycaster, Vector2, Vector3,
+} from 'three'
 import type { PerspectiveCamera } from 'three'
 
 export type Board3DCell = { x: number; y: number; z: number }
 export type Board3DRotation = { x: number; y: number; z: number }
+export const board3DRotationStep = Math.PI / 4
+export const board3DInteractionReach = 64
 export type Board3DBlock = Board3DCell & { modelId?: string; rotation?: Board3DRotation }
 export type Board3D = { anchor: Board3DCell; cells: Board3DBlock[] }
 export type Board3DEdit =
-  | { action: 'add'; origin: Board3DCell; face: Board3DCell; modelId?: string }
+  | { action: 'add'; origin: Board3DCell; face: Board3DCell; modelId?: string; rotation?: Board3DRotation }
   | { action: 'remove'; origin: Board3DCell }
   | { action: 'rotate'; origin: Board3DCell; rotation: Board3DRotation }
+export type Board3DPointer = { x: number; y: number }
 
-const interactionReach = 5
 const highlightScale = 1.04
 const axes = ['x', 'y', 'z'] as const
 const boundaryPrecision = 1e-10
 
 export function board3DCellKey({ x, y, z }: Board3DCell) {
   return `${x},${y},${z}`
+}
+
+export function sameBoard3DCell(a: Board3DCell, b: Board3DCell) {
+  return a.x === b.x && a.y === b.y && a.z === b.z
+}
+
+export function hasBoard3DRotation(rotation?: Board3DRotation) {
+  return Boolean(rotation && (rotation.x || rotation.y || rotation.z))
+}
+
+export function normalizeBoard3DRotation(rotation: Board3DRotation): Board3DRotation {
+  return {
+    x: ((rotation.x % 8) + 8) % 8,
+    y: ((rotation.y % 8) + 8) % 8,
+    z: ((rotation.z % 8) + 8) % 8,
+  }
+}
+
+export function applyBoard3DEdit(cells: Board3DBlock[], edit: Board3DEdit): Board3DBlock[] {
+  const originKey = board3DCellKey(edit.origin)
+  switch (edit.action) {
+    case 'remove':
+      return cells.filter(cell => board3DCellKey(cell) !== originKey)
+    case 'rotate': {
+      const normalized = normalizeBoard3DRotation(edit.rotation)
+      return cells.map(cell => {
+        if (board3DCellKey(cell) !== originKey || !cell.modelId) return cell
+        if (!hasBoard3DRotation(normalized)) {
+          const { rotation: _, ...rest } = cell
+          return rest
+        }
+        return { ...cell, rotation: normalized }
+      })
+    }
+    case 'add': {
+      const destination: Board3DCell = {
+        x: edit.origin.x + edit.face.x,
+        y: edit.origin.y + edit.face.y,
+        z: edit.origin.z + edit.face.z,
+      }
+      const destKey = board3DCellKey(destination)
+      if (cells.some(cell => board3DCellKey(cell) === destKey)) return cells
+      const block: Board3DBlock = { ...destination }
+      if (edit.modelId) {
+        block.modelId = edit.modelId
+        if (edit.rotation && hasBoard3DRotation(edit.rotation)) {
+          block.rotation = normalizeBoard3DRotation(edit.rotation)
+        }
+      }
+      return [...cells, block]
+    }
+  }
 }
 
 export function createBoard3DBlocks(cells: Board3DBlock[]) {
@@ -26,6 +83,8 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
   const matrix = new Matrix4()
   const direction = new Vector3()
   const start = new Vector3()
+  const raycaster = new Raycaster()
+  const screenPoint = new Vector2()
   const outline = new LineSegments(new EdgesGeometry(geometry), new LineBasicMaterial())
   // O pequeno afastamento evita que as linhas disputem profundidade com as faces.
   outline.scale.setScalar(highlightScale)
@@ -63,9 +122,12 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
     object.add(mesh)
   }
 
-  function pick(camera: PerspectiveCamera) {
-    camera.getWorldDirection(direction)
-    start.setFromMatrixPosition(camera.matrixWorld)
+  function pick(camera: PerspectiveCamera, pointer?: Board3DPointer, reach = board3DInteractionReach) {
+    camera.updateMatrixWorld()
+    screenPoint.set(pointer?.x ?? 0, pointer?.y ?? 0)
+    raycaster.setFromCamera(screenPoint, camera)
+    start.copy(raycaster.ray.origin)
+    direction.copy(raycaster.ray.direction)
     const cell = { x: Math.floor(start.x + 0.5), y: Math.floor(start.y + 0.5), z: Math.floor(start.z + 0.5) }
     const step = { x: Math.sign(direction.x), y: Math.sign(direction.y), z: Math.sign(direction.z) }
     const crossing = { x: Infinity, y: Infinity, z: Infinity }
@@ -79,7 +141,7 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
     // Only visit the cells crossed by the ray within reach, regardless of visible geometry.
     for (;;) {
       const distance = Math.min(crossing.x, crossing.y, crossing.z)
-      if (distance > interactionReach + boundaryPrecision) return
+      if (distance > reach + boundaryPrecision) return
       const normal = { x: 0, y: 0, z: 0 }
       let faceChosen = false
       for (const axis of axes) {
@@ -97,8 +159,16 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
     }
   }
 
-  function hover(camera: PerspectiveCamera) {
-    const hit = pick(camera)
+  function hasCell(cell: Board3DCell) {
+    return occupied.has(board3DCellKey(cell))
+  }
+
+  function getCell(cell: Board3DCell) {
+    return occupied.get(board3DCellKey(cell))
+  }
+
+  function hover(camera: PerspectiveCamera, pointer?: Board3DPointer) {
+    const hit = pick(camera, pointer)
     if (!hit) {
       outline.visible = false
       return
@@ -106,10 +176,11 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
     const { x, y, z } = hit.block
     outline.position.set(x, y, z)
     outline.visible = true
+    return hit
   }
 
-  function aimedEdit(camera: PerspectiveCamera, action: 'add' | 'remove'): Board3DEdit | undefined {
-    const hit = pick(camera)
+  function aimedEdit(camera: PerspectiveCamera, action: 'add' | 'remove', pointer?: Board3DPointer): Board3DEdit | undefined {
+    const hit = pick(camera, pointer)
     if (!hit) return
     const { block: { x, y, z }, normal } = hit
     const origin = { x, y, z }
@@ -128,5 +199,5 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
   }
 
   setCells(cells)
-  return { object, material, outline, aimedEdit, pick, setCells, hover, dispose }
+  return { object, material, outline, aimedEdit, pick, hasCell, getCell, setCells, hover, dispose }
 }

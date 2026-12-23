@@ -2,40 +2,118 @@
   import { onMount } from 'svelte'
   import { errorText, request, sendJSON } from './api'
   import Board3DLibrary from './Board3DLibrary.svelte'
-  import type { Board3D, Board3DEdit, Board3DRotation } from './board3d-blocks'
-  import type { Board3DScene } from './board3d-scene'
+  import type Board3DRotationGizmo from './Board3DRotationGizmo.svelte'
+  import { applyBoard3DEdit, hasBoard3DRotation, sameBoard3DCell } from './board3d-blocks'
+  import type { Board3D, Board3DBlock, Board3DEdit } from './board3d-blocks'
+  import type { Board3DEditorState, Board3DScene, Board3DTool } from './board3d-scene'
+  import type { Board3DAxis } from './board3d-rotation-gizmo'
+  import type { System } from './types'
 
-  let { menuOpen, marker }: { menuOpen: boolean; marker: string | null } = $props()
+  let {
+    blocked = false,
+    marker,
+    theme = 'light',
+    accent = 'blue',
+    system = 'generico',
+  }: {
+    blocked?: boolean
+    marker: string | null
+    theme?: 'light' | 'dark'
+    accent?: string
+    system?: System
+  } = $props()
+
   let viewport: HTMLDivElement
   let scene = $state.raw<Board3DScene>()
-  let captured = $state(false)
   let libraryOpen = $state(false)
   let selected = $state('')
   let saving = $state(false)
   let error = $state('')
   let graphicsStatus = $state('')
-  let rotationAxis = $state<keyof Board3DRotation | null>(null)
-  const rotationAxes = { x: 'X (plano YZ)', y: 'Y (plano XZ)', z: 'Z (plano XY)' }
+  let editor = $state.raw<Board3DEditorState>({
+    tool: 'build',
+    axis: 'y',
+    rotation: { x: 0, y: 0, z: 0 },
+    gizmo: null,
+    gizmoMode: false,
+  })
+  let RotationControls = $state.raw<typeof Board3DRotationGizmo>()
+
+  const axes: Board3DAxis[] = ['x', 'y', 'z']
+  const tools: { id: Board3DTool; label: string; key: string }[] = [
+    { id: 'build', label: 'Construir', key: '1' },
+    { id: 'rotate', label: 'Girar', key: '2' },
+    { id: 'remove', label: 'Remover', key: '3' },
+  ]
+  const activeDegrees = $derived(editor.rotation[editor.axis] * 45)
+  const hasRotation = $derived(hasBoard3DRotation(editor.rotation))
+  const hint = $derived(
+    editor.gizmo
+      ? 'Arraste um anel ou use ←/→ · Botão direito: câmera · Enter/✓: salvar · Esc/×: cancelar'
+      : editor.tool === 'rotate'
+        ? 'Clique na peça: girar 90° · Shift+Clique: 45° · G: anéis 3D · Botão direito: câmera'
+        : editor.tool === 'remove'
+          ? 'Clique no bloco: remover · Botão direito: câmera · Roda: zoom'
+          : 'Clique: colocar · Q/R: girar 90° · Shift: 45° · Alt+Clique ou Del: remover · Botão direito: câmera · WASD/Espaço/C: voar',
+  )
 
   onMount(() => {
     const lifecycle = new AbortController()
     const { signal } = lifecycle
     const activeMarker = marker
+    let confirmedCells: Board3DBlock[] = []
+    const pendingEdits: Board3DEdit[] = []
+    let inFlight = false
 
-    async function save(edit: Board3DEdit) {
-      if (saving || signal.aborted) return
+    function renderOptimistic() {
+      let cells = confirmedCells
+      for (const edit of pendingEdits) cells = applyBoard3DEdit(cells, edit)
+      scene?.setCells(cells)
+    }
+
+    async function flushEdits() {
+      if (inFlight || signal.aborted) return
+      inFlight = true
       saving = true
-      error = ''
       try {
-        const placed = edit.action === 'add' && selected ? { ...edit, modelId: selected } : edit
-        const response = await sendJSON('/mesa-3d', placed, 'POST', activeMarker)
-        const board: Board3D = await response.json()
-        if (!signal.aborted) scene?.setCells(board.cells)
-      } catch (cause) {
-        if (!signal.aborted) error = errorText(cause)
+        while (pendingEdits.length && !signal.aborted) {
+          const current = pendingEdits[0]
+          error = ''
+          try {
+            const response = await sendJSON('/mesa-3d', current, 'POST', activeMarker)
+            const nextBoard: Board3D = await response.json()
+            if (signal.aborted) return
+            confirmedCells = nextBoard.cells
+            pendingEdits.shift()
+            renderOptimistic()
+          } catch (cause) {
+            if (signal.aborted) return
+            pendingEdits.shift()
+            error = errorText(cause)
+            renderOptimistic()
+          }
+        }
       } finally {
+        inFlight = false
         if (!signal.aborted) saving = false
       }
+    }
+
+    function enqueueEdit(edit: Board3DEdit) {
+      if (signal.aborted) return
+      const tailIndex = pendingEdits.length - 1
+      const minCoalesceIndex = inFlight ? 1 : 0
+      if (edit.action === 'rotate' && tailIndex >= minCoalesceIndex) {
+        const tail = pendingEdits[tailIndex]
+        if (tail.action === 'rotate' && sameBoard3DCell(tail.origin, edit.origin)) {
+          pendingEdits[tailIndex] = edit
+          renderOptimistic()
+          return
+        }
+      }
+      pendingEdits.push(edit)
+      renderOptimistic()
+      void flushEdits()
     }
 
     async function setup() {
@@ -47,21 +125,23 @@
         if (!signal.aborted) error = errorText(cause)
         return
       }
+      confirmedCells = board.cells
       try {
-        const { createBoard3DScene } = await import('./board3d-scene')
+        const [{ createBoard3DScene }, { default: controls }] = await Promise.all([
+          import('./board3d-scene'),
+          import('./Board3DRotationGizmo.svelte'),
+        ])
         if (!signal.aborted) {
+          RotationControls = controls
           scene = createBoard3DScene(viewport, board, activeMarker, {
-            canCapture: () => !menuOpen,
-            canEdit: () => !saving,
-            onEdit: save,
-            onCapture: (locked) => {
-              captured = locked
-              if (locked) libraryOpen = false
-            },
+            canNavigate: () => !blocked,
+            canEdit: () => !signal.aborted && !blocked,
+            onEdit: enqueueEdit,
             onError: (message) => { error = message },
-            onRotation: (axis) => { rotationAxis = axis },
+            onState: (next) => { editor = next },
             onGraphicsStatus: (message) => { graphicsStatus = message },
           })
+          scene.setSelectedModel(selected)
         }
       } catch {
         if (!signal.aborted) error = 'Não foi possível abrir o editor 3D. Verifique se o navegador oferece WebGL 2.'
@@ -75,70 +155,211 @@
   })
 
   $effect(() => {
-    if (menuOpen) scene?.pause()
+    if (blocked) scene?.pause()
   })
 
+  $effect(() => {
+    scene?.setSelectedModel(selected)
+  })
+
+  $effect(() => {
+    if (theme && accent && system) scene?.refreshColors()
+  })
 </script>
 
 <section class="editor" aria-label="Mesa 3D">
   <div class="viewport" bind:this={viewport}>
-    {#if captured}<span class="reticle" aria-hidden="true"></span>{/if}
+    {#if editor.gizmo && scene && RotationControls}
+      <RotationControls
+        gizmo={editor.gizmo}
+        onAxis={scene.chooseRotationAxis}
+        onTurn={scene.turnRotation}
+        onFinish={scene.finishRotation}
+      />
+    {/if}
   </div>
   {#if scene}
-    <details class="library" bind:open={libraryOpen} hidden={captured}>
+    <details class="library" bind:open={libraryOpen}>
       <summary>Biblioteca 3D</summary>
       <Board3DLibrary {marker} {selected} onselect={id => { selected = id }} />
     </details>
+    <div class="hud-bottom">
+      <div class="toolbar" role="toolbar" aria-label="Controles da Mesa 3D">
+        <div class="group" role="group" aria-label="Ferramenta">
+          {#each tools as item (item.id)}
+            <button
+              type="button"
+              class="secondary"
+              class:danger={item.id === 'remove' && editor.tool === 'remove'}
+              aria-pressed={editor.tool === item.id}
+              title={`${item.label} (${item.key})`}
+              onclick={() => scene?.setTool(item.id)}
+            >
+              {item.label} <kbd>{item.key}</kbd>
+            </button>
+          {/each}
+        </div>
+        <span class="divider" aria-hidden="true"></span>
+        <div class="group" role="group" aria-label="Eixo e rotação">
+          {#each axes as axis (axis)}
+            <button
+              type="button"
+              class={`secondary axis ${axis}`}
+              aria-pressed={editor.axis === axis}
+              title={`Eixo ${axis.toUpperCase()} (${axis.toUpperCase()})`}
+              onclick={() => scene?.chooseRotationAxis(axis)}
+            >
+              {axis.toUpperCase()}
+            </button>
+          {/each}
+          <button
+            type="button"
+            class="secondary icon"
+            title="Girar -90° (Q · Shift+Q para -45°)"
+            aria-label="Girar menos 90 graus"
+            onclick={() => scene?.turnRotation(-2)}
+          >↺</button>
+          <span class="angle" aria-live="polite">{activeDegrees}°</span>
+          <button
+            type="button"
+            class="secondary icon"
+            title="Girar +90° (R ou E · Shift para +45°)"
+            aria-label="Girar mais 90 graus"
+            onclick={() => scene?.turnRotation(2)}
+          >↻</button>
+          <button
+            type="button"
+            class="secondary"
+            disabled={!hasRotation}
+            title="Zerar rotação (0)"
+            onclick={() => scene?.resetRotation()}
+          >0°</button>
+          <button
+            type="button"
+            class="secondary"
+            aria-pressed={Boolean(editor.gizmo || editor.gizmoMode)}
+            title="Abrir anéis 3D na peça apontada (G)"
+            onclick={() => scene?.toggleGizmoMode()}
+          >Anéis <kbd>G</kbd></button>
+        </div>
+      </div>
+      <p class="hint">{hint}</p>
+    </div>
   {/if}
   {#if graphicsStatus || error}<p class="banner notice" role="alert">{graphicsStatus || error}</p>{/if}
   {#if saving || (!scene && !error)}
-    <p class="banner notice" role="status">{saving ? 'Salvando…' : 'Carregando…'}</p>
-  {/if}
-  {#if rotationAxis}
-    <p class="banner rotation" role="status">
-      Eixo {rotationAxes[rotationAxis]}. Escolha X, Y ou Z e mova o mouse para os lados ou use ← / →.
-      Clique esquerdo confirma; direito cancela.
-    </p>
+    <p class="banner notice status-pill" role="status">{saving ? 'Salvando…' : 'Carregando cenário 3D…'}</p>
   {/if}
 </section>
 
 <style>
-  .editor { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  .editor { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  .viewport {
+    position: absolute;
+    inset: 0;
+    background: var(--board3d-background);
+  }
   .library {
     position: absolute;
-    inset: .65rem auto auto .65rem;
+    inset: 4.35rem auto auto .85rem;
     z-index: 2;
-    max-height: calc(100% - 1.3rem);
+    max-height: calc(100% - 9.5rem);
     overflow: auto;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: .5rem;
+    overscroll-behavior: contain;
+    background: var(--hud-bg);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--hud-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lifted);
   }
-  .library[open] { width: min(20rem, calc(100% - 1.3rem)); }
-  .library > summary { padding: .5rem .75rem; cursor: pointer; font-weight: 650; }
-  .notice { position: absolute; z-index: 2; inset: auto .65rem .65rem auto; margin: 0; pointer-events: none; }
-  .rotation { position: absolute; z-index: 2; inset: .65rem .65rem auto auto; margin: 0; pointer-events: none; }
-  .viewport {
-    position: relative;
-    flex: 1;
-    min-height: 16rem;
-    background: var(--board3d-background);
-    border: 1px solid var(--line);
-    border-radius: .55rem;
-  }
-  .reticle {
-    position: absolute;
+  .library[open] { width: min(20rem, calc(100% - 1.7rem)); }
+  .library > summary {
+    position: sticky;
+    top: 0;
     z-index: 1;
-    inset: 50% auto auto 50%;
+    padding: .55rem .8rem;
+    cursor: pointer;
+    font-weight: 650;
+    font-size: .88rem;
+    background: var(--hud-bg);
+    backdrop-filter: blur(12px);
+  }
+  .hud-bottom {
+    position: absolute;
+    inset: auto 50% .8rem auto;
+    transform: translateX(50%);
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .3rem;
+    max-width: calc(100% - 1.7rem);
     pointer-events: none;
   }
-  .reticle::before, .reticle::after {
-    content: '';
-    position: absolute;
-    transform: translate(-50%, -50%);
-    background: var(--text);
-    box-shadow: 0 0 2px 1px var(--background);
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: .35rem;
+    padding: .35rem .45rem;
+    background: var(--hud-bg);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--hud-border);
+    border-radius: .75rem;
+    box-shadow: var(--shadow-lifted);
+    pointer-events: auto;
   }
-  .reticle::before { width: 15px; height: 2px; }
-  .reticle::after { width: 2px; height: 15px; }
+  .group { display: flex; align-items: center; gap: .25rem; }
+  .divider { width: 1px; height: 1.5rem; background: var(--line); margin-inline: .1rem; }
+  .toolbar button {
+    min-height: 2rem;
+    padding: .2rem .55rem;
+    font-size: .82rem;
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+  }
+  .toolbar button.icon { padding: .2rem .5rem; font-size: 1rem; }
+  .toolbar button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .toolbar button.danger[aria-pressed="true"] { background: var(--danger); color: var(--on-accent); border-color: var(--danger); }
+  .toolbar button.axis.x[aria-pressed="true"] { background: var(--board3d-axis-x); border-color: var(--board3d-axis-x); color: var(--on-accent); }
+  .toolbar button.axis.y[aria-pressed="true"] { background: var(--board3d-axis-y); border-color: var(--board3d-axis-y); color: var(--on-accent); }
+  .toolbar button.axis.z[aria-pressed="true"] { background: var(--board3d-axis-z); border-color: var(--board3d-axis-z); color: var(--on-accent); }
+  .angle {
+    min-width: 2.5rem;
+    text-align: center;
+    font-size: .82rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  kbd {
+    font: inherit;
+    font-size: .72rem;
+    opacity: .75;
+    padding: 0 .25rem;
+    border-radius: .2rem;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+  .hint {
+    margin: 0;
+    padding: .2rem .6rem;
+    font-size: .76rem;
+    color: var(--muted);
+    background: var(--hud-bg);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--hud-border);
+    border-radius: 999px;
+    text-align: center;
+  }
+  .notice {
+    position: absolute;
+    z-index: 3;
+    inset: 4.35rem .85rem auto auto;
+    max-width: min(22rem, calc(100% - 1.7rem));
+    pointer-events: none;
+  }
+  .status-pill {
+    border-inline-start-color: var(--accent);
+  }
 </style>
