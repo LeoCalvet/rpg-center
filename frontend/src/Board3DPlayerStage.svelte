@@ -46,6 +46,13 @@
         let yaw = camera.rotation.y
         let pitch = camera.rotation.x
 
+        // ponytail: palco 3D do jogador renderiza só a grade com navegação própria; não exibe blocos do mestre; reavaliar ao sincronizar o cenário 3D para jogadores.
+        function paletteColor(name: string, fallback: string) {
+          if (!getComputedStyle(viewport).getPropertyValue(`--${name}`).trim()) return fallback
+          canvas.style.color = `var(--${name})`
+          return getComputedStyle(canvas).color || fallback
+        }
+
         let grid: InstanceType<typeof GridHelper> | undefined
         function buildGrid() {
           if (grid) {
@@ -53,9 +60,8 @@
             grid.geometry.dispose()
             ;(Array.isArray(grid.material) ? grid.material : [grid.material]).forEach(mat => mat.dispose())
           }
-          const style = getComputedStyle(viewport)
-          const major = style.getPropertyValue('--board3d-highlight').trim() || '#4385be'
-          const minor = style.getPropertyValue('--board3d-grid').trim() || '#878580'
+          const major = paletteColor('board3d-highlight', '#4385be')
+          const minor = paletteColor('board3d-grid', '#878580')
           grid = new GridHelper(28, 28, major, minor)
           scene.add(grid)
           requestRender()

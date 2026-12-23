@@ -373,11 +373,13 @@
     }
   }
 
-  async function perform(action: () => Promise<void>): Promise<boolean> {
+  async function changeBoard(action: () => Promise<Response | void>): Promise<boolean> {
     const activeGeneration = generation
     actionError = ''
     try {
       await action()
+      await pollInFlight
+      await synchronize()
       return activeGeneration === generation
     } catch (error) {
       if (activeGeneration === generation) {
@@ -386,14 +388,6 @@
       }
       return false
     }
-  }
-
-  function changeBoard(action: () => Promise<Response | void>): Promise<boolean> {
-    return perform(async () => {
-      await action()
-      await pollInFlight
-      await synchronize()
-    })
   }
 
   function sessionJSON(path: string, body: object, method?: 'POST' | 'PATCH') {
@@ -581,7 +575,6 @@
         {/if}
         <Call
           visible={activePanel === 'call'}
-          inTable={true}
           name={sessionName}
           {isMaster}
           bind:active={callActive}
@@ -1000,6 +993,7 @@
     overscroll-behavior: contain;
     padding: .9rem;
   }
+  .overlay-card :global(.panel),
   .drawer-body :global(.panel) {
     border: 0;
     box-shadow: none;

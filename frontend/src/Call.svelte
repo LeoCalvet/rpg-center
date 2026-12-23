@@ -18,7 +18,6 @@
 
   let {
     visible,
-    inTable,
     name,
     isMaster,
     active = $bindable(false),
@@ -26,7 +25,6 @@
     onopen,
   }: {
     visible: boolean
-    inTable: boolean
     name: string
     isMaster: boolean
     active?: boolean
@@ -288,10 +286,11 @@
 </div>
 
 <section class="panel call" hidden={!visible} aria-label="Chamada">
-  <div class="section-title">
-    <h2>Chamada</h2>
-    {#if active}<span class="muted">{participants.length + 1} na chamada</span>{/if}
-  </div>
+  {#if active}
+    <div class="section-title">
+      <span class="muted">{participants.length + 1} na chamada</span>
+    </div>
+  {/if}
   {#if error}<p class="banner" role="alert">{error}</p>{/if}
   {#if notice && active}<p class="banner" role="status">{notice} Você pode religar quando quiser.</p>{/if}
   {#if active}
@@ -333,7 +332,7 @@
   {/if}
 </section>
 
-{#if inTable && active && !visible}
+{#if active && !visible}
   <aside class="call-side" aria-label="Vídeos da chamada">
     <div class="call-side-header">
       <span class="live-dot" aria-hidden="true"></span>

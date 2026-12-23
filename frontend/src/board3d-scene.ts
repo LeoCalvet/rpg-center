@@ -96,12 +96,17 @@ export function createBoard3DScene(
   }, onError)
   scene.add(ambient, daylight, blocks.object, models.object)
 
+  function paletteColor(name: string, fallback: string) {
+    if (!getComputedStyle(viewport).getPropertyValue(`--${name}`).trim()) return fallback
+    canvas.style.color = `var(--${name})`
+    return getComputedStyle(canvas).color || fallback
+  }
+
   function refreshColors() {
-    const palette = getComputedStyle(viewport)
-    const lightColor = palette.getPropertyValue('--board3d-light').trim() || '#fffcf0'
-    highlightColor = palette.getPropertyValue('--board3d-highlight').trim() || '#4385be'
-    dangerColor = palette.getPropertyValue('--danger').trim() || '#af3029'
-    const blockColor = palette.getPropertyValue('--board3d-block').trim() || '#878580'
+    const lightColor = paletteColor('board3d-light', '#fffcf0')
+    highlightColor = paletteColor('board3d-highlight', '#4385be')
+    dangerColor = paletteColor('danger', '#af3029')
+    const blockColor = paletteColor('board3d-block', '#878580')
     ambient.color.set(lightColor)
     daylight.color.set(lightColor)
     blocks.material.color.set(blockColor)
