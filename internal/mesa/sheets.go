@@ -115,7 +115,7 @@ func sheetFolders(state *tableState, system RPGSystem) []Folder {
 
 func canReadSheet(role Role, owner string, system RPGSystem, sheet Sheet) bool {
 	return sheet.System == system && (role == RoleMaster ||
-		(role == RolePlayer && system == Assimilation && owner != "" && sheet.Owner == owner))
+		(role == RolePlayer && owner != "" && sheet.Owner == owner))
 }
 
 func (s *Store) ListSheets(role Role, owner string) (SheetLibrary, error) {
@@ -123,7 +123,7 @@ func (s *Store) ListSheets(role Role, owner string) (SheetLibrary, error) {
 	defer s.mu.RUnlock()
 	system := s.state.RPG.normalized().System
 	out := SheetLibrary{System: system, Folders: []Folder{}, Sheets: []SheetCard{}}
-	if role != RoleMaster && (role != RolePlayer || system != Assimilation) {
+	if role != RoleMaster && (role != RolePlayer || owner == "") {
 		return out, ErrForbidden
 	}
 	if role == RoleMaster {
@@ -151,7 +151,7 @@ func (s *Store) GetSheet(role Role, owner, id string) (Sheet, error) {
 
 func findSheet(state *tableState, role Role, owner, id string) (Sheet, error) {
 	system := state.RPG.normalized().System
-	if role == RolePlayer && system != Assimilation {
+	if role != RoleMaster && (role != RolePlayer || owner == "") {
 		return Sheet{}, ErrForbidden
 	}
 	for _, sheet := range state.Sheets {
@@ -167,9 +167,10 @@ func (s *Store) SaveSheet(role Role, owner, id string, sheet Sheet) (Sheet, erro
 	if !validName(sheet.Name) {
 		return Sheet{}, fmt.Errorf("informe o nome do personagem: %w", ErrSheetInvalid)
 	}
+	requestedOwner := strings.TrimSpace(sheet.Owner)
 	err := s.mutate(false, func(next *tableState) error {
 		settings := next.RPG.normalized()
-		if role != RoleMaster && (role != RolePlayer || settings.System != Assimilation || owner == "") {
+		if role != RoleMaster && (role != RolePlayer || owner == "") {
 			return ErrForbidden
 		}
 		if sheet.System != "" && sheet.System != settings.System {
@@ -186,6 +187,9 @@ func (s *Store) SaveSheet(role Role, owner, id string, sheet Sheet) (Sheet, erro
 				return ErrConflict
 			}
 			sheet.Owner, sheet.Portrait = current.Owner, current.Portrait
+			if role == RoleMaster && requestedOwner != "" && referencePattern.MatchString(requestedOwner) {
+				sheet.Owner = requestedOwner
+			}
 			if role != RoleMaster {
 				sheet.FolderID = current.FolderID
 			}
@@ -194,11 +198,13 @@ func (s *Store) SaveSheet(role Role, owner, id string, sheet Sheet) (Sheet, erro
 			sheet.Version = 0
 			if role == RolePlayer {
 				for _, previous := range next.Sheets {
-					if previous.System == Assimilation && previous.Owner == owner {
+					if previous.System == settings.System && previous.Owner == owner {
 						return ErrConflict
 					}
 				}
 				sheet.Owner, sheet.FolderID = owner, defaultFolderID
+			} else if requestedOwner != "" && referencePattern.MatchString(requestedOwner) {
+				sheet.Owner = requestedOwner
 			}
 		}
 		if sheet.FolderID == "" {

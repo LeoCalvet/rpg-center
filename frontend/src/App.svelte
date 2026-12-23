@@ -2,17 +2,22 @@
   import { onMount, tick } from 'svelte'
   import { ApiError, errorText, sendJSON, request, sessionHeader } from './api'
   import Board3D from './Board3D.svelte'
-  import Board3DPlayerStage from './Board3DPlayerStage.svelte'
   import Call from './Call.svelte'
   import Dice from './Dice.svelte'
   import DiceTray from './DiceTray.svelte'
+  import ItemsPanel from './ItemsPanel.svelte'
   import Settings from './RPGSettings.svelte'
   import Sheets from './Sheets.svelte'
   import { rollDuration, rollExpression, rollResult } from './roll'
   import { isMuted, playClick, setMuted, unlockAudio } from './sfx'
-  import type { DiceGroup, Role, Roll, RPGSettings, Snapshot, TableView } from './types'
+  import { imageURL } from './types'
+  import type {
+    DiceGroup, Handout, ItemsState, Role, Roll, RPGSettings, SheetLibrary, Snapshot,
+    TablePlayer, TableView,
+  } from './types'
+  import type { Board3DMode } from './board3d-scene'
 
-  type Panel = 'dice' | 'sheets' | 'call' | 'settings'
+  type Panel = 'dice' | 'sheets' | 'items' | 'call' | 'settings'
 
   const themeKey = 'mesa-rpg-tema'
   const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
@@ -40,7 +45,15 @@
 
   let role = $state<Role>()
   let sessionName = $state('')
+  let playerRef = $state('')
   let table = $state('')
+  let boardMode = $state<Board3DMode>('create')
+  let tablePlayers = $state.raw<TablePlayer[]>([])
+  let sheetSummaries = $state.raw<{ id: string; name: string; owner?: string }[]>([])
+  let requestedSheetId = $state<string | null>(null)
+  let itemsTargetRef = $state('')
+  let itemsState = $state.raw<ItemsState>({ items: [], handouts: [], unreadCount: 0 })
+  let dismissedHandouts = $state<string[]>([])
   let snapshot = $state.raw<Snapshot>()
   let publicQueue = $state.raw<Roll[]>([])
   let privateQueue = $state.raw<Roll[]>([])
@@ -71,8 +84,13 @@
   const isMaster = $derived(role === 'mestre')
   const activeSystem = $derived(rpg?.system ?? 'generico')
   const accent = $derived(rpg?.colors[rpg.system] ?? 'blue')
-  const canOpenSheets = $derived(isMaster || activeSystem === 'assimilacao')
-  const boardBlocked = $derived(Boolean(activePanel || menuOpen))
+  const canOpenSheets = $derived(Boolean(role))
+  const activePlayerHandout = $derived<Handout | null>(
+    !isMaster
+      ? (itemsState.handouts.find(h => h.active && !dismissedHandouts.includes(h.id)) ?? null)
+      : null,
+  )
+  const boardBlocked = $derived(Boolean(activePanel || menuOpen || activePlayerHandout))
 
   $effect(() => {
     document.documentElement.dataset.accent = accent
@@ -144,7 +162,15 @@
     liveToastRoll = undefined
     role = undefined
     sessionName = ''
+    playerRef = ''
     table = ''
+    boardMode = 'create'
+    tablePlayers = []
+    sheetSummaries = []
+    requestedSheetId = null
+    itemsTargetRef = ''
+    itemsState = { items: [], handouts: [], unreadCount: 0 }
+    dismissedHandouts = []
     sessionMarker = null
     rpg = undefined
     faceTable = []
@@ -213,6 +239,55 @@
     }, (reducedMotion ? 0 : rollDuration) + 4500)
   }
 
+  async function refreshAuxData(currentRole: Role, marker: string | null) {
+    try {
+      const itemsRes = await request('/itens', {}, marker)
+      const nextItems: ItemsState = await itemsRes.json()
+      itemsState = nextItems
+      const activeIds = new Set(nextItems.handouts.filter(h => h.active).map(h => h.id))
+      if (dismissedHandouts.some(id => !activeIds.has(id))) {
+        dismissedHandouts = dismissedHandouts.filter(id => activeIds.has(id))
+      }
+      if (currentRole === 'mestre') {
+        const [playersRes, sheetsRes] = await Promise.all([
+          request('/jogadores', {}, marker).catch(() => null),
+          request('/fichas', {}, marker).catch(() => null),
+        ])
+        if (playersRes) {
+          const data: { players: TablePlayer[] } = await playersRes.json()
+          tablePlayers = data.players
+        }
+        if (sheetsRes) {
+          const lib: SheetLibrary = await sheetsRes.json()
+          sheetSummaries = lib.sheets.map(s => ({ id: s.id, name: s.name, owner: s.owner }))
+        }
+      }
+    } catch {
+      // Erros transitórios serão atualizados no próximo ciclo de sincronização.
+    }
+  }
+
+  function openSheetDirectly(sheetId?: string) {
+    requestedSheetId = sheetId ?? null
+    activePanel = 'sheets'
+  }
+
+  function openItemsPanel(defaultTarget?: string) {
+    itemsTargetRef = defaultTarget ?? ''
+    activePanel = 'items'
+    if (!isMaster && itemsState.unreadCount > 0) {
+      void request('/itens/lidos', { method: 'POST' }, sessionMarker)
+        .then(() => role && refreshAuxData(role, sessionMarker))
+        .catch(() => undefined)
+    }
+  }
+
+  function dismissHandout(id: string) {
+    if (!dismissedHandouts.includes(id)) dismissedHandouts = [...dismissedHandouts, id]
+  }
+
+  let auxTick = 0
+
   function synchronize(): Promise<void> {
     if (pollInFlight) return pollInFlight
     if (!pollEnabled) return Promise.resolve()
@@ -240,7 +315,6 @@
           actionError = ''
           if (view.role !== 'mestre') {
             if (activePanel === 'settings') activePanel = null
-            if (activePanel === 'sheets' && view.rpg.system !== 'assimilacao') activePanel = null
             diceScope = 'public'
           }
           if (view.rpg.system === 'assimilacao') assimilation = true
@@ -248,16 +322,20 @@
         sessionMarker = marker
         role = view.role
         sessionName = view.name
+        playerRef = view.reference ?? ''
         table = view.table
         if (view.rpg.system !== 'assimilacao') {
           assimilation = false
           preparedDice = []
           ownRoll = undefined
-          if (view.role !== 'mestre' && activePanel === 'sheets') activePanel = null
           if (publicQueue.some(result => result.assimilation)) {
             publicQueue = publicQueue.filter(result => !result.assimilation)
           }
         }
+        if (initial || auxTick % 2 === 0) {
+          void refreshAuxData(view.role, marker)
+        }
+        auxTick++
         rpg = view.rpg
         if (faceTable.length === 0 && view.assimilationFaces) faceTable = view.assimilationFaces
         maxDice = view.maxDice
@@ -440,13 +518,22 @@
 
 {#if role && snapshot}
   <div class="vtt-shell">
-    <!-- Palco 3D persistente em tela cheia -->
+    <!-- Palco 3D persistente em tela cheia (Mestre: Criação/Mestre · Jogador: Modo Jogador ao vivo) -->
     <div class="stage-layer">
-      {#if isMaster}
-        <Board3D blocked={boardBlocked} marker={sessionMarker} {theme} {accent} system={activeSystem} />
-      {:else}
-        <Board3DPlayerStage blocked={boardBlocked} {theme} {accent} system={activeSystem} />
-      {/if}
+      <Board3D
+        {isMaster}
+        mode={isMaster ? boardMode : 'play'}
+        blocked={boardBlocked}
+        marker={sessionMarker}
+        {playerRef}
+        players={tablePlayers}
+        sheets={sheetSummaries}
+        {theme}
+        {accent}
+        system={activeSystem}
+        onOpenSheet={openSheetDirectly}
+        onOpenItems={openItemsPanel}
+      />
     </div>
 
     <!-- Barra flutuante superior -->
@@ -454,7 +541,24 @@
       <div class="brand-cluster">
         <h1>{table.toUpperCase()}</h1>
         <span class="badge system-badge">{activeSystem === 'assimilacao' ? 'Assimilação' : 'Genérico'}</span>
-        {#if isMaster}<span class="badge master-badge">Mestre</span>{/if}
+        {#if isMaster}
+          <div class="mode-switch" role="group" aria-label="Modo da Mesa 3D">
+            <button
+              type="button"
+              class="secondary mode-btn"
+              aria-pressed={boardMode === 'create'}
+              onclick={() => { boardMode = 'create' }}
+            >Criação</button>
+            <button
+              type="button"
+              class="secondary mode-btn"
+              aria-pressed={boardMode === 'play'}
+              onclick={() => { boardMode = 'play' }}
+            >Mestre</button>
+          </div>
+        {:else}
+          <span class="badge">Jogador</span>
+        {/if}
       </div>
 
       <nav class="hud-actions" aria-label="Ferramentas da mesa">
@@ -472,11 +576,23 @@
             type="button"
             class="secondary hud-btn"
             aria-pressed={activePanel === 'sheets'}
-            onclick={() => togglePanel('sheets')}
+            onclick={() => { requestedSheetId = null; togglePanel('sheets') }}
           >
             {isMaster ? 'Fichas' : 'Ficha'}
           </button>
         {/if}
+        <button
+          type="button"
+          class="secondary hud-btn"
+          aria-pressed={activePanel === 'items'}
+          onclick={() => {
+            if (activePanel === 'items') closePanel()
+            else openItemsPanel()
+          }}
+        >
+          {isMaster ? 'Itens & Pistas' : 'Mochila'}
+          {#if !isMaster && itemsState.unreadCount > 0}<span class="dot live" aria-hidden="true"></span>{/if}
+        </button>
         <button
           type="button"
           class="secondary hud-btn"
@@ -666,10 +782,63 @@
             <button type="button" class="secondary close-btn" aria-label="Fechar fichas" onclick={closePanel}>×</button>
           </div>
           <div class="drawer-body">
-            {#key rpg.system}
-              <Sheets settings={rpg} {isMaster} marker={sessionMarker} onprepare={prepareTest} />
+            {#key `${rpg.system}-${requestedSheetId ?? ''}`}
+              <Sheets
+                settings={rpg}
+                {isMaster}
+                marker={sessionMarker}
+                initialSheetId={requestedSheetId}
+                players={tablePlayers}
+                onprepare={prepareTest}
+                onsaved={() => role && refreshAuxData(role, sessionMarker)}
+              />
             {/key}
           </div>
+        </section>
+      </div>
+    {/if}
+
+    <!-- Gaveta lateral de Mochila / Itens & Pistas -->
+    {#if activePanel === 'items'}
+      <div class="drawer-host">
+        <button type="button" class="backdrop" aria-label="Fechar itens" onclick={closePanel}></button>
+        <section class="drawer-sheet" aria-label={isMaster ? 'Itens e Pistas da mesa' : 'Minha mochila'}>
+          <div class="overlay-top sticky-top">
+            <h2>{isMaster ? 'Itens & Pistas' : 'Minha mochila'}</h2>
+            <button type="button" class="secondary close-btn" aria-label="Fechar itens" onclick={closePanel}>×</button>
+          </div>
+          <div class="drawer-body">
+            <ItemsPanel
+              {isMaster}
+              marker={sessionMarker}
+              stateData={itemsState}
+              players={tablePlayers}
+              defaultTarget={itemsTargetRef}
+              onRefresh={() => role && refreshAuxData(role, sessionMarker)}
+            />
+          </div>
+        </section>
+      </div>
+    {/if}
+
+    <!-- Pista / Mapa exibida em tela cheia pelo Mestre para o Jogador -->
+    {#if activePlayerHandout}
+      <div class="overlay-host open">
+        <button type="button" class="backdrop" aria-label="Fechar pista" onclick={() => dismissHandout(activePlayerHandout.id)}></button>
+        <section class="overlay-card handout-card" aria-label={activePlayerHandout.title}>
+          <div class="overlay-top">
+            <div>
+              <span class="badge">Pista do Mestre</span>
+              <h2>{activePlayerHandout.title}</h2>
+            </div>
+            <button type="button" class="secondary close-btn" aria-label="Fechar pista" onclick={() => dismissHandout(activePlayerHandout.id)}>×</button>
+          </div>
+          {#if activePlayerHandout.imageId}
+            <img class="handout-img" src={imageURL(activePlayerHandout.imageId)} alt={activePlayerHandout.title} />
+          {/if}
+          {#if activePlayerHandout.text}
+            <p class="handout-text">{activePlayerHandout.text}</p>
+          {/if}
         </section>
       </div>
     {/if}
@@ -774,10 +943,47 @@
     color: var(--text);
     white-space: nowrap;
   }
-  .master-badge {
+  .mode-switch {
+    display: inline-flex;
+    align-items: center;
+    padding: .12rem;
+    border-radius: 999px;
+    background: var(--control);
+    border: 1px solid var(--line);
+    gap: .12rem;
+  }
+  .mode-btn {
+    min-height: 1.65rem;
+    padding: .12rem .58rem;
+    font-size: .74rem;
+    font-weight: 700;
+    border-radius: 999px;
+    border: 0;
+    background: transparent;
+  }
+  .mode-btn[aria-pressed='true'] {
     background: var(--accent);
     color: var(--on-accent);
-    border-color: transparent;
+  }
+  .handout-card {
+    width: min(44rem, 94vw);
+    max-height: 88dvh;
+    overflow: auto;
+    display: grid;
+    gap: .75rem;
+  }
+  .handout-img {
+    width: 100%;
+    max-height: 60dvh;
+    object-fit: contain;
+    border-radius: var(--radius-md);
+    background: var(--background);
+  }
+  .handout-text {
+    margin: 0;
+    font-size: .92rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
   }
   .hud-btn {
     min-height: 2rem;

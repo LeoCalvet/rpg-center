@@ -10,8 +10,110 @@ import (
 	"github.com/calvet/mesa-rpg/internal/mesa"
 )
 
-func (a *api) viewBoard3D(w http.ResponseWriter, _ *http.Request, session session) error {
+func (a *api) viewBoard3D(w http.ResponseWriter, r *http.Request, session session) error {
 	board, err := session.store.ViewBoard3D(session.Role)
+	if err != nil {
+		return err
+	}
+	if rawRev := r.URL.Query().Get("revision"); rawRev != "" {
+		if rev, err := strconv.ParseUint(rawRev, 10, 64); err == nil && rev == board.Revision {
+			w.WriteHeader(http.StatusNotModified)
+			return nil
+		}
+	}
+	writeJSON(w, http.StatusOK, board)
+	return nil
+}
+
+func (a *api) createBoard3DEntity(w http.ResponseWriter, r *http.Request, session session) error {
+	input, err := readLimitedJSON[mesa.Board3DEntityInput](w, r, 16<<10)
+	if err != nil {
+		return err
+	}
+	board, entity, err := session.store.CreateBoard3DEntity(session.Role, input)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Board  mesa.Board3D       `json:"board"`
+		Entity mesa.Board3DEntity `json:"entity"`
+	}{board, entity})
+	return nil
+}
+
+func (a *api) promoteBoard3DBlock(w http.ResponseWriter, r *http.Request, session session) error {
+	input, err := readJSON[struct {
+		Origin mesa.Board3DCell       `json:"origin"`
+		Name   string                 `json:"name"`
+		Kind   mesa.Board3DEntityKind `json:"kind"`
+	}](w, r)
+	if err != nil {
+		return err
+	}
+	board, entity, err := session.store.PromoteBoard3DBlock(session.Role, input.Origin, input.Name, input.Kind)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Board  mesa.Board3D       `json:"board"`
+		Entity mesa.Board3DEntity `json:"entity"`
+	}{board, entity})
+	return nil
+}
+
+func (a *api) updateBoard3DEntity(w http.ResponseWriter, r *http.Request, session session) error {
+	input, err := readLimitedJSON[mesa.Board3DEntityUpdate](w, r, 16<<10)
+	if err != nil {
+		return err
+	}
+	board, entity, err := session.store.UpdateBoard3DEntity(session.Role, r.PathValue("id"), input)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Board  mesa.Board3D       `json:"board"`
+		Entity mesa.Board3DEntity `json:"entity"`
+	}{board, entity})
+	return nil
+}
+
+func (a *api) moveBoard3DEntity(w http.ResponseWriter, r *http.Request, session session) error {
+	input, err := readJSON[mesa.Board3DEntityMove](w, r)
+	if err != nil {
+		return err
+	}
+	board, entity, err := session.store.MoveBoard3DEntity(session.Role, session.Reference, r.PathValue("id"), input)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Board  mesa.Board3D       `json:"board"`
+		Entity mesa.Board3DEntity `json:"entity"`
+	}{board, entity})
+	return nil
+}
+
+func (a *api) deleteBoard3DEntity(w http.ResponseWriter, r *http.Request, session session) error {
+	keepAsBlock := r.URL.Query().Get("manterBloco") == "1"
+	board, err := session.store.DeleteBoard3DEntity(session.Role, r.PathValue("id"), keepAsBlock)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, board)
+	return nil
+}
+
+func (a *api) changeBoard3DMovement(w http.ResponseWriter, r *http.Request, session session) error {
+	input, err := readJSON[struct {
+		Blocked *bool `json:"blocked"`
+	}](w, r)
+	if err != nil {
+		return err
+	}
+	if input.Blocked == nil {
+		return mesa.ErrInvalid
+	}
+	board, err := session.store.SetBoard3DMovementBlocked(session.Role, *input.Blocked)
 	if err != nil {
 		return err
 	}

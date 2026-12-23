@@ -60,7 +60,7 @@ func TestBoard3DModelLibrary(t *testing.T) {
 		}
 		request(t, client, server.URL, "POST", root+"/modelos", form.FormDataContentType(), &body, status)
 	}
-	send(player, "GET", "/biblioteca", "", http.StatusForbidden)
+	send(player, "GET", "/biblioteca", "", http.StatusOK)
 	if initial := catalog(); len(initial.Models) != 5 ||
 		!slices.ContainsFunc(initial.Models, func(model mesa.Board3DModel) bool { return model.ID == "parede-lateral" }) {
 		t.Fatalf("formas iniciais: %+v", initial.Models)
@@ -92,7 +92,7 @@ func TestBoard3DModelLibrary(t *testing.T) {
 	}
 
 	assetPath := "/modelos/" + model.ID + "/arquivo"
-	send(player, "GET", assetPath, "", http.StatusForbidden)
+	send(player, "GET", assetPath, "", http.StatusOK)
 	send(other, "GET", assetPath, "", http.StatusNotFound)
 	if downloaded := send(master, "GET", assetPath, "", http.StatusOK); !bytes.Equal(downloaded, valid) {
 		t.Fatal("o arquivo baixado não corresponde ao upload")
@@ -216,7 +216,7 @@ func TestBoard3DEditsArePrivateAndPersisted(t *testing.T) {
 
 	request(t, player, server.URL, "GET", path, "", nil, http.StatusUnauthorized)
 	login(t, player, server.URL, playerCode, "Nina", http.StatusNoContent)
-	request(t, player, server.URL, "GET", path, "", nil, http.StatusForbidden)
+	request(t, player, server.URL, "GET", path, "", nil, http.StatusOK)
 	request(t, player, server.URL, "POST", path, "application/json", strings.NewReader(add), http.StatusForbidden)
 	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
 	login(t, other, server.URL, otherCode, "", http.StatusNoContent)
@@ -350,7 +350,9 @@ func TestBoard3DAIModelsFolderDiscoversMultiBlockModelsLive(t *testing.T) {
 	}
 
 	assetPath := "/api/mesa-3d/modelos/" + model.ID + "/arquivo"
-	request(t, player, server.URL, "GET", assetPath, "", nil, http.StatusForbidden)
+	if got := request(t, player, server.URL, "GET", assetPath, "", nil, http.StatusOK); !bytes.Equal(got, valid) {
+		t.Fatal("jogador deveria carregar o modelo IA da própria mesa")
+	}
 	if got := request(t, master, server.URL, "GET", assetPath, "", nil, http.StatusOK); !bytes.Equal(got, valid) {
 		t.Fatal("conteúdo do modelo IA difere do arquivo salvo")
 	}

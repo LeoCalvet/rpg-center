@@ -8,8 +8,8 @@ import {
   maxBoard3DBatchItems, sameBoard3DCell,
 } from './board3d-blocks'
 import type {
-  Board3D, Board3DBatchItem, Board3DBlock, Board3DCell, Board3DEdit, Board3DPointer,
-  Board3DRotation,
+  Board3D, Board3DBatchItem, Board3DBlock, Board3DCell, Board3DEdit, Board3DEntity,
+  Board3DPointer, Board3DRotation,
 } from './board3d-blocks'
 import { createBoard3DModels } from './board3d-models'
 import type { Board3DModelMeta } from './board3d-models'
@@ -36,6 +36,15 @@ export type Board3DSelection = {
   locked: boolean
 }
 
+export type Board3DMode = 'create' | 'play'
+export type Board3DPlayTool = 'select' | 'move' | 'promote' | 'spawn'
+export type Board3DMovePreview = {
+  from: Board3DCell
+  to: Board3DCell
+  distance: number
+  valid: boolean
+}
+
 export type Board3DEditorState = {
   pointerLocked: boolean
   sprinting: boolean
@@ -45,6 +54,7 @@ export type Board3DEditorState = {
   manualPitchX: number
   manualTiltZ: number
   previewRotation: Board3DRotation
+  movePreview: Board3DMovePreview | null
 }
 
 export type Board3DPickedBlock = {
@@ -99,6 +109,7 @@ export function createBoard3DScene(
     canNavigate,
     canEdit,
     usePointerLock = true,
+    initialMode = 'create',
     onEdit,
     onError,
     onState,
@@ -107,10 +118,16 @@ export function createBoard3DScene(
     onWheelSlot,
     onSelectSlot,
     onToggleInventory,
+    onSelectEntity,
+    onMoveEntity,
+    onPromoteBlock,
+    onSpawnEntity,
+    onCancelPlayTool,
   }: {
     canNavigate: () => boolean
     canEdit: () => boolean
     usePointerLock?: boolean
+    initialMode?: Board3DMode
     onEdit: (edit: Board3DEdit) => void | Promise<void>
     onError: (message: string) => void
     onState: (state: Board3DEditorState) => void
@@ -119,6 +136,11 @@ export function createBoard3DScene(
     onWheelSlot?: (delta: 1 | -1) => void
     onSelectSlot?: (index: number) => void
     onToggleInventory?: () => void
+    onSelectEntity?: (entity: Board3DEntity | null, sceneryBlock?: Board3DBlock) => void
+    onMoveEntity?: (entityId: string, destination: Board3DCell, rotation?: Board3DRotation) => void | Promise<void>
+    onPromoteBlock?: (block: Board3DBlock) => void | Promise<void>
+    onSpawnEntity?: (destination: Board3DCell, rotation?: Board3DRotation) => void | Promise<void>
+    onCancelPlayTool?: () => void
   },
 ) {
   const renderer = new WebGLRenderer({ antialias: true })
@@ -236,6 +258,76 @@ export function createBoard3DScene(
   let pointerLocked = false
   let sprinting = false
   let lastWDownAt = 0
+  let currentMode: Board3DMode = initialMode
+  let playTool: Board3DPlayTool = 'select'
+  let selectedEntityId: string | null = null
+  let movingEntityId: string | null = null
+  let spawnModelId = ''
+  let spawnColor = '#58a846'
+  let playYawSteps = 0
+  let currentCells: Board3DBlock[] = board.cells
+  let currentEntities: Board3DEntity[] = board.entities ?? []
+  let movePreview: Board3DMovePreview | null = null
+  let orbitDragging = false
+  let lastDragX = 0
+  let lastDragY = 0
+
+  const entityMarkersGroup = new Group()
+  const entityMarkerUnit = new EdgesGeometry(new BoxGeometry(1, 1, 1))
+  const entityMarkerMaterials = new Map<string, LineBasicMaterial>([
+    ['jogador', new LineBasicMaterial({ color: '#22c55e', transparent: true, opacity: 0.9 })],
+    ['criatura', new LineBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0.9 })],
+    ['objeto', new LineBasicMaterial({ color: '#06b6d4', transparent: true, opacity: 0.9 })],
+    ['hidden', new LineBasicMaterial({ color: '#a855f7', transparent: true, opacity: 0.85 })],
+    ['selected', new LineBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 1 })],
+  ])
+  const selectedEntityWire = new LineSegments(entityMarkerUnit, entityMarkerMaterials.get('selected')!)
+  selectedEntityWire.visible = false
+  scene.add(entityMarkersGroup, selectedEntityWire)
+
+  function syncEntityMarkers() {
+    entityMarkersGroup.clear()
+    selectedEntityWire.visible = false
+    for (const entity of currentEntities) {
+      const ext = blocks.extentOf(entity)
+      const key = entity.hidden ? 'hidden' : entity.kind
+      const mat = entityMarkerMaterials.get(key) ?? entityMarkerMaterials.get('objeto')!
+      const ring = new LineSegments(entityMarkerUnit, mat)
+      ring.position.set(
+        entity.x + (ext.x - 1) / 2,
+        entity.y - 0.46,
+        entity.z + (ext.z - 1) / 2,
+      )
+      ring.scale.set(ext.x + 0.08, 0.06, ext.z + 0.08)
+      entityMarkersGroup.add(ring)
+
+      if (entity.id === selectedEntityId) {
+        selectedEntityWire.position.set(
+          entity.x + (ext.x - 1) / 2,
+          entity.y + (ext.y - 1) / 2,
+          entity.z + (ext.z - 1) / 2,
+        )
+        selectedEntityWire.scale.set(ext.x + 0.07, ext.y + 0.07, ext.z + 0.07)
+        selectedEntityWire.visible = true
+      }
+    }
+    requestRender()
+  }
+
+  function syncBlocksAndModels() {
+    const entityAsBlocks: Board3DBlock[] = currentEntities.map(e => ({
+      x: e.x,
+      y: e.y,
+      z: e.z,
+      modelId: e.modelId || undefined,
+      rotation: e.rotation,
+      color: e.color,
+    }))
+    blocks.setCells(currentCells, currentEntities)
+    models.setCells([...currentCells, ...entityAsBlocks])
+    syncEntityMarkers()
+  }
+
   let selectedModel = ''
   let selectedColor = '#58a846'
   const catalogMeta = new Map<string, Board3DModelMeta>()
@@ -306,6 +398,7 @@ export function createBoard3DScene(
       manualPitchX,
       manualTiltZ,
       previewRotation: { ...previewRotation },
+      movePreview: movePreview ? { ...movePreview } : null,
     })
   }
 
@@ -434,9 +527,146 @@ export function createBoard3DScene(
     })
   }
 
+  function resolvePlayPlacement(ptr: Board3DPointer, modelId: string, rotation: Board3DRotation, ignoreEntityId?: string) {
+    const ext = modelId
+      ? board3DBlockExtent(catalogMeta.get(modelId)?.size, rotation)
+      : { x: 1, y: 1, z: 1 }
+    const hit = blocks.pick(camera, ptr)
+    let dest: Board3DCell | undefined
+    if (hit) {
+      dest = {
+        x: hit.normal.x > 0
+          ? hit.cell.x + 1
+          : hit.normal.x < 0
+            ? hit.cell.x - ext.x
+            : hit.cell.x - Math.floor((ext.x - 1) / 2),
+        y: hit.normal.y > 0
+          ? hit.cell.y + 1
+          : hit.normal.y < 0
+            ? hit.cell.y - ext.y
+            : hit.cell.y,
+        z: hit.normal.z > 0
+          ? hit.cell.z + 1
+          : hit.normal.z < 0
+            ? hit.cell.z - ext.z
+            : hit.cell.z - Math.floor((ext.z - 1) / 2),
+      }
+    } else {
+      camera.getWorldDirection(lookVec)
+      const planeCell = blocks.pickPlane(camera, ptr, board.anchor.y, {
+        x: Math.round(camera.position.x + lookVec.x * 10),
+        y: board.anchor.y,
+        z: Math.round(camera.position.z + lookVec.z * 10),
+      })
+      if (planeCell) {
+        dest = {
+          x: planeCell.x - Math.floor((ext.x - 1) / 2),
+          y: planeCell.y,
+          z: planeCell.z - Math.floor((ext.z - 1) / 2),
+        }
+      }
+    }
+    if (!dest) return
+    const valid = blocks.isBoxFree(dest, ext, ignoreEntityId)
+    return { dest, ext, valid }
+  }
+
+  function setMovePreviewState(next: Board3DMovePreview | null) {
+    const same = (!movePreview && !next) || (
+      Boolean(movePreview && next) &&
+      sameBoard3DCell(movePreview!.to, next!.to) &&
+      movePreview!.valid === next!.valid &&
+      movePreview!.distance === next!.distance
+    )
+    if (same) return
+    movePreview = next
+    emitState()
+  }
+
   function updateHoverVisuals() {
     hoverDirty = false
     const ptr = activePointer()
+    if (currentMode === 'play') {
+      selectionBoxGroup.visible = false
+      if (!ptr || !canNavigate()) {
+        blocks.outline.visible = false
+        models.setGhost()
+        setMovePreviewState(null)
+        return
+      }
+      if (playTool === 'move' && movingEntityId) {
+        const entity = currentEntities.find(e => e.id === movingEntityId)
+        if (!entity) {
+          blocks.outline.visible = false
+          models.setGhost()
+          setMovePreviewState(null)
+          return
+        }
+        const rot: Board3DRotation = {
+          x: entity.rotation?.x ?? 0,
+          y: ((entity.rotation?.y ?? 0) + playYawSteps) % 8,
+          z: entity.rotation?.z ?? 0,
+        }
+        const placed = resolvePlayPlacement(ptr, entity.modelId, rot, entity.id)
+        if (!placed) {
+          blocks.outline.visible = false
+          models.setGhost()
+          setMovePreviewState(null)
+          return
+        }
+        const distance = Math.round(Math.hypot(placed.dest.x - entity.x, placed.dest.z - entity.z) * 10) / 10
+        setMovePreviewState({ from: { x: entity.x, y: entity.y, z: entity.z }, to: placed.dest, distance, valid: placed.valid })
+        blocks.setOutline(placed.dest, placed.ext)
+        if (placed.valid) {
+          models.setGhost(placed.dest, entity.modelId, rot, entity.color || '#22c55e')
+        } else {
+          models.setGhost()
+        }
+        return
+      }
+
+      setMovePreviewState(null)
+
+      if (playTool === 'spawn') {
+        const rot: Board3DRotation = { x: 0, y: playYawSteps % 8, z: 0 }
+        const placed = resolvePlayPlacement(ptr, spawnModelId, rot)
+        if (!placed) {
+          blocks.outline.visible = false
+          models.setGhost()
+          return
+        }
+        blocks.setOutline(placed.dest, placed.ext)
+        if (placed.valid) {
+          models.setGhost(placed.dest, spawnModelId, rot, spawnColor || highlightColor)
+        } else {
+          models.setGhost()
+        }
+        return
+      }
+
+      models.setGhost()
+      const hit = blocks.pick(camera, ptr)
+      if (!hit) {
+        blocks.outline.visible = false
+        return
+      }
+      if (playTool === 'promote') {
+        if (hit.entity || sameBoard3DCell(hit.block, board.anchor)) {
+          blocks.outline.visible = false
+          return
+        }
+        blocks.setOutline(hit.block, blocks.extentOf(hit.block))
+        return
+      }
+      if (hit.entity) {
+        blocks.setOutline(hit.entity, blocks.extentOf(hit.entity))
+      } else {
+        blocks.outline.visible = false
+      }
+      return
+    }
+
+    setMovePreviewState(null)
     if (!ptr || !canEdit()) {
       blocks.outline.visible = false
       models.setGhost()
@@ -662,6 +892,59 @@ export function createBoard3DScene(
     for (const [id, meta] of entries) catalogMeta.set(id, meta)
     blocks.setCatalogSizes(entries)
     models.setCatalog(entries)
+    syncEntityMarkers()
+    markHoverDirty()
+  }
+
+  function setMode(next: Board3DMode) {
+    if (currentMode === next) return
+    currentMode = next
+    orbitDragging = false
+    if (next === 'play') {
+      exitLock()
+      selectionMode = false
+      selStart = undefined
+      selEnd = undefined
+      selHovered = undefined
+      syncSelectionVisual()
+    } else {
+      playTool = 'select'
+      movingEntityId = null
+      setMovePreviewState(null)
+    }
+    emitState()
+    markHoverDirty()
+  }
+
+  function setPlayTool(tool: Board3DPlayTool, opts?: { entityId?: string; modelId?: string; color?: string }) {
+    playTool = tool
+    playYawSteps = 0
+    movingEntityId = tool === 'move' ? (opts?.entityId ?? selectedEntityId) : null
+    if (tool === 'spawn') {
+      spawnModelId = opts?.modelId ?? ''
+      spawnColor = opts?.color ?? '#58a846'
+    }
+    if (tool !== 'move') setMovePreviewState(null)
+    markHoverDirty()
+  }
+
+  function setSelectedEntity(id: string | null) {
+    selectedEntityId = id
+    syncEntityMarkers()
+  }
+
+  function focusEntity(entity: Board3DEntity) {
+    const ext = blocks.extentOf(entity)
+    const cx = entity.x + (ext.x - 1) / 2
+    const cy = entity.y + (ext.y - 1) / 2
+    const cz = entity.z + (ext.z - 1) / 2
+    const dist = Math.max(8, Math.max(ext.x, ext.y, ext.z) * 2.8)
+    camera.position.set(cx - dist * 0.65, cy + dist * 0.65, cz + dist * 0.72)
+    camera.lookAt(cx, cy, cz)
+    yaw = camera.rotation.y
+    pitch = MathUtils.clamp(camera.rotation.x, -maxPitch, maxPitch)
+    camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    syncLightAndGrid()
     markHoverDirty()
   }
 
@@ -709,6 +992,62 @@ export function createBoard3DScene(
     if (contextLost || !canNavigate()) return
     canvas.focus({ preventScroll: true })
     updatePointer(event)
+
+    // Modo Jogo (Mestre em sessão ou Jogador): sem Pointer Lock; botão direito gira câmera, esquerdo interage com entidades.
+    if (currentMode === 'play') {
+      if (event.button === 2 || (event.button === 0 && event.altKey)) {
+        event.preventDefault()
+        orbitDragging = true
+        lastDragX = event.clientX
+        lastDragY = event.clientY
+        canvas.setPointerCapture?.(event.pointerId)
+        return
+      }
+      if (event.button !== 0) return
+      const ptr = activePointer()
+      if (!ptr) return
+      event.preventDefault()
+
+      if (playTool === 'move' && movingEntityId) {
+        const entity = currentEntities.find(e => e.id === movingEntityId)
+        if (!entity) return
+        const rot: Board3DRotation = {
+          x: entity.rotation?.x ?? 0,
+          y: ((entity.rotation?.y ?? 0) + playYawSteps) % 8,
+          z: entity.rotation?.z ?? 0,
+        }
+        const placed = resolvePlayPlacement(ptr, entity.modelId, rot, entity.id)
+        if (placed?.valid) {
+          onMoveEntity?.(entity.id, placed.dest, playYawSteps ? rot : entity.rotation)
+        }
+        return
+      }
+      if (playTool === 'spawn') {
+        const rot: Board3DRotation = { x: 0, y: playYawSteps % 8, z: 0 }
+        const placed = resolvePlayPlacement(ptr, spawnModelId, rot)
+        if (placed?.valid) {
+          onSpawnEntity?.(placed.dest, playYawSteps ? rot : undefined)
+        }
+        return
+      }
+      const hit = blocks.pick(camera, ptr)
+      if (playTool === 'promote') {
+        if (hit && !hit.entity && !sameBoard3DCell(hit.block, board.anchor)) {
+          onPromoteBlock?.(hit.block)
+        }
+        return
+      }
+      if (hit?.entity) {
+        selectedEntityId = hit.entity.id
+        syncEntityMarkers()
+        onSelectEntity?.(hit.entity)
+      } else {
+        selectedEntityId = null
+        syncEntityMarkers()
+        onSelectEntity?.(null, hit?.block)
+      }
+      return
+    }
 
     // No navegador, o primeiro clique no cenário trava o mouse na mira (estilo Minecraft) sem disparar bloco por acidente.
     if (usePointerLock && !pointerLocked && typeof canvas.requestPointerLock === 'function') {
@@ -775,6 +1114,10 @@ export function createBoard3DScene(
     }
   }, options)
 
+  window.addEventListener('pointerup', () => {
+    orbitDragging = false
+  }, options)
+
   window.addEventListener('mousemove', (event) => {
     if (!pointerLocked || contextLost || !canNavigate()) return
     // Proteção contra salto inicial do movementX/Y em alguns drivers no Firefox ao ativar Pointer Lock.
@@ -788,6 +1131,18 @@ export function createBoard3DScene(
 
   canvas.addEventListener('pointermove', (event) => {
     if (pointerLocked) return
+    if (orbitDragging && currentMode === 'play' && canNavigate()) {
+      const dx = event.clientX - lastDragX
+      const dy = event.clientY - lastDragY
+      lastDragX = event.clientX
+      lastDragY = event.clientY
+      yaw -= dx * lookSensitivity * 1.4
+      pitch = MathUtils.clamp(pitch - dy * lookSensitivity * 1.4, -maxPitch, maxPitch)
+      camera.rotation.set(pitch, yaw, 0, 'YXZ')
+      syncLightAndGrid()
+      markHoverDirty()
+      return
+    }
     updatePointer(event)
     markHoverDirty()
   }, options)
@@ -801,7 +1156,7 @@ export function createBoard3DScene(
   canvas.addEventListener('wheel', (event) => {
     if (contextLost || !canNavigate()) return
     event.preventDefault()
-    if (pointerLocked || !usePointerLock) {
+    if (currentMode === 'create' && (pointerLocked || !usePointerLock)) {
       if (event.deltaY !== 0) onWheelSlot?.(event.deltaY > 0 ? 1 : -1)
       return
     }
@@ -820,6 +1175,45 @@ export function createBoard3DScene(
   window.addEventListener('keydown', (event) => {
     if (contextLost || event.metaKey || event.ctrlKey || event.altKey) return
     if (isEditableTarget(event.target)) return
+
+    if (currentMode === 'play') {
+      if (!canNavigate()) return
+      if (event.code === 'Escape') {
+        if (playTool !== 'select') {
+          event.preventDefault()
+          setPlayTool('select')
+          onCancelPlayTool?.()
+        } else if (selectedEntityId) {
+          event.preventDefault()
+          selectedEntityId = null
+          syncEntityMarkers()
+          onSelectEntity?.(null)
+        }
+        return
+      }
+      if (event.code === 'KeyR' && !event.repeat && (playTool === 'move' || playTool === 'spawn')) {
+        event.preventDefault()
+        playYawSteps = (playYawSteps + 2) % 8
+        markHoverDirty()
+        return
+      }
+      if (!flightKeys.has(event.code)) return
+      if (event.code === 'Space' && isButtonLikeTarget(event.target)) return
+      event.preventDefault()
+      if (event.code === 'KeyW' && !event.repeat) {
+        const now = performance.now()
+        if (now - lastWDownAt <= doubleTapMs) {
+          sprinting = true
+          emitState()
+        }
+        lastWDownAt = now
+      }
+      if (!event.repeat) {
+        pressed.add(event.code)
+        scheduleFrame()
+      }
+      return
+    }
 
     if (event.code === 'KeyE' && !event.repeat) {
       event.preventDefault()
@@ -966,8 +1360,15 @@ export function createBoard3DScene(
   resize.observe(viewport)
 
   function setCells(cells: Board3DBlock[]) {
-    blocks.setCells(cells)
-    models.setCells(cells)
+    currentCells = cells
+    syncBlocksAndModels()
+    markHoverDirty()
+  }
+
+  function setBoardState(cells: Board3DBlock[], entities: Board3DEntity[]) {
+    currentCells = cells
+    currentEntities = entities
+    syncBlocksAndModels()
     markHoverDirty()
   }
 
@@ -981,6 +1382,9 @@ export function createBoard3DScene(
       grid.geometry.dispose()
       ;(Array.isArray(grid.material) ? grid.material : [grid.material]).forEach(mat => mat.dispose())
     }
+    entityMarkersGroup.clear()
+    entityMarkerUnit.dispose()
+    for (const mat of entityMarkerMaterials.values()) mat.dispose()
     selectionUnitBox.dispose()
     selectionFillMat.dispose()
     selectionWire.geometry.dispose()
@@ -993,7 +1397,7 @@ export function createBoard3DScene(
   }
 
   refreshColors()
-  models.setCells(board.cells)
+  syncBlocksAndModels()
   resizeTo(viewport.clientWidth, viewport.clientHeight)
   emitState()
 
@@ -1002,6 +1406,11 @@ export function createBoard3DScene(
     requestLock,
     exitLock,
     setCells,
+    setBoardState,
+    setMode,
+    setPlayTool,
+    setSelectedEntity,
+    focusEntity,
     setCatalog,
     setSelectedItem,
     setSelectionMode,

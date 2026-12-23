@@ -71,9 +71,12 @@ type board3DBlueprintOp struct {
 }
 
 type board3DBlueprint struct {
-	Anchor *Board3DCell         `json:"anchor,omitempty"`
-	Cells  []Board3DBlock       `json:"cells,omitempty"`
-	Ops    []board3DBlueprintOp `json:"ops,omitempty"`
+	Revision              uint64               `json:"revision,omitempty"`
+	Anchor                *Board3DCell         `json:"anchor,omitempty"`
+	Cells                 []Board3DBlock       `json:"cells,omitempty"`
+	Entities              []Board3DEntity      `json:"entities,omitempty"`
+	PlayerMovementBlocked bool                 `json:"playerMovementBlocked,omitempty"`
+	Ops                   []board3DBlueprintOp `json:"ops,omitempty"`
 }
 
 func (s *Store) ReplaceBoard3D(role Role, raw []byte) (Board3D, error) {
@@ -96,14 +99,18 @@ func (s *Store) ReplaceBoard3D(role Role, raw []byte) (Board3D, error) {
 	if err != nil {
 		return Board3D{}, err
 	}
-	data, err := json.Marshal(cells)
-	if err != nil {
+	path := s.board3DPath()
+	prev, _ := readBoard3D(path)
+	board := Board3D{
+		Revision:              prev.Revision,
+		Cells:                 cells,
+		Entities:              []Board3DEntity{},
+		PlayerMovementBlocked: prev.PlayerMovementBlocked,
+	}
+	if err := saveBoard3D(path, &board); err != nil {
 		return Board3D{}, err
 	}
-	if err := replaceFile(s.board3DPath(), data); err != nil {
-		return Board3D{}, err
-	}
-	return Board3D{Cells: cells}, nil
+	return board, nil
 }
 
 func parseBoard3DBlueprint(raw []byte) (board3DBlueprint, error) {

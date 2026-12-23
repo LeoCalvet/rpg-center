@@ -63,11 +63,19 @@ func board3DBlockExtent(size *Board3DSize, rotation *Board3DRotation) Board3DSiz
 	return ext
 }
 
-func (s *Store) board3DHasFootprintConflict(board Board3D, excludeIdx int, dest Board3DCell, modelID string, rotation *Board3DRotation) (bool, error) {
+func (s *Store) board3DHasFootprintConflict(board Board3D, excludeBlockIdx int, excludeEntityID string, dest Board3DCell, modelID string, rotation *Board3DRotation) (bool, error) {
 	needLibrary := modelID != ""
 	if !needLibrary {
 		for i, cell := range board.Cells {
-			if i != excludeIdx && cell.ModelID != "" {
+			if i != excludeBlockIdx && cell.ModelID != "" {
+				needLibrary = true
+				break
+			}
+		}
+	}
+	if !needLibrary {
+		for _, entity := range board.Entities {
+			if entity.ID != excludeEntityID && entity.ModelID != "" {
 				needLibrary = true
 				break
 			}
@@ -96,7 +104,21 @@ func (s *Store) board3DHasFootprintConflict(board Board3D, excludeIdx int, dest 
 	newMaxZ := dest.Z + newExt.Z - 1
 
 	for i, existing := range board.Cells {
-		if i == excludeIdx {
+		if i == excludeBlockIdx {
+			continue
+		}
+		ext := Board3DSize{X: 1, Y: 1, Z: 1}
+		if existing.ModelID != "" {
+			ext = board3DBlockExtent(sizes[existing.ModelID], existing.Rotation)
+		}
+		if dest.X <= existing.X+ext.X-1 && newMaxX >= existing.X &&
+			dest.Y <= existing.Y+ext.Y-1 && newMaxY >= existing.Y &&
+			dest.Z <= existing.Z+ext.Z-1 && newMaxZ >= existing.Z {
+			return true, nil
+		}
+	}
+	for _, existing := range board.Entities {
+		if existing.ID == excludeEntityID {
 			continue
 		}
 		ext := Board3DSize{X: 1, Y: 1, Z: 1}
@@ -136,8 +158,11 @@ func normalizeBoard3DColor(raw string) (string, bool) {
 }
 
 type Board3D struct {
-	Anchor Board3DCell    `json:"anchor"`
-	Cells  []Board3DBlock `json:"cells"`
+	Revision              uint64          `json:"revision"`
+	Anchor                Board3DCell     `json:"anchor"`
+	Cells                 []Board3DBlock  `json:"cells"`
+	Entities              []Board3DEntity `json:"entities"`
+	PlayerMovementBlocked bool            `json:"playerMovementBlocked,omitempty"`
 }
 
 type Board3DBatchItem struct {
@@ -166,12 +191,16 @@ func (cell Board3DCell) representable() bool {
 }
 
 func (s *Store) ViewBoard3D(role Role) (Board3D, error) {
-	if role != RoleMaster {
+	if role != RoleMaster && role != RolePlayer {
 		return Board3D{}, ErrForbidden
 	}
 	s.board3DMu.Lock()
 	defer s.board3DMu.Unlock()
-	return readBoard3D(s.board3DPath())
+	board, err := readBoard3D(s.board3DPath())
+	if err != nil {
+		return Board3D{}, err
+	}
+	return filterBoard3DForRole(board, role), nil
 }
 
 func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
@@ -193,11 +222,7 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		if err := s.applyBoard3DBatch(&board, edit.Items); err != nil {
 			return Board3D{}, err
 		}
-		data, err := json.Marshal(board.Cells)
-		if err != nil {
-			return Board3D{}, err
-		}
-		if err := replaceFile(path, data); err != nil {
+		if err := saveBoard3D(path, &board); err != nil {
 			return Board3D{}, err
 		}
 		return board, nil
@@ -215,7 +240,7 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		if board.Cells[index].ModelID == "" || edit.Rotation == nil || !edit.Rotation.valid() {
 			return Board3D{}, ErrInvalid
 		}
-		conflict, err := s.board3DHasFootprintConflict(board, index, origin, board.Cells[index].ModelID, edit.Rotation)
+		conflict, err := s.board3DHasFootprintConflict(board, index, "", origin, board.Cells[index].ModelID, edit.Rotation)
 		if err != nil {
 			return Board3D{}, err
 		}
@@ -242,7 +267,7 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		if err != nil {
 			return Board3D{}, err
 		}
-		conflict, err := s.board3DHasFootprintConflict(board, -1, origin, edit.ModelID, rotation)
+		conflict, err := s.board3DHasFootprintConflict(board, -1, "", origin, edit.ModelID, rotation)
 		if err != nil {
 			return Board3D{}, err
 		}
@@ -269,7 +294,7 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		if err != nil {
 			return Board3D{}, err
 		}
-		conflict, err := s.board3DHasFootprintConflict(board, -1, destination, edit.ModelID, rotation)
+		conflict, err := s.board3DHasFootprintConflict(board, -1, "", destination, edit.ModelID, rotation)
 		if err != nil {
 			return Board3D{}, err
 		}
@@ -280,11 +305,7 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 	default:
 		return Board3D{}, ErrInvalid
 	}
-	data, err := json.Marshal(board.Cells)
-	if err != nil {
-		return Board3D{}, err
-	}
-	if err := replaceFile(path, data); err != nil {
+	if err := saveBoard3D(path, &board); err != nil {
 		return Board3D{}, err
 	}
 	return board, nil
@@ -419,8 +440,21 @@ func (board Board3D) blockIndex(cell Board3DCell) int {
 	return slices.IndexFunc(board.Cells, func(block Board3DBlock) bool { return block.Board3DCell == cell })
 }
 
+func saveBoard3D(path string, board *Board3D) error {
+	board.Revision++
+	if board.Entities == nil {
+		board.Entities = []Board3DEntity{}
+	}
+	data, err := json.Marshal(board)
+	if err != nil {
+		return err
+	}
+	return replaceFile(path, data)
+}
+
 func readBoard3D(path string) (Board3D, error) {
 	var board Board3D // The cell at (0, 0, 0) is reserved as the anchor.
+	board.Entities = []Board3DEntity{}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		board.Cells = make([]Board3DBlock, 0, board3DBaseSize*board3DBaseSize)
@@ -434,8 +468,22 @@ func readBoard3D(path string) (Board3D, error) {
 	if err != nil {
 		return Board3D{}, err
 	}
-	if err := json.Unmarshal(data, &board.Cells); err != nil {
-		return Board3D{}, fmt.Errorf("ler cenário 3D: %w", err)
+	// Compatibilidade com mesa-3d.json legado salvo como array direto de células.
+	trimmed := data
+	for len(trimmed) > 0 && (trimmed[0] == ' ' || trimmed[0] == '\n' || trimmed[0] == '\r' || trimmed[0] == '\t') {
+		trimmed = trimmed[1:]
+	}
+	if len(trimmed) > 0 && trimmed[0] == '[' {
+		if err := json.Unmarshal(trimmed, &board.Cells); err != nil {
+			return Board3D{}, fmt.Errorf("ler cenário 3D: %w", err)
+		}
+	} else {
+		if err := json.Unmarshal(trimmed, &board); err != nil {
+			return Board3D{}, fmt.Errorf("ler cenário 3D: %w", err)
+		}
+		if board.Entities == nil {
+			board.Entities = []Board3DEntity{}
+		}
 	}
 	if anchor := board.blockIndex(board.Anchor); anchor < 0 || board.Cells[anchor].ModelID != "" {
 		return Board3D{}, errors.New("cenário 3D sem o cubo da origem")

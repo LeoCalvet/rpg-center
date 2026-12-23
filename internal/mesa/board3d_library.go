@@ -34,7 +34,7 @@ type Board3DLibrary struct {
 }
 
 func (s *Store) ViewBoard3DLibrary(role Role) (Board3DLibrary, error) {
-	if role != RoleMaster {
+	if role != RoleMaster && role != RolePlayer {
 		return Board3DLibrary{}, ErrForbidden
 	}
 	s.board3DMu.Lock()
@@ -170,7 +170,7 @@ func (s *Store) OpenBoard3DModel(role Role, id string) (*os.File, error) {
 	if !localModelID(id) {
 		return nil, ErrNotFound
 	}
-	if role != RoleMaster {
+	if role != RoleMaster && role != RolePlayer {
 		return nil, ErrForbidden
 	}
 	s.board3DMu.Lock()

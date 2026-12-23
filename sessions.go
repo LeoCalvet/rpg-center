@@ -106,6 +106,19 @@ func (s *sessions) remove(r *http.Request, marker string) error {
 	return nil
 }
 
+func (s *sessions) activePlayers(table string) map[string]string {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	online := make(map[string]string)
+	for _, current := range s.active {
+		if current.Table == table && current.Role == mesa.RolePlayer && now.Before(current.expires) {
+			online[current.Reference] = current.name
+		}
+	}
+	return online
+}
+
 func sessionCookie(value string, maxAge int) *http.Cookie {
 	return &http.Cookie{
 		Name: cookieName, Value: value, Path: "/", MaxAge: maxAge,

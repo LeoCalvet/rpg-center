@@ -14,7 +14,35 @@ export const board3DInteractionReach = 96
 export const maxBoard3DBatchItems = 4096
 
 export type Board3DBlock = Board3DCell & { modelId?: string; rotation?: Board3DRotation; color?: string }
-export type Board3D = { anchor: Board3DCell; cells: Board3DBlock[] }
+export type Board3DEntityKind = 'criatura' | 'jogador' | 'objeto'
+
+export type Board3DEntity = {
+  id: string
+  name: string
+  kind: Board3DEntityKind
+  modelId: string
+  x: number
+  y: number
+  z: number
+  rotation?: Board3DRotation
+  color?: string
+  owner?: string
+  sheetId?: string
+  hp?: number
+  maxHp?: number
+  locked?: boolean
+  hidden?: boolean
+  publicNotes?: string
+  privateNotes?: string
+}
+
+export type Board3D = {
+  revision?: number
+  anchor: Board3DCell
+  cells: Board3DBlock[]
+  entities?: Board3DEntity[]
+  playerMovementBlocked?: boolean
+}
 export type Board3DBatchItem = Board3DCell & {
   remove?: boolean
   modelId?: string
@@ -31,6 +59,7 @@ export type Board3DPointer = { x: number; y: number }
 
 export type Board3DPickHit = {
   block: Board3DBlock
+  entity?: Board3DEntity
   cell: Board3DCell
   normal: Board3DCell
   localY: number
@@ -322,8 +351,10 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
   object.add(outline)
 
   const occupied = new Map<string, Board3DBlock>()
+  const occupiedEntities = new Map<string, Board3DEntity>()
   const modelSizes = new Map<string, Board3DBlockSize>()
   let allCells: Board3DBlock[] = []
+  let allEntities: Board3DEntity[] = []
   let defaultColor = '#8c96a6'
   let cubesSignature: string[] = []
   let voxelMesh: Mesh | undefined
@@ -335,6 +366,7 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
 
   function rebuild(forceColors = false) {
     occupied.clear()
+    occupiedEntities.clear()
     const solidSet = new Set<string>()
     const nextCubes: Board3DBlock[] = []
     const signature: string[] = []
@@ -357,6 +389,32 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
         signature.push(`${key}|${block.color ?? ''}`)
       }
     }
+    for (const entity of allEntities) {
+      const ext = extentOf(entity)
+      const asBlock: Board3DBlock = {
+        x: entity.x,
+        y: entity.y,
+        z: entity.z,
+        modelId: entity.modelId || undefined,
+        rotation: entity.rotation,
+        color: entity.color,
+      }
+      for (let dx = 0; dx < ext.x; dx++) {
+        for (let dy = 0; dy < ext.y; dy++) {
+          for (let dz = 0; dz < ext.z; dz++) {
+            const cellKey = `${entity.x + dx},${entity.y + dy},${entity.z + dz}`
+            occupiedEntities.set(cellKey, entity)
+            occupied.set(cellKey, asBlock)
+          }
+        }
+      }
+      if (!entity.modelId) {
+        const key = board3DCellKey(entity)
+        solidSet.add(key)
+        nextCubes.push(asBlock)
+        signature.push(`e:${entity.id}:${key}|${entity.color ?? ''}`)
+      }
+    }
     if (!forceColors && signature.length === cubesSignature.length && signature.every((k, i) => k === cubesSignature[i])) {
       return
     }
@@ -374,8 +432,14 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
     object.add(voxelMesh)
   }
 
-  function setCells(next: Board3DBlock[]) {
+  function setCells(next: Board3DBlock[], entities?: Board3DEntity[]) {
     allCells = next
+    if (entities !== undefined) allEntities = entities
+    rebuild()
+  }
+
+  function setEntities(next: Board3DEntity[]) {
+    allEntities = next
     rebuild()
   }
 
@@ -401,11 +465,14 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
     outline.visible = true
   }
 
-  function isBoxFree(origin: Board3DCell, extent: Board3DBlockSize) {
+  function isBoxFree(origin: Board3DCell, extent: Board3DBlockSize, ignoreEntityId?: string) {
     for (let dx = 0; dx < extent.x; dx++) {
       for (let dy = 0; dy < extent.y; dy++) {
         for (let dz = 0; dz < extent.z; dz++) {
-          if (occupied.has(`${origin.x + dx},${origin.y + dy},${origin.z + dz}`)) return false
+          const cellKey = `${origin.x + dx},${origin.y + dy},${origin.z + dz}`
+          if (!occupied.has(cellKey)) continue
+          if (ignoreEntityId && occupiedEntities.get(cellKey)?.id === ignoreEntityId) continue
+          return false
         }
       }
     }
@@ -452,11 +519,18 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
           faceChosen = true
         }
       }
-      const block = occupied.get(board3DCellKey(cell))
+      const cellKey = board3DCellKey(cell)
+      const block = occupied.get(cellKey)
       if (block && distance >= minDistance) {
         const hitY = start.y + direction.y * distance
         const localY = Math.max(-0.5, Math.min(0.5, hitY - cell.y))
-        return { block, cell: { x: cell.x, y: cell.y, z: cell.z }, normal, localY }
+        return {
+          block,
+          entity: occupiedEntities.get(cellKey),
+          cell: { x: cell.x, y: cell.y, z: cell.z },
+          normal,
+          localY,
+        }
       }
     }
   }
@@ -507,6 +581,7 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
     }
     object.clear()
     occupied.clear()
+    occupiedEntities.clear()
     modelSizes.clear()
     unitBox.dispose()
     material.dispose()
@@ -530,6 +605,7 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
     setOutline,
     setCatalogSizes,
     setCells,
+    setEntities,
     setDefaultColor,
     hover,
     dispose,

@@ -29,8 +29,18 @@ func TestSheetsFollowSystemAndAccess(t *testing.T) {
 	if err := store.SetRPGSettings(RoleMaster, settings); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.GetSheet(RolePlayer, "lia", saved.ID); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("ficha do sistema inativo: %v", err)
+	if _, err := store.GetSheet(RolePlayer, "lia", saved.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("ficha do sistema inativo deveria estar isolada: %v", err)
+	}
+	genericSaved, err := store.SaveSheet(RolePlayer, "lia", "", Sheet{
+		Name:    "Lia Genérica",
+		Modules: []SheetModule{{Title: "Atributos", Fields: []SheetField{{Label: "Força", Text: "14"}}}},
+	})
+	if err != nil {
+		t.Fatalf("jogador deveria poder criar própria ficha no sistema genérico: %v", err)
+	}
+	if _, err := store.GetSheet(RolePlayer, "outro", genericSaved.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("jogador não deveria ler ficha genérica de outro jogador: %v", err)
 	}
 	if _, err := store.RollAssimilation([]DiceGroup{{Sides: 6, Count: 1}}, "Lia"); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("rolagem do sistema inativo: %v", err)

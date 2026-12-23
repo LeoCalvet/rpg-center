@@ -126,6 +126,8 @@ type tableState struct {
 	RPG          RPGSettings            `json:"rpg"`
 	Sheets       []Sheet                `json:"sheets,omitempty"`
 	SheetFolders map[RPGSystem][]Folder `json:"sheetFolders,omitempty"`
+	Items        []InventoryItem        `json:"items,omitempty"`
+	Handouts     []Handout              `json:"handouts,omitempty"`
 }
 
 type Store struct {

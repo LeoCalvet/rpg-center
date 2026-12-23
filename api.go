@@ -40,16 +40,32 @@ func newAPI(registry *mesa.Registry) http.Handler {
 	mux.HandleFunc("PATCH /api/sessao", a.authorized(false, a.changeName))
 	mux.HandleFunc("DELETE /api/sessao", a.logout)
 	mux.HandleFunc("GET /api/mesa", a.authorized(false, a.view))
-	mux.HandleFunc("GET /api/mesa-3d", a.authorized(true, a.viewBoard3D))
+	mux.HandleFunc("GET /api/jogadores", a.authorized(true, a.listPlayers))
+	mux.HandleFunc("GET /api/mesa-3d", a.authorized(false, a.viewBoard3D))
 	mux.HandleFunc("POST /api/mesa-3d", a.authorized(true, a.editBoard3D))
 	mux.HandleFunc("PUT /api/mesa-3d", a.authorized(true, a.replaceBoard3D))
-	mux.HandleFunc("GET /api/mesa-3d/biblioteca", a.authorized(true, viewBoard3DLibrary))
+	mux.HandleFunc("POST /api/mesa-3d/movimento", a.authorized(true, a.changeBoard3DMovement))
+	mux.HandleFunc("POST /api/mesa-3d/entidades", a.authorized(true, a.createBoard3DEntity))
+	mux.HandleFunc("POST /api/mesa-3d/entidades/promover", a.authorized(true, a.promoteBoard3DBlock))
+	mux.HandleFunc("PATCH /api/mesa-3d/entidades/{id}", a.authorized(true, a.updateBoard3DEntity))
+	mux.HandleFunc("POST /api/mesa-3d/entidades/{id}/mover", a.authorized(false, a.moveBoard3DEntity))
+	mux.HandleFunc("DELETE /api/mesa-3d/entidades/{id}", a.authorized(true, a.deleteBoard3DEntity))
+	mux.HandleFunc("GET /api/mesa-3d/biblioteca", a.authorized(false, viewBoard3DLibrary))
 	mux.HandleFunc("POST /api/mesa-3d/pastas", a.authorized(true, changeBoard3DFolder))
 	mux.HandleFunc("PATCH /api/mesa-3d/pastas/{id}", a.authorized(true, changeBoard3DFolder))
 	mux.HandleFunc("DELETE /api/mesa-3d/pastas/{id}", a.authorized(true, changeBoard3DFolder))
 	mux.HandleFunc("POST /api/mesa-3d/modelos", a.authorized(true, uploadBoard3DModel))
 	mux.HandleFunc("PATCH /api/mesa-3d/modelos/{id}", a.authorized(true, moveBoard3DModel))
-	mux.HandleFunc("GET /api/mesa-3d/modelos/{id}/arquivo", a.authorized(true, serveBoard3DModel))
+	mux.HandleFunc("GET /api/mesa-3d/modelos/{id}/arquivo", a.authorized(false, serveBoard3DModel))
+	mux.HandleFunc("GET /api/itens", a.authorized(false, a.listItems))
+	mux.HandleFunc("POST /api/itens", a.authorized(false, a.createItem))
+	mux.HandleFunc("PATCH /api/itens/{id}", a.authorized(false, a.updateItem))
+	mux.HandleFunc("DELETE /api/itens/{id}", a.authorized(false, a.deleteItem))
+	mux.HandleFunc("POST /api/itens/lidos", a.authorized(false, a.markItemsSeen))
+	mux.HandleFunc("POST /api/itens/imagem", a.authorized(false, a.uploadItemImage))
+	mux.HandleFunc("POST /api/pistas", a.authorized(true, a.createHandout))
+	mux.HandleFunc("PATCH /api/pistas/{id}", a.authorized(true, a.setHandoutActive))
+	mux.HandleFunc("DELETE /api/pistas/{id}", a.authorized(true, a.deleteHandout))
 	mux.HandleFunc("GET /api/chamada", a.authorized(false, a.joinCall))
 	mux.HandleFunc("GET /api/laser", a.authorized(false, a.joinLaser))
 	mux.HandleFunc("PUT /api/sistema", a.authorized(true, a.saveRPGSettings))
@@ -233,13 +249,14 @@ func (a *api) view(w http.ResponseWriter, r *http.Request, session session) erro
 		private = &privateHistory{cursor, session.privateRolls[min(afterPrivate, cursor):]}
 	}
 	writeJSON(w, http.StatusOK, struct {
-		Role    mesa.Role `json:"role"`
-		Name    string    `json:"name"`
-		Table   string    `json:"table"`
-		MaxDice int       `json:"maxDice"`
+		Role      mesa.Role `json:"role"`
+		Name      string    `json:"name"`
+		Reference string    `json:"reference"`
+		Table     string    `json:"table"`
+		MaxDice   int       `json:"maxDice"`
 		mesa.View
 		Private *privateHistory `json:"private,omitempty"`
-	}{Role: session.Role, Name: session.name, Table: session.Table, MaxDice: mesa.MaxDice, View: view, Private: private})
+	}{Role: session.Role, Name: session.name, Reference: session.Reference, Table: session.Table, MaxDice: mesa.MaxDice, View: view, Private: private})
 	return nil
 }
 

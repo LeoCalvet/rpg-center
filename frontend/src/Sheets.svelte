@@ -3,13 +3,16 @@
   import { errorText, request, sendJSON } from './api'
   import CharacterSheet from './CharacterSheet.svelte'
   import GenericSheet from './GenericSheet.svelte'
-  import type { Character, CharacterRules, DiceGroup, RPGSettings, Sheet, SheetLibrary } from './types'
+  import type { Character, CharacterRules, DiceGroup, RPGSettings, Sheet, SheetLibrary, TablePlayer } from './types'
 
-  let { isMaster, settings, marker, onprepare }: {
+  let { isMaster, settings, marker, initialSheetId = null, players = [], onprepare, onsaved }: {
     isMaster: boolean
     settings: RPGSettings
     marker: string | null
+    initialSheetId?: string | null
+    players?: TablePlayer[]
     onprepare: (dice: DiceGroup[]) => void
+    onsaved?: () => void
   } = $props()
 
   let library = $state.raw<SheetLibrary>()
@@ -78,8 +81,12 @@
       if (settings.system === 'assimilacao') {
         rules = await (await request('/fichas/regras', {}, marker)).json()
       }
-      const first = library?.sheets[0]
-      if (!isMaster && first) await open(first.id)
+      if (initialSheetId && library?.sheets.some(s => s.id === initialSheetId)) {
+        await open(initialSheetId)
+      } else {
+        const first = library?.sheets[0]
+        if (!isMaster && first) await open(first.id)
+      }
     })
   })
 
@@ -105,6 +112,7 @@
         if (portraitInput) portraitInput.value = ''
       }
       status = finalize ? 'Ficha concluída.' : 'Ficha salva.'
+      onsaved?.()
     })
   }
 
@@ -158,6 +166,16 @@
               <label>Pasta
                 <select bind:value={sheet.folderId}>{#each library.folders as folder}<option value={folder.id}>{folder.name}</option>{/each}</select>
               </label>
+              {#if players.length}
+                <label>Dono (Jogador)
+                  <select bind:value={sheet.owner}>
+                    <option value="">Ficha do Mestre / NPC</option>
+                    {#each players as p (p.reference)}
+                      <option value={p.reference}>{p.name} ({p.reference})</option>
+                    {/each}
+                  </select>
+                </label>
+              {/if}
             {/if}
           </div>
         </div>

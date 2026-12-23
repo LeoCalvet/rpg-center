@@ -13,6 +13,7 @@ export type Snapshot = { revision: number; board: Board; boardMargin: number; li
 export type TableView = {
   role: Role
   name: string
+  reference: string
   table: string
   maxDice: number
   state?: Snapshot
@@ -21,6 +22,40 @@ export type TableView = {
   private?: { cursor: number; rolls: Roll[] }
   rpg: RPGSettings
   assimilationFaces?: string[]
+}
+
+export type TablePlayer = {
+  reference: string
+  name: string
+  online: boolean
+}
+
+export type InventoryItem = {
+  id: string
+  owner: string
+  name: string
+  quantity: number
+  description?: string
+  imageId?: string
+  modelId?: string
+  fromMaster?: boolean
+  seen?: boolean
+}
+
+export type Handout = {
+  id: string
+  title: string
+  text?: string
+  imageId?: string
+  modelId?: string
+  targets?: string[]
+  active: boolean
+}
+
+export type ItemsState = {
+  items: InventoryItem[]
+  handouts: Handout[]
+  unreadCount: number
 }
 
 export type System = 'assimilacao' | 'generico'
