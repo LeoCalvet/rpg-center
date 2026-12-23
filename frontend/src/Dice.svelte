@@ -3,16 +3,31 @@
   import DiceTray from './DiceTray.svelte'
   import { assimilationIcons, faceIcons } from './assimilation-icons'
   import { diceResults, rollDuration, rollExpression, rollResult, symbolCounts } from './roll'
-  import type { DiceGroup, DiceResult, Roll } from './types'
+  import { playClick, unlockAudio } from './sfx'
+  import type { DiceGroup, DiceResult, Roll, System } from './types'
 
-  let { title, pending, history, maxDice, theme, accent = 'blue', assimilation = false, faceTable = [], initialDice = [],
-    ownRoll, onroll, oncomplete }: {
+  let {
+    title,
+    pending,
+    history,
+    maxDice,
+    theme,
+    accent = 'blue',
+    system = 'generico',
+    assimilation = false,
+    faceTable = [],
+    initialDice = [],
+    ownRoll,
+    onroll,
+    oncomplete,
+  }: {
     title: string
     pending: Roll[]
     history: Roll[]
     maxDice: number
     theme: 'light' | 'dark'
     accent?: string
+    system?: System
     assimilation?: boolean
     faceTable?: string[]
     initialDice?: DiceGroup[]
@@ -33,14 +48,22 @@
   const symbols = $derived(assimilation ? allSymbols.filter(symbol => [6, 10, 12].includes(symbol.sides)) : allSymbols)
   let selected = $state<{ id: number; symbol: (typeof allSymbols)[number] }[]>([])
   let nextId = 0
+  let showPreview = $state(false)
+  let replayNonce = $state(0)
+  let landedRoll = $state.raw<Roll>()
+
   untrack(() => {
     for (const { sides, count } of initialDice) {
       const symbol = symbols.find(item => item.sides === sides)
-      if (symbol) for (let index = 0; index < count && selected.length < maxDice; index++) {
-        selected.push({ id: nextId++, symbol })
+      if (symbol) {
+        for (let index = 0; index < count && selected.length < maxDice; index++) {
+          selected.push({ id: nextId++, symbol })
+        }
       }
     }
+    if (selected.length) showPreview = true
   })
+
   let submitting = $state(false)
   let selection = $state<{ kept: number[]; limit: number; adjustments: { S: number; A: number; P: number } }>()
   const ownFaces = $derived(ownRoll ? diceResults(ownRoll).flatMap(group =>
@@ -50,28 +73,66 @@
     sides, count: selectedSides.filter(selectedSide => selectedSide === sides).length,
   })))
   const current = $derived(pending[0])
+  const displayedRoll = $derived(current ?? (showPreview ? undefined : landedRoll))
+  const canKeepOnTray = $derived(
+    Boolean(assimilation && selection && ownFaces.length && !current && displayedRoll?.assimilation),
+  )
+
   $effect(() => {
     const result = ownRoll
     selection = result ? { kept: [], limit: 1, adjustments: { S: 0, A: 0, P: 0 } } : undefined
   })
 
+  $effect(() => {
+    if (current) {
+      landedRoll = current
+      showPreview = false
+    }
+  })
+
   function addDie(symbol: (typeof allSymbols)[number]) {
-    if (!current && !submitting && selected.length < maxDice) selected.push({ id: nextId++, symbol })
+    if (current || submitting || selected.length >= maxDice) return
+    unlockAudio()
+    playClick(false)
+    showPreview = true
+    selected.push({ id: nextId++, symbol })
   }
 
   function removeDie(id: number) {
-    if (!current && !submitting) selected = selected.filter(die => die.id !== id)
+    if (current || submitting) return
+    unlockAudio()
+    playClick(false)
+    showPreview = true
+    selected = selected.filter(die => die.id !== id)
   }
 
   function removeLastDie(sides: number) {
-    const die = selected.filter(die => die.symbol.sides === sides).at(-1)
+    const die = selected.filter(item => item.symbol.sides === sides).at(-1)
     if (die) removeDie(die.id)
+  }
+
+  function toggleKept(index: number) {
+    if (!selection || index < 0 || index >= ownFaces.length) return
+    unlockAudio()
+    playClick(true)
+    const kept = selection.kept
+    if (kept.includes(index)) {
+      selection.kept = kept.filter(item => item !== index)
+    } else if (selection.limit === 1) {
+      selection.kept = [index]
+    } else if (kept.length >= selection.limit) {
+      selection.kept = [...kept.slice(1), index]
+    } else {
+      selection.kept = [...kept, index]
+    }
   }
 
   async function submitRoll(event: SubmitEvent) {
     event.preventDefault()
     if (submitting || current || selected.length === 0) return
+    unlockAudio()
     submitting = true
+    showPreview = false
     try {
       await onroll(groups.filter(group => group.count > 0))
     } finally {
@@ -106,7 +167,7 @@
 {#snippet rolledFaces(groups: DiceResult[])}
   <span class="rolled-faces">
     {#each groups as group}
-      <span>d{group.sides}:</span>
+      <span class="die-tag">d{group.sides}</span>
       {#each group.symbols ?? [] as face}
         <span class="rolled-face">{@render faceMarks(face)}</span>
       {/each}
@@ -119,28 +180,46 @@
     {#if icon}
       <path d={icon.path} fill="currentColor" fill-rule="evenodd" />
     {:else}
-      <circle cx="16" cy="16" r="2" fill="currentColor" />
+      <circle cx="16" cy="16" r="2.2" fill="currentColor" />
     {/if}
   </svg>
 {/snippet}
 
-  <section class="workbench" aria-label={title}>
-    <header class="dice-header">
-      <h2>{title}</h2>
+<section class="workbench" aria-label={title}>
+  <header class="dice-header">
+    <div class="header-left">
+      <span class="status-dot" aria-hidden="true"></span>
+      <h3>{title}</h3>
+    </div>
+    <div class="header-actions">
+      {#if displayedRoll && !current}
+        <button
+          type="button"
+          class="secondary compact"
+          title="Rever animação 3D"
+          onclick={() => {
+            unlockAudio()
+            replayNonce++
+          }}
+        >↻ Rever</button>
+      {/if}
       <details class="history">
-        <summary>Histórico</summary>
+        <summary>Histórico ({history.length})</summary>
         <div class="history-panel">
-          <h3>Histórico de rolagens</h3>
+          <h4>Histórico de rolagens</h4>
           {#if history.length}
             <ul class="results" aria-label="Histórico de rolagens">
               {#each history as result (result)}
                 <li>
-                  {result.author} · {rollExpression(result)} ·
-                  {#if result.assimilation}
-                    {@render rolledFaces(diceResults(result))}
-                  {:else}
-                    {rollResult(result)}
-                  {/if}
+                  <span class="result-author">{result.author}</span>
+                  <span class="muted">{rollExpression(result)}</span>
+                  <span class="result-value">
+                    {#if result.assimilation}
+                      {@render rolledFaces(diceResults(result))}
+                    {:else}
+                      {rollResult(result)}
+                    {/if}
+                  </span>
                 </li>
               {/each}
             </ul>
@@ -149,197 +228,346 @@
           {/if}
         </div>
       </details>
-    </header>
-    <div class="roll-table" role="group" aria-label="Tabuleiro de dados">
-      <DiceTray roll={current} {theme} {accent} {selectedSides} {assimilation} {faceTable}
-        onremove={(index) => {
-          const die = selected[index]
-          if (die) removeDie(die.id)
-        }}>
-        {#snippet fallback()}
-          {#if selected.length && !current}
-            <ul class="selected-dice" aria-label="Dados selecionados">
-              {#each selected as die (die.id)}
-                <li>
-                  <button type="button" class="secondary selected-die" style:--float-delay={`${-(die.id % 7) * .23}s`}
-                    aria-label={`Remover este d${die.symbol.sides}`} onclick={() => removeDie(die.id)}>
-                    {@render dieIcon(die.symbol)}
-                    <span>d{die.symbol.sides}</span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-        {/snippet}
-      </DiceTray>
-      {#if current}
-        <p class="table-caption">{current.author} rolando {rollExpression(current)}…</p>
-      {:else if history[0]}
-        {@const result = history[0]}
-        <div class="table-caption result-badge">
-          {#if result.assimilation}
-            {@render rolledFaces(diceResults(result))}
-          {:else}
-            <strong>{result.value}</strong>
-          {/if}
-          <span>{result.author} · {rollExpression(result)}</span>
-        </div>
-      {:else if !selected.length}
-        <p class="table-caption">Adicione um dado para começar.</p>
-      {/if}
     </div>
-    <form class="dice-dock" onsubmit={submitRoll}>
-      <fieldset aria-label="Tipos de dado" disabled={submitting || Boolean(current)}>
-        <div class="dice-picker">
-          {#each symbols as symbol, index (symbol.sides)}
-            <div class="die-option">
-              <button type="button" class="secondary add-die" aria-label={`Adicionar d${symbol.sides}`}
-                disabled={selected.length >= maxDice} onclick={() => addDie(symbol)}>
-                {@render dieIcon(symbol)}
-                <span>d{symbol.sides}</span>
-              </button>
-              {#if groups[index].count}
-                <button type="button" class="subtract-die remove-action" aria-label={`Remover um d${symbol.sides}`}
-                  onclick={() => removeLastDie(symbol.sides)}>−</button>
-              {/if}
-            </div>
-          {/each}
-        </div>
-      </fieldset>
-      <div class="dice-actions">
-        <button class="roll-button" disabled={submitting || Boolean(current) || selected.length === 0}>Rolar</button>
-        <button type="button" class="remove-action" disabled={submitting || Boolean(current) || selected.length === 0}
-          onclick={() => selected = []}>Remover todos</button>
+  </header>
+
+  <div class="roll-table" role="group" aria-label="Bandeja de dados 3D">
+    <DiceTray
+      roll={displayedRoll}
+      {theme}
+      {accent}
+      {system}
+      {selectedSides}
+      {assimilation}
+      {faceTable}
+      {replayNonce}
+      selectable={canKeepOnTray}
+      kept={canKeepOnTray && selection ? selection.kept : []}
+      onselectdie={toggleKept}
+      onremove={(index) => {
+        const die = selected[index]
+        if (die) removeDie(die.id)
+      }}
+    >
+      {#snippet fallback()}
+        {#if selected.length && !current}
+          <ul class="selected-dice" aria-label="Dados selecionados">
+            {#each selected as die (die.id)}
+              <li>
+                <button
+                  type="button"
+                  class="secondary selected-die"
+                  style:--float-delay={`${-(die.id % 7) * .23}s`}
+                  aria-label={`Remover este d${die.symbol.sides}`}
+                  onclick={() => removeDie(die.id)}
+                >
+                  {@render dieIcon(die.symbol)}
+                  <span>d{die.symbol.sides}</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {/snippet}
+    </DiceTray>
+
+    {#if current}
+      <p class="table-caption">{current.author} rolando {rollExpression(current)}…</p>
+    {:else if displayedRoll}
+      <div class="table-caption result-badge">
+        {#if displayedRoll.assimilation}
+          {@render rolledFaces(diceResults(displayedRoll))}
+        {:else}
+          <strong>{displayedRoll.value}</strong>
+        {/if}
+        <span>{displayedRoll.author} · {rollExpression(displayedRoll)}</span>
       </div>
-      <p class="muted" aria-live="polite">
-        {selected.length} de {maxDice} dados selecionados
-        {#if selected.length}· Clique num dado flutuante para removê-lo{/if}
-      </p>
-      {#if assimilation}
-        <ul class="face-legend muted" aria-label="Símbolos de Assimilação">
-          <li>{@render faceIcon(assimilationIcons.S)} <span aria-hidden="true">Sucesso</span></li>
-          <li>{@render faceIcon(assimilationIcons.A)} <span aria-hidden="true">Adaptação</span></li>
-          <li>{@render faceIcon(assimilationIcons.P)} <span aria-hidden="true">Pressão</span></li>
-          <li>{@render faceIcon()} <span aria-hidden="true">Face vazia</span></li>
-        </ul>
-      {/if}
-    </form>
-    {#if assimilation && selection && ownFaces.length && !current}
-      {@const kept = selection.kept}
-      <section class="private-result" aria-label="Resultado privado">
-        <h3>Seus dados mantidos</h3>
-        <p class="muted">A seleção e o resultado abaixo só aparecem para você.</p>
-        <label>Limite de dados a manter
-          <input type="number" min="1" max={ownFaces.length} value={selection.limit}
+    {:else if !selected.length}
+      <p class="table-caption muted-caption">Escolha os dados abaixo para rolar na mesa.</p>
+    {/if}
+  </div>
+
+  {#if assimilation && selection && ownFaces.length && !current}
+    {@const kept = selection.kept}
+    <section class="private-result" aria-label="Seleção de dados mantidos">
+      <div class="keep-bar">
+        <span>Clique nos dados 3D ou nos botões para manter (<strong>{kept.length}/{selection.limit}</strong>)</span>
+        <label class="keep-limit">
+          Limite
+          <input
+            type="number"
+            min="1"
+            max={ownFaces.length}
+            value={selection.limit}
             onchange={(event) => {
               if (!selection) return
               selection.limit = Math.min(ownFaces.length, Math.max(1, Number(event.currentTarget.value) || 1))
               selection.kept = selection.kept.slice(0, selection.limit)
-            }} />
+            }}
+          />
         </label>
-        <div class="dice-picker">
-          {#each ownFaces as die, index}
-            <button type="button" class="secondary face-pick" aria-pressed={kept.includes(index)}
-              disabled={!kept.includes(index) && kept.length >= selection.limit}
-              onclick={() => {
-                if (!selection) return
-                selection.kept = kept.includes(index) ? kept.filter(item => item !== index) : [...kept, index]
-              }}>
-              d{die.sides} {@render faceMarks(die.face)}
-            </button>
-          {/each}
-        </div>
-        {#if kept.length}
-          <details>
-            <summary>Ajustar símbolos manualmente</summary>
-            <label>Sucessos <input type="number" step="1" bind:value={selection.adjustments.S} /></label>
-            <label>Adaptações <input type="number" step="1" bind:value={selection.adjustments.A} /></label>
-            <label>Pressões <input type="number" step="1" bind:value={selection.adjustments.P} /></label>
-          </details>
+      </div>
+      <div class="keep-chips">
+        {#each ownFaces as die, index}
+          <button
+            type="button"
+            class="secondary face-pick"
+            aria-pressed={kept.includes(index)}
+            onclick={() => toggleKept(index)}
+          >
+            <span class="die-tag">d{die.sides}</span>
+            {@render faceMarks(die.face)}
+          </button>
+        {/each}
+      </div>
+      {#if kept.length}
+        <div class="keep-summary">
           <p role="status"><strong>{symbolCounts(kept.map(index => ownFaces[index].face), selection.adjustments)}</strong></p>
-        {/if}
-      </section>
+          <details class="manual-adjust">
+            <summary>Ajustar símbolos</summary>
+            <div class="adjust-grid">
+              <label>Sucessos <input type="number" step="1" bind:value={selection.adjustments.S} /></label>
+              <label>Adaptações <input type="number" step="1" bind:value={selection.adjustments.A} /></label>
+              <label>Pressões <input type="number" step="1" bind:value={selection.adjustments.P} /></label>
+            </div>
+          </details>
+        </div>
+      {/if}
+    </section>
+  {/if}
+
+  <form class="dice-dock" onsubmit={submitRoll}>
+    <fieldset aria-label="Tipos de dado" disabled={submitting || Boolean(current)}>
+      <div class="dice-picker">
+        {#each symbols as symbol, index (symbol.sides)}
+          <div class="die-option">
+            <button
+              type="button"
+              class="secondary add-die"
+              aria-label={`Adicionar d${symbol.sides}`}
+              disabled={selected.length >= maxDice}
+              onclick={() => addDie(symbol)}
+            >
+              {@render dieIcon(symbol)}
+              <span>d{symbol.sides}</span>
+              {#if groups[index].count}
+                <em class="die-count">{groups[index].count}</em>
+              {/if}
+            </button>
+            {#if groups[index].count}
+              <button
+                type="button"
+                class="subtract-die remove-action"
+                aria-label={`Remover um d${symbol.sides}`}
+                onclick={() => removeLastDie(symbol.sides)}
+              >−</button>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    </fieldset>
+    <div class="dice-actions">
+      <button class="roll-button" disabled={submitting || Boolean(current) || selected.length === 0}>
+        Rolar {selected.length ? `(${selected.length})` : ''}
+      </button>
+      <button
+        type="button"
+        class="secondary"
+        disabled={submitting || Boolean(current) || selected.length === 0}
+        onclick={() => {
+          selected = []
+          showPreview = false
+        }}
+      >Limpar</button>
+    </div>
+    {#if assimilation}
+      <ul class="face-legend muted" aria-label="Símbolos de Assimilação">
+        <li>{@render faceIcon(assimilationIcons.S)} <span aria-hidden="true">Sucesso</span></li>
+        <li>{@render faceIcon(assimilationIcons.A)} <span aria-hidden="true">Adaptação</span></li>
+        <li>{@render faceIcon(assimilationIcons.P)} <span aria-hidden="true">Pressão</span></li>
+        <li>{@render faceIcon()} <span aria-hidden="true">Vazia</span></li>
+      </ul>
     {/if}
-    <p class="sr-only" aria-live="polite">
-      {#if history[0]}{history[0].author} · {rollExpression(history[0])} · {rollResult(history[0])}{/if}
-    </p>
-  </section>
+  </form>
+
+  <p class="sr-only" aria-live="polite">
+    {#if history[0]}{history[0].author} · {rollExpression(history[0])} · {rollResult(history[0])}{/if}
+  </p>
+</section>
 
 <style>
-  .face-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; list-style: none; margin: 0; padding: 0; }
-  .face-legend li, .face-pick { display: inline-flex; align-items: center; gap: .3rem; }
-  .face-icon { width: 1.2rem; height: 1.2rem; flex: none; }
-  .rolled-faces { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
-  .rolled-face { display: inline-flex; padding: .1rem .2rem; border: 1px solid var(--line); border-radius: .3rem; }
-  .private-result { display: grid; justify-items: start; gap: .5rem; border-top: 1px solid var(--line); padding: .8rem; }
-  .private-result button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .workbench {
     display: grid;
-    grid-template-rows: auto minmax(19rem, 1fr) auto;
-    min-height: calc(100svh - 7rem);
+    grid-template-rows: auto auto auto auto;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 1rem;
+    border-radius: var(--radius-md);
+    overflow: hidden;
   }
-  .dice-header, .dice-dock { padding: .7rem clamp(.55rem, 2vw, 1.25rem); background: var(--background); }
-  .dice-header { display: flex; align-items: center; justify-content: space-between; gap: .7rem; border-radius: 1rem 1rem 0 0; }
+  .dice-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .55rem .8rem;
+    background: var(--surface-recess);
+    border-bottom: 1px solid var(--line);
+  }
+  .header-left, .header-actions { display: flex; align-items: center; gap: .45rem; }
+  .status-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent); flex: none; }
+  button.compact { min-height: 1.85rem; padding: .2rem .55rem; font-size: .8rem; }
   .history { position: relative; }
-  .history summary { cursor: pointer; padding: .4rem .8rem; border-radius: 2rem; background: var(--control); }
+  .history summary {
+    cursor: pointer;
+    padding: .25rem .6rem;
+    border-radius: 999px;
+    background: var(--control);
+    border: 1px solid var(--line);
+    font-size: .8rem;
+    font-weight: 600;
+    list-style: none;
+  }
+  .history summary::-webkit-details-marker { display: none; }
   .history-panel {
     position: absolute;
-    z-index: 1;
+    z-index: 5;
     inset-inline-end: 0;
-    top: calc(100% + .65rem);
-    width: min(25rem, 78vw);
-    max-height: min(29rem, 60svh);
+    top: calc(100% + .45rem);
+    width: min(22rem, 84vw);
+    max-height: min(22rem, 52svh);
     overflow: auto;
-    padding: .85rem;
-    background: var(--background);
-    border: 1px solid var(--line);
-    border-radius: .75rem;
-    box-shadow: 0 .25rem 1rem var(--shadow);
+    padding: .75rem;
+    background: var(--surface-elevated);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lifted);
   }
+  .history-panel h4 { margin: 0 0 .45rem; font-size: .88rem; }
   .roll-table {
-    display: grid;
     position: relative;
+    display: grid;
     place-items: center;
+    height: clamp(13.5rem, 30svh, 17.5rem);
     isolation: isolate;
-    background-image: radial-gradient(ellipse at center, var(--background), var(--surface));
+    background: var(--dice-tray-outer);
   }
   .table-caption {
     position: absolute;
-    inset-block-start: .75rem;
-    max-width: 85%;
-    padding: .4rem .85rem;
-    border: 1px solid var(--line);
-    border-radius: 1rem;
-    background: var(--background);
+    inset-block-start: .55rem;
+    max-width: 90%;
+    padding: .3rem .75rem;
+    border: 1px solid var(--hud-border);
+    border-radius: 999px;
+    background: var(--hud-bg);
+    backdrop-filter: blur(8px);
+    color: var(--text);
     text-align: center;
+    font-size: .82rem;
     overflow-wrap: anywhere;
     pointer-events: none;
+    box-shadow: var(--shadow-paper);
   }
-  .result-badge { display: grid; gap: .1rem; }
-  .result-badge strong { color: var(--accent); font-size: 1.55rem; line-height: 1; }
-  .result-badge span { font-size: .8rem; }
-  .dice-dock { display: grid; justify-items: center; gap: .55rem; border-radius: 0 0 1rem 1rem; text-align: center; }
+  .muted-caption { color: var(--muted); }
+  .result-badge { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .35rem .6rem; }
+  .result-badge strong { color: var(--accent); font-size: 1.35rem; line-height: 1; }
+  .result-badge span { font-size: .78rem; }
+
+  .private-result {
+    display: grid;
+    gap: .5rem;
+    padding: .65rem .8rem;
+    background: var(--surface-elevated);
+    border-top: 1px solid var(--line);
+  }
+  .keep-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .4rem;
+    font-size: .8rem;
+    color: var(--muted);
+  }
+  .keep-limit { display: inline-flex; align-items: center; gap: .35rem; }
+  .keep-limit input { width: 3.6rem; min-height: 1.75rem; padding: .15rem .35rem; text-align: center; }
+  .keep-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .face-pick {
+    min-height: 1.95rem;
+    padding: .2rem .55rem;
+    font-size: .8rem;
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+  }
+  .face-pick[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  .keep-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    font-size: .85rem;
+  }
+  .manual-adjust summary { cursor: pointer; font-size: .8rem; color: var(--muted); }
+  .adjust-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin-top: .35rem; }
+  .adjust-grid label { display: grid; gap: .15rem; font-size: .76rem; }
+  .adjust-grid input { min-height: 1.8rem; padding: .15rem .35rem; }
+
+  .dice-dock {
+    display: grid;
+    justify-items: center;
+    gap: .55rem;
+    padding: .7rem .8rem;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
   fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-  .dice-picker, .selected-dice { display: flex; justify-content: center; flex-wrap: wrap; gap: .4rem; }
-  .die-option { display: flex; align-items: center; gap: .2rem; }
-  .die-option button { padding: .3rem .55rem; border-radius: 2rem; border-color: var(--line); }
-  .die-option .subtract-die { min-width: 2.2rem; }
-  .dice-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; }
-  .remove-action { background: var(--danger); color: var(--on-accent); border-radius: 2rem; }
-  button.remove-action:hover:not(:disabled) { background: var(--danger); text-decoration: underline; }
-  .roll-button { min-height: 3rem; min-width: min(12rem, 100%); border-radius: 2rem; font-size: 1.15rem; }
-  .add-die, .selected-die { display: inline-flex; align-items: center; gap: .2rem; }
-  svg { width: 1.7rem; height: 1.7rem; }
-  .selected-dice { z-index: 0; padding: 4rem .4rem .55rem; margin: 0; list-style: none; }
+  .dice-picker, .selected-dice { display: flex; justify-content: center; flex-wrap: wrap; gap: .35rem; }
+  .die-option { display: flex; align-items: center; gap: .15rem; }
+  .die-option button { padding: .24rem .5rem; border-radius: 999px; font-size: .82rem; }
+  .die-count {
+    font-style: normal;
+    font-size: .74rem;
+    font-weight: 700;
+    padding: 0 .35rem;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .die-option .subtract-die { min-width: 1.9rem; padding: .24rem .35rem; }
+  .dice-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; width: 100%; }
+  .remove-action { background: var(--danger); color: var(--on-accent); border-color: transparent; }
+  .remove-action:hover:not(:disabled) { background: var(--danger-hover); }
+  .roll-button { min-height: 2.45rem; min-width: min(12rem, 100%); border-radius: 999px; font-size: .96rem; }
+  .add-die, .selected-die { display: inline-flex; align-items: center; gap: .25rem; }
+  svg { width: 1.35rem; height: 1.35rem; }
+  .face-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem .85rem; list-style: none; margin: 0; padding: 0; font-size: .78rem; }
+  .face-legend li { display: inline-flex; align-items: center; gap: .25rem; }
+  .face-icon { width: 1.05rem; height: 1.05rem; flex: none; }
+  .rolled-faces { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .2rem; }
+  .die-tag { font-size: .74rem; font-weight: 700; color: var(--muted); }
+  .rolled-face { display: inline-flex; padding: .08rem .18rem; border: 1px solid var(--line); border-radius: .3rem; background: var(--surface-elevated); }
+  .selected-dice { z-index: 0; padding: 3.2rem .4rem .5rem; margin: 0; list-style: none; }
   .selected-die { padding: .22rem .45rem; }
   .selected-die svg { animation: float-die 2s ease-in-out var(--float-delay) infinite; }
-  @keyframes float-die { 50% { transform: translateY(-.28rem); } }
-  @media (prefers-reduced-motion: reduce) { .selected-die svg { animation: none; } }
-  .results { display: grid; gap: .4rem; padding: 0; margin: .35rem 0 0; }
-  .results li { padding: .3rem .55rem; overflow-wrap: anywhere; list-style-position: inside; border-radius: .4rem; border: 1px solid var(--line); }
-  .results li:first-child { border-color: var(--accent); font-weight: 700; }
+  @keyframes float-die { 50% { transform: translateY(-.24rem); } }
+  .results { display: grid; gap: .35rem; padding: 0; margin: 0; list-style: none; }
+  .results li {
+    display: grid;
+    gap: .15rem;
+    padding: .4rem .55rem;
+    overflow-wrap: anywhere;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    font-size: .82rem;
+  }
+  .results li:first-child { border-color: var(--accent); background: var(--accent-soft); }
+  .result-author { font-weight: 700; }
+  .result-value { font-weight: 600; }
   .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

@@ -28,30 +28,43 @@ export const assimilationIcons = {
   },
 }
 
-export function faceIcons(face: string) {
-  return [...face].flatMap(symbol => {
-    const icon = assimilationIcons[symbol as keyof typeof assimilationIcons]
-    return icon ? [icon] : []
-  })
+export type AssimilationSymbol = keyof typeof assimilationIcons
+export type AssimilationFacePalette = { S: string; A: string; P: string; empty: string }
+
+export function faceSymbols(face: string): AssimilationSymbol[] {
+  return [...face].filter((symbol): symbol is AssimilationSymbol => symbol in assimilationIcons)
 }
 
-export function drawAssimilationFace(context: CanvasRenderingContext2D, face: string) {
-  const icons = faceIcons(face)
-  if (!icons.length) {
+export function faceIcons(face: string) {
+  return faceSymbols(face).map(symbol => assimilationIcons[symbol])
+}
+
+export function drawAssimilationFace(
+  context: CanvasRenderingContext2D,
+  face: string,
+  palette?: AssimilationFacePalette,
+) {
+  const size = context.canvas.width
+  const half = size / 2
+  const symbols = faceSymbols(face)
+  if (!symbols.length) {
+    if (palette) context.fillStyle = palette.empty
     context.beginPath()
-    context.arc(64, 64, 4, 0, 2 * Math.PI)
+    context.arc(half, half, size * 0.045, 0, 2 * Math.PI)
     context.fill()
     return
   }
 
-  const cell = icons.length === 1 ? 104 : 48
-  const rows = Math.ceil(icons.length / 2)
-  for (const [index, icon] of icons.entries()) {
+  const cell = symbols.length === 1 ? size * 0.78 : size * 0.39
+  const rows = Math.ceil(symbols.length / 2)
+  for (const [index, symbol] of symbols.entries()) {
+    const icon = assimilationIcons[symbol]
     const row = Math.floor(index / 2)
-    const columns = Math.min(2, icons.length - row * 2)
-    const x = 64 + (index % 2 - columns / 2) * cell
-    const y = 64 + (row - rows / 2) * cell
+    const columns = Math.min(2, symbols.length - row * 2)
+    const x = half + (index % 2 - columns / 2) * cell
+    const y = half + (row - rows / 2) * cell
     context.save()
+    if (palette) context.fillStyle = palette[symbol]
     context.translate(x, y)
     context.scale(cell / 32, cell / 32)
     context.fill(new Path2D(icon.path), 'evenodd')
