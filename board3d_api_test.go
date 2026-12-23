@@ -149,6 +149,27 @@ func TestBoard3DRotationPersistsOnlyOnMasterModels(t *testing.T) {
 	if bytes.Contains(body, []byte(`"rotation"`)) {
 		t.Fatal("a rotação zero deve voltar à representação original")
 	}
+
+	// Colocar modelo já rotacionado em uma única operação e rejeitar rotações inválidas no add.
+	player = testClient(t, server)
+	login(t, player, server.URL, playerCode, "Nina", http.StatusNoContent)
+	post(player, `{"action":"add","origin":{"x":0,"y":0,"z":0},"face":{"x":0,"y":-1,"z":0},"modelId":"escada","rotation":{"x":0,"y":2,"z":0}}`, http.StatusForbidden)
+	post(master, `{"action":"add","origin":{"x":0,"y":0,"z":0},"face":{"x":0,"y":-1,"z":0},"rotation":{"x":0,"y":2,"z":0}}`, http.StatusBadRequest)
+	post(master, `{"action":"add","origin":{"x":0,"y":0,"z":0},"face":{"x":0,"y":-1,"z":0},"modelId":"escada","rotation":{"x":0,"y":8,"z":0}}`, http.StatusBadRequest)
+	post(master, `{"action":"add","origin":{"x":0,"y":0,"z":0},"face":{"x":0,"y":-1,"z":0},"modelId":"escada","rotation":{"x":0,"y":2,"z":0}}`, http.StatusOK)
+	post(master, `{"action":"add","origin":{"x":1,"y":0,"z":0},"face":{"x":0,"y":1,"z":0},"modelId":"parede","rotation":{"x":0,"y":0,"z":0}}`, http.StatusOK)
+
+	server.Close()
+	server = serveTestRegistry(t, registry)
+	master = testClient(t, server)
+	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
+	body = request(t, master, server.URL, "GET", path, "", nil, http.StatusOK)
+	if !bytes.Contains(body, []byte(`"x":0,"y":-1,"z":0,"modelId":"escada","rotation":{"x":0,"y":2,"z":0}`)) {
+		t.Fatalf("rotação inicial no add não foi persistida: %s", body)
+	}
+	if !bytes.Contains(body, []byte(`"x":1,"y":1,"z":0,"modelId":"parede"}`)) {
+		t.Fatalf("rotação zero no add deveria ser omitida: %s", body)
+	}
 }
 
 func testBoard3DGLB(bufferProperty string) []byte {
