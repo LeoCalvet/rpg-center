@@ -197,3 +197,21 @@ func TestBoard3DReplaceRejectsInvalidBlueprintsAtomically(t *testing.T) {
 		t.Fatalf("cenário anterior deveria permanecer intacto após erros: %+v, %v", after, err)
 	}
 }
+
+func TestBoard3DSampleJSONFileCompiles(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "exemplos", "salao-mezanino.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(filepath.Join(t.TempDir(), "mesa.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	board, err := store.ReplaceBoard3D(RoleMaster, raw)
+	if err != nil {
+		t.Fatalf("exemplo de mapa inválido: %v", err)
+	}
+	if len(board.Cells) != 531 || board.blockIndex(Board3DCell{}) < 0 {
+		t.Fatalf("esperava 531 blocos com a origem preservada, obteve %d", len(board.Cells))
+	}
+}
