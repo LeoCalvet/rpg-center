@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"io"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/calvet/mesa-rpg/internal/mesa"
 )
@@ -69,11 +71,46 @@ func changeBoard3DFolder(w http.ResponseWriter, r *http.Request, session session
 }
 
 func moveBoard3DModel(w http.ResponseWriter, r *http.Request, session session) error {
-	input, err := readJSON[struct{ FolderID string }](w, r)
+	input, err := readJSON[struct {
+		FolderID string            `json:"folderId"`
+		Size     *mesa.Board3DSize `json:"size"`
+	}](w, r)
 	if err != nil {
 		return err
 	}
-	return finish(w, session.store.MoveBoard3DModel(session.Role, r.PathValue("id"), input.FolderID))
+	return finish(w, session.store.UpdateBoard3DModel(session.Role, r.PathValue("id"), input.FolderID, input.Size))
+}
+
+func parseOptionalBoard3DSize(r *http.Request) (*mesa.Board3DSize, error) {
+	rawX := strings.TrimSpace(r.PostFormValue("sizeX"))
+	rawY := strings.TrimSpace(r.PostFormValue("sizeY"))
+	rawZ := strings.TrimSpace(r.PostFormValue("sizeZ"))
+	if rawX == "" && rawY == "" && rawZ == "" {
+		return nil, nil
+	}
+	parseAxis := func(raw string) (int, error) {
+		if raw == "" {
+			return 1, nil
+		}
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 || v > 16 {
+			return 0, mesa.ErrInvalid
+		}
+		return v, nil
+	}
+	x, err := parseAxis(rawX)
+	if err != nil {
+		return nil, err
+	}
+	y, err := parseAxis(rawY)
+	if err != nil {
+		return nil, err
+	}
+	z, err := parseAxis(rawZ)
+	if err != nil {
+		return nil, err
+	}
+	return &mesa.Board3DSize{X: x, Y: y, Z: z}, nil
 }
 
 func uploadBoard3DModel(w http.ResponseWriter, r *http.Request, session session) error {
@@ -83,6 +120,10 @@ func uploadBoard3DModel(w http.ResponseWriter, r *http.Request, session session)
 		return badInput(err)
 	}
 	defer r.MultipartForm.RemoveAll()
+	size, err := parseOptionalBoard3DSize(r)
+	if err != nil {
+		return err
+	}
 	file, _, err := r.FormFile("model")
 	if err != nil {
 		return badInput(err)
@@ -93,7 +134,7 @@ func uploadBoard3DModel(w http.ResponseWriter, r *http.Request, session session)
 		return err
 	}
 	model := mesa.Board3DModel{
-		ID: rand.Text(), Name: r.PostFormValue("name"), FolderID: r.PostFormValue("folderId"),
+		ID: rand.Text(), Name: r.PostFormValue("name"), FolderID: r.PostFormValue("folderId"), Size: size,
 	}
 	return finish(w, session.store.UploadBoard3DModel(session.Role, model, contents))
 }

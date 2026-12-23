@@ -1,0 +1,11 @@
+{
+  "name": "Mesa com Cadeiras (2×2×3)",
+  "folder": "Mobília",
+  "size": [
+    2,
+    2,
+    3
+  ],
+  "pixelArt": true,
+  "description": "Mesa de taverna/jantar de madeira em escala 2x2x3 blocos com 4 cadeiras de encosto alto, pratos, canecas, mapa e vela."
+}

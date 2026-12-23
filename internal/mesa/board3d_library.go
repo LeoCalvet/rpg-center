@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 type Board3DSize struct {
@@ -82,15 +83,38 @@ func (s *Store) ChangeBoard3DFolder(role Role, folder Folder, create, remove boo
 }
 
 func (s *Store) MoveBoard3DModel(role Role, id, folderID string) error {
+	return s.UpdateBoard3DModel(role, id, folderID, nil)
+}
+
+func (s *Store) UpdateBoard3DModel(role Role, id, folderID string, size *Board3DSize) error {
 	if strings.HasPrefix(id, aiModelIDPrefix) || strings.HasPrefix(folderID, aiFolderIDPrefix) {
 		return ErrForbidden
 	}
+	if folderID == "" && size == nil {
+		return ErrInvalid
+	}
+	if size != nil && !validAIModelSize(*size) {
+		return ErrInvalid
+	}
 	return s.changeBoard3DLibrary(role, func(library *Board3DLibrary) error {
 		index := library.modelIndex(id)
-		if index < 0 || library.folderIndex(folderID) < 0 {
+		if index < 0 {
 			return ErrNotFound
 		}
-		library.Models[index].FolderID = folderID
+		if folderID != "" {
+			if library.folderIndex(folderID) < 0 {
+				return ErrNotFound
+			}
+			library.Models[index].FolderID = folderID
+		}
+		if size != nil {
+			if !library.Models[index].File {
+				return ErrInvalid
+			}
+			copied := *size
+			library.Models[index].Size = &copied
+			library.Models[index].Version = time.Now().UnixMilli()
+		}
 		return nil
 	})
 }
@@ -101,6 +125,9 @@ func (s *Store) UploadBoard3DModel(role Role, model Board3DModel, contents []byt
 	}
 	model.Name = strings.TrimSpace(model.Name)
 	if !validName(model.Name) || !localModelID(model.ID) {
+		return ErrInvalid
+	}
+	if model.Size != nil && !validAIModelSize(*model.Size) {
 		return ErrInvalid
 	}
 	if !validBoard3DGLB(contents) {
@@ -126,6 +153,11 @@ func (s *Store) UploadBoard3DModel(role Role, model Board3DModel, contents []byt
 		return err
 	}
 	model.File = true
+	if model.Size != nil {
+		copied := *model.Size
+		model.Size = &copied
+	}
+	model.Version = time.Now().UnixMilli()
 	library.Models = append(library.Models, model)
 	if err := s.saveBoard3DLibrary(library); err != nil {
 		_ = os.Remove(path)

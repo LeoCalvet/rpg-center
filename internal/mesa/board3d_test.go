@@ -246,6 +246,7 @@ func TestBoard3DAIModelsExamplesAreValidGLBs(t *testing.T) {
 		"ia-mobilia-estante-dostoievski":  {X: 1, Y: 1, Z: 1},
 		"ia-plantas-planta-vaso-quebrado": {X: 1, Y: 2, Z: 1},
 		"ia-mobilia-mesa-madeira":         {X: 2, Y: 1, Z: 3},
+		"ia-mobilia-mesa-cadeiras":        {X: 2, Y: 2, Z: 3},
 		"ia-criaturas-cervo-assimilado":   {X: 1, Y: 3, Z: 2},
 		"ia-construcao-telhado-fazenda":   {X: 1, Y: 1, Z: 1},
 		"ia-construcao-chao-taco":         {X: 1, Y: 1, Z: 1},
@@ -253,7 +254,7 @@ func TestBoard3DAIModelsExamplesAreValidGLBs(t *testing.T) {
 		"ia-construcao-ponte-madeira":     {X: 1, Y: 1, Z: 1},
 		"ia-natureza-agua-corrente":       {X: 1, Y: 1, Z: 1},
 		"ia-natureza-tronco-arvore":       {X: 1, Y: 1, Z: 1},
-		"ia-natureza-arvore-frondosa":     {X: 2, Y: 3, Z: 2},
+		"ia-natureza-arvore-frondosa":     {X: 4, Y: 6, Z: 4},
 	}
 	for id, wantSize := range want {
 		idx := library.modelIndex(id)

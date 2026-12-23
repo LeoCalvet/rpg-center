@@ -1,11 +1,11 @@
 {
-  "name": "Árvore Frondosa",
+  "name": "Árvore Frondosa Grande",
   "folder": "Natureza",
   "size": [
-    2,
-    3,
-    2
+    4,
+    6,
+    4
   ],
   "pixelArt": true,
-  "description": "Árvore Cube World de 2x3x2 blocos com raízes aparentes, tronco de casca texturizada, galhos e copa em clusters de 3 tons de verde."
+  "description": "Árvore imponente estilo Cube World de 4x6x4 blocos com raízes grossas, tronco esculpido com musgo, galhos abertos, cipós e copa volumosa em 4 tons de verde."
 }

@@ -80,8 +80,16 @@ func TestBoard3DModelLibrary(t *testing.T) {
 		t.Fatalf("modelo enviado: %+v", model)
 	}
 	send(master, "DELETE", "/pastas/"+folder, "", http.StatusConflict)
-	send(master, "PATCH", "/modelos/"+model.ID, `{"folderId":"geral"}`, http.StatusNoContent)
+	send(master, "PATCH", "/modelos/"+model.ID, `{"folderId":"geral","size":{"x":2,"y":3,"z":2}}`, http.StatusNoContent)
+	send(player, "PATCH", "/modelos/"+model.ID, `{"size":{"x":4,"y":6,"z":4}}`, http.StatusForbidden)
+	send(master, "PATCH", "/modelos/"+model.ID, `{"size":{"x":0,"y":3,"z":2}}`, http.StatusBadRequest)
 	send(master, "DELETE", "/pastas/"+folder, "", http.StatusNoContent)
+
+	if updated := catalog().Models; !slices.ContainsFunc(updated, func(m mesa.Board3DModel) bool {
+		return m.ID == model.ID && m.Size != nil && *m.Size == (mesa.Board3DSize{X: 2, Y: 3, Z: 2})
+	}) {
+		t.Fatalf("tamanho atualizado não foi salvo: %+v", updated)
+	}
 
 	assetPath := "/modelos/" + model.ID + "/arquivo"
 	send(player, "GET", assetPath, "", http.StatusForbidden)

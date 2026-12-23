@@ -1,32 +1,42 @@
 {
-  "name": "Árvore Frondosa",
+  "name": "Árvore Frondosa Grande",
   "folder": "Natureza",
-  "size": [2, 3, 2],
-  "res": 12,
-  "description": "Árvore Cube World de 2x3x2 blocos com raízes aparentes, tronco de casca texturizada, galhos e copa em clusters de 3 tons de verde.",
+  "size": [4, 6, 4],
+  "res": 8,
+  "description": "Árvore imponente estilo Cube World de 4x6x4 blocos com raízes grossas, tronco esculpido com musgo, galhos abertos, cipós e copa volumosa em 4 tons de verde.",
   "ops": [
-    { "tube": [[12, 0, 12], [7, 1, 8], [4, 0, 6]], "r": 2.1, "rEnd": 1.0, "color": "#5a3a23", "jitter": 0.025 },
-    { "tube": [[12, 0, 12], [17, 1, 9], [20, 0, 7]], "r": 2.1, "rEnd": 1.0, "color": "#5a3a23", "jitter": 0.025 },
-    { "tube": [[12, 0, 12], [9, 1, 17], [6, 0, 19]], "r": 2.1, "rEnd": 1.0, "color": "#5a3a23", "jitter": 0.025 },
-    { "tube": [[12, 0, 12], [16, 1, 16], [19, 0, 19]], "r": 2.0, "rEnd": 1.0, "color": "#5a3a23", "jitter": 0.025 },
+    { "tube": [[16, 0, 16], [10, 2, 10], [4, 0, 5]], "r": 2.8, "rEnd": 1.1, "color": "#583821", "jitter": 0.025 },
+    { "tube": [[16, 0, 16], [23, 2, 11], [28, 0, 6]], "r": 2.8, "rEnd": 1.1, "color": "#583821", "jitter": 0.025 },
+    { "tube": [[16, 0, 16], [11, 2, 23], [6, 0, 28]], "r": 2.8, "rEnd": 1.1, "color": "#583821", "jitter": 0.025 },
+    { "tube": [[16, 0, 16], [22, 2, 22], [27, 0, 27]], "r": 2.6, "rEnd": 1.0, "color": "#583821", "jitter": 0.025 },
+    { "tube": [[16, 0, 16], [16, 2, 8], [15, 0, 3]], "r": 2.2, "rEnd": 0.9, "color": "#4f311c", "jitter": 0.025 },
 
-    { "tube": [[12, 0, 12], [11.5, 9, 12], [12, 18, 11.5]], "r": 3.0, "rEnd": 2.1, "color": "#66432b", "altColor": "#4e311d", "altColor2": "#7b5438", "pattern": "bark", "jitter": 0.025 },
+    { "tube": [[16, 0, 16], [15.5, 11, 16.5], [16.2, 22, 15.5], [16, 30, 16]], "r": 4.2, "rEnd": 2.4, "color": "#66432b", "altColor": "#4e311d", "altColor2": "#7b5438", "pattern": "bark", "jitter": 0.025 },
 
-    { "tube": [[12, 15, 12], [7, 20, 9]], "r": 1.5, "rEnd": 0.9, "color": "#5e3d26", "jitter": 0.02 },
-    { "tube": [[12, 16, 12], [17, 21, 14]], "r": 1.5, "rEnd": 0.9, "color": "#5e3d26", "jitter": 0.02 },
-    { "tube": [[12, 16, 12], [10, 22, 17]], "r": 1.4, "rEnd": 0.9, "color": "#5e3d26", "jitter": 0.02 },
+    { "ellipsoid": [18, 12, 19, 1.8, 2.2, 1.3], "color": "#3d2414", "jitter": 0.02 },
+    { "box": [13, 1, 18, 17, 6, 20], "color": "#497d3b", "altColor": "#5fa14b", "pattern": "checker", "jitter": 0.02 },
+    { "box": [12, 14, 13, 14, 19, 15], "color": "#497d3b", "altColor": "#5fa14b", "pattern": "checker", "jitter": 0.02 },
 
-    { "ellipsoid": [12, 23, 12, 9.5, 5.5, 9.5], "color": "#2f7438", "jitter": 0.03 },
-    { "ellipsoid": [7, 24, 9, 5.8, 4.6, 5.8], "color": "#3d8d42", "jitter": 0.03 },
-    { "ellipsoid": [17, 24, 14, 5.8, 4.8, 5.6], "color": "#39863f", "jitter": 0.03 },
-    { "ellipsoid": [10, 25, 17, 5.5, 4.5, 5.4], "color": "#3f9043", "jitter": 0.03 },
-    { "ellipsoid": [16, 25, 8, 5.4, 4.4, 5.2], "color": "#3b8940", "jitter": 0.03 },
+    { "tube": [[16, 22, 16], [9, 28, 10], [6, 32, 8]], "r": 2.1, "rEnd": 1.0, "color": "#5e3d26", "jitter": 0.02 },
+    { "tube": [[16, 23, 16], [23, 29, 11], [26, 33, 9]], "r": 2.0, "rEnd": 1.0, "color": "#5e3d26", "jitter": 0.02 },
+    { "tube": [[16, 24, 16], [10, 30, 22], [7, 34, 24]], "r": 2.0, "rEnd": 1.0, "color": "#5e3d26", "jitter": 0.02 },
+    { "tube": [[16, 24, 16], [23, 30, 22], [26, 34, 24]], "r": 1.9, "rEnd": 0.95, "color": "#5e3d26", "jitter": 0.02 },
+    { "tube": [[16, 27, 16], [16, 36, 16]], "r": 1.8, "rEnd": 1.0, "color": "#5e3d26", "jitter": 0.02 },
 
-    { "ellipsoid": [12, 29, 12, 7.6, 5.0, 7.6], "color": "#4ba248", "jitter": 0.03 },
-    { "ellipsoid": [9, 31, 10, 4.8, 3.6, 4.8], "color": "#5eb64d", "jitter": 0.025 },
-    { "ellipsoid": [15, 31, 14, 4.8, 3.6, 4.8], "color": "#5eb64d", "jitter": 0.025 },
-    { "ellipsoid": [12, 33, 12, 4.2, 2.6, 4.2], "color": "#74c958", "jitter": 0.02 },
+    { "ellipsoid": [16, 31, 16, 12.5, 6.2, 12.5], "color": "#2b6c34", "jitter": 0.03 },
+    { "ellipsoid": [8, 32, 9, 7.2, 5.2, 7.2], "color": "#38843e", "jitter": 0.03 },
+    { "ellipsoid": [24, 32, 10, 7.0, 5.2, 7.0], "color": "#357e3b", "jitter": 0.03 },
+    { "ellipsoid": [9, 33, 23, 7.2, 5.2, 7.0], "color": "#3b8a41", "jitter": 0.03 },
+    { "ellipsoid": [23, 33, 23, 7.2, 5.4, 7.2], "color": "#37823d", "jitter": 0.03 },
 
-    { "box": [10, 1, 14, 13, 4, 15], "color": "#4b803d", "jitter": 0.02 }
+    { "ellipsoid": [16, 38, 16, 10.8, 5.8, 10.8], "color": "#489f46", "jitter": 0.03 },
+    { "ellipsoid": [10, 39, 13, 6.2, 4.6, 6.2], "color": "#56b04b", "jitter": 0.025 },
+    { "ellipsoid": [22, 39, 19, 6.2, 4.6, 6.2], "color": "#56b04b", "jitter": 0.025 },
+    { "ellipsoid": [15, 43, 15, 7.2, 4.2, 7.2], "color": "#69c254", "jitter": 0.025 },
+    { "ellipsoid": [17, 45.5, 17, 4.5, 2.4, 4.5], "color": "#7fd462", "jitter": 0.02 },
+
+    { "tube": [[6, 29, 12], [6, 22, 12]], "r": 0.65, "color": "#3f8d42", "jitter": 0.02 },
+    { "tube": [[26, 30, 18], [26, 21, 18]], "r": 0.65, "color": "#3f8d42", "jitter": 0.02 },
+    { "tube": [[12, 29, 26], [12, 23, 26]], "r": 0.65, "color": "#4ba248", "jitter": 0.02 }
   ]
 }

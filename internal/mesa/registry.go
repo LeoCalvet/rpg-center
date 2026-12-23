@@ -179,9 +179,19 @@ func (r *Registry) StorePath(access Access) string {
 
 func (r *Registry) AIModelsDir() string {
 	if configured := os.Getenv("MESA_AI_MODELS_DIR"); configured != "" {
-		return configured
+		if info, err := os.Stat(configured); err == nil && info.IsDir() {
+			return configured
+		}
 	}
-	return filepath.Join(r.dir, "modelos-ia")
+	local := filepath.Join(r.dir, "modelos-ia")
+	if info, err := os.Stat(local); err == nil && info.IsDir() {
+		return local
+	}
+	// Fallback embutido na imagem Docker (útil quando o contêiner é reconstruído via compose watch sem remontar volumes).
+	if info, err := os.Stat("/app/modelos-ia"); err == nil && info.IsDir() {
+		return "/app/modelos-ia"
+	}
+	return local
 }
 
 func newCode() string {

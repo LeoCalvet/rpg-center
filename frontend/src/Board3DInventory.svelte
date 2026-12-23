@@ -33,7 +33,7 @@
 </script>
 
 <script lang="ts">
-  import { errorText, request } from './api'
+  import { errorText, request, sendJSON } from './api'
   import Board3DMapJSON from './Board3DMapJSON.svelte'
   import type { Board3D } from './board3d-blocks'
   import type { Board3DLibraryModel } from './board3d-blueprint'
@@ -49,6 +49,8 @@
     categoryId: string
     categoryName: string
     file: boolean
+    editable: boolean
+    size: { x: number; y: number; z: number }
     sizeText: string
     description: string
     color?: string
@@ -86,6 +88,21 @@
   let search = $state('')
   let chosenColor = $state<string>(cubeWorldColors[0].color)
   let uploadOpen = $state(false)
+  let newCategoryOpen = $state(false)
+  let newCategoryName = $state('')
+  let uploadName = $state('')
+  let uploadFolder = $state('geral')
+  let uploadSizeX = $state(1)
+  let uploadSizeY = $state(1)
+  let uploadSizeZ = $state(1)
+  let editingModel = $state<{
+    id: string
+    name: string
+    folderId: string
+    x: number
+    y: number
+    z: number
+  } | null>(null)
   let busy = $state(false)
   let error = $state('')
   let copiedId = $state('')
@@ -96,6 +113,9 @@
   let tileMountTick = $state(0)
 
   const builtInShapeIds = new Set<string>(cubeWorldShapes.map(s => s.id))
+  const writableFolders = $derived(
+    (library?.folders ?? []).filter(f => !f.id.startsWith('ia-pasta-')),
+  )
 
   function colorName(hex: string) {
     return cubeWorldColors.find(c => c.color.toLowerCase() === hex.toLowerCase())?.name ?? hex
@@ -104,6 +124,55 @@
   function sizeLabel(size?: { x: number; y: number; z: number }) {
     if (!size) return '1×1×1'
     return `${size.x}×${size.y}×${size.z}`
+  }
+
+  function clampAxis(value: number) {
+    return Math.max(1, Math.min(16, Math.round(Number(value) || 1)))
+  }
+
+  // Lê os limites min/max do cabeçalho JSON do GLB 2.0 para sugerir automaticamente o tamanho em blocos.
+  async function detectGLBBlockSize(file: File): Promise<{ x: number; y: number; z: number } | null> {
+    try {
+      const header = await file.slice(0, 20).arrayBuffer()
+      if (header.byteLength < 20) return null
+      const view = new DataView(header)
+      if (view.getUint32(0, true) !== 0x46546c67) return null // "glTF"
+      const jsonLen = view.getUint32(12, true)
+      if (jsonLen < 2 || jsonLen > 2_000_000) return null
+      const jsonText = new TextDecoder().decode(await file.slice(20, 20 + jsonLen).arrayBuffer())
+      const doc = JSON.parse(jsonText)
+      const acc = Array.isArray(doc.accessors) ? doc.accessors.find((a: { type?: string; min?: number[]; max?: number[] }) =>
+        a?.type === 'VEC3' && Array.isArray(a.min) && Array.isArray(a.max),
+      ) : null
+      if (!acc) return null
+      const dx = Math.abs(acc.max[0] - acc.min[0])
+      const dy = Math.abs(acc.max[1] - acc.min[1])
+      const dz = Math.abs(acc.max[2] - acc.min[2])
+      const biggest = Math.max(dx, dy, dz)
+      if (biggest < 0.75 || biggest > 16.5) return null
+      return {
+        x: clampAxis(Math.round(dx)),
+        y: clampAxis(Math.round(dy)),
+        z: clampAxis(Math.round(dz)),
+      }
+    } catch {
+      return null
+    }
+  }
+
+  async function onPickUploadFile(event: Event) {
+    const input = event.currentTarget as HTMLInputElement
+    const file = input.files?.[0]
+    if (!file) return
+    if (!uploadName.trim()) {
+      uploadName = file.name.replace(/\.glb$/i, '').replace(/[-_]+/g, ' ').trim()
+    }
+    const detected = await detectGLBBlockSize(file)
+    if (detected) {
+      uploadSizeX = detected.x
+      uploadSizeY = detected.y
+      uploadSizeZ = detected.z
+    }
   }
 
   async function loadLibrary(signal?: AbortSignal) {
@@ -126,16 +195,78 @@
     }
   }
 
+  async function createCategory(event: SubmitEvent) {
+    event.preventDefault()
+    const name = newCategoryName.trim()
+    if (!name || busy) return
+    busy = true
+    error = ''
+    try {
+      await sendJSON('/mesa-3d/pastas', { name }, 'POST', marker)
+      await loadLibrary()
+      const created = library?.folders.find(f => f.name.toLowerCase() === name.toLowerCase())
+      if (created) {
+        uploadFolder = created.id
+        activeTab = created.id
+      }
+      newCategoryName = ''
+      newCategoryOpen = false
+    } catch (cause) {
+      error = errorText(cause)
+    } finally {
+      busy = false
+    }
+  }
+
   async function uploadGLB(event: SubmitEvent) {
     event.preventDefault()
     if (busy) return
     busy = true
     error = ''
     const form = event.currentTarget as HTMLFormElement
+    const body = new FormData(form)
+    body.set('name', uploadName.trim())
+    body.set('folderId', uploadFolder)
+    body.set('sizeX', String(clampAxis(uploadSizeX)))
+    body.set('sizeY', String(clampAxis(uploadSizeY)))
+    body.set('sizeZ', String(clampAxis(uploadSizeZ)))
     try {
-      await request('/mesa-3d/modelos', { method: 'POST', body: new FormData(form) }, marker)
+      await request('/mesa-3d/modelos', { method: 'POST', body }, marker)
       form.reset()
+      uploadName = ''
+      uploadSizeX = 1
+      uploadSizeY = 1
+      uploadSizeZ = 1
       uploadOpen = false
+      await loadLibrary()
+      activeTab = uploadFolder
+    } catch (cause) {
+      error = errorText(cause)
+    } finally {
+      busy = false
+    }
+  }
+
+  async function saveModelEdit(event: SubmitEvent) {
+    event.preventDefault()
+    if (!editingModel || busy) return
+    busy = true
+    error = ''
+    try {
+      await sendJSON(
+        `/mesa-3d/modelos/${encodeURIComponent(editingModel.id)}`,
+        {
+          folderId: editingModel.folderId,
+          size: {
+            x: clampAxis(editingModel.x),
+            y: clampAxis(editingModel.y),
+            z: clampAxis(editingModel.z),
+          },
+        },
+        'PATCH',
+        marker,
+      )
+      editingModel = null
       await loadLibrary()
     } catch (cause) {
       error = errorText(cause)
@@ -189,7 +320,7 @@
     }
   })
 
-  // Abas de categorias estilo Minecraft 1.19.3: Todos, Formas, categorias com modelos 3D, e Mapa JSON.
+  // Abas de categorias estilo Minecraft 1.19.3: Todos, Formas, categorias com modelos (ou criadas pelo mestre), e Mapa JSON.
   const categories = $derived.by(() => {
     const tabs: { id: string; label: string; count?: number }[] = [
       { id: 'todos', label: 'Todos' },
@@ -197,20 +328,25 @@
     ]
     const models = library?.models ?? catalogModels
     const folders = library?.folders ?? []
-    const folderNames = new Map(folders.map(f => [f.id, f.name]))
     const counts = new Map<string, number>()
 
     for (const model of models) {
       if (!model.file && builtInShapeIds.has(model.id)) continue
       counts.set(model.folderId, (counts.get(model.folderId) ?? 0) + 1)
     }
+
     const dynamicTabs: { id: string; label: string; count: number }[] = []
+    const added = new Set<string>()
+    for (const folder of folders) {
+      const count = counts.get(folder.id) ?? 0
+      const isUserCreated = folder.id !== 'geral' && folder.id !== 'formas-basicas' && !folder.id.startsWith('ia-pasta-')
+      if (count === 0 && !isUserCreated) continue
+      added.add(folder.id)
+      dynamicTabs.push({ id: folder.id, label: folder.name, count })
+    }
     for (const [folderId, count] of counts) {
-      dynamicTabs.push({
-        id: folderId,
-        label: folderNames.get(folderId) ?? folderId,
-        count,
-      })
+      if (added.has(folderId)) continue
+      dynamicTabs.push({ id: folderId, label: folderId, count })
     }
     dynamicTabs.sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))
     tabs.push(...dynamicTabs)
@@ -227,6 +363,8 @@
       categoryId: 'formas',
       categoryName: 'Formas',
       file: false,
+      editable: false,
+      size: { x: 1, y: 1, z: 1 },
       sizeText: '1×1×1',
       description: `${shape.name} na cor ${colorName(chosenColor)} (rotação automática estilo Minecraft; T faz quina em L).`,
       color: chosenColor,
@@ -236,6 +374,7 @@
     const folderNames = new Map((library?.folders ?? []).map(f => [f.id, f.name]))
     for (const model of models) {
       if (!model.file && builtInShapeIds.has(model.id)) continue
+      const size = model.size ?? { x: 1, y: 1, z: 1 }
       items.push({
         key: `model:${model.id}`,
         modelId: model.id,
@@ -243,9 +382,11 @@
         categoryId: model.folderId,
         categoryName: folderNames.get(model.folderId) ?? 'Modelos 3D',
         file: Boolean(model.file),
-        sizeText: sizeLabel(model.size),
+        editable: Boolean(model.file) && model.source !== 'ia',
+        size,
+        sizeText: sizeLabel(size),
         description: model.description || model.name,
-        meta: { size: model.size, pixelArt: model.pixelArt, version: model.version },
+        meta: { size, pixelArt: model.pixelArt, version: model.version },
       })
     }
     return items
@@ -269,7 +410,6 @@
     activeTab === 'todos' || activeTab === 'formas' || Boolean(search.trim()),
   )
 
-  // Atualiza as miniaturas 3D registradas sempre que a grade, cor ou hover mudar.
   $effect(() => {
     const stage = thumbStage
     const _tick = tileMountTick
@@ -332,6 +472,20 @@
       const label = current.modelId && shape ? `${shape.name} · ${colorName(hex)}` : colorName(hex)
       onAssignSlot(activeSlot, { modelId: current.modelId, color: hex, label })
     }
+  }
+
+  function startEditModel(event: MouseEvent, tile: InventoryTile) {
+    event.stopPropagation()
+    editingModel = {
+      id: tile.modelId,
+      name: tile.name,
+      folderId: tile.categoryId,
+      x: tile.size.x,
+      y: tile.size.y,
+      z: tile.size.z,
+    }
+    uploadOpen = false
+    newCategoryOpen = false
   }
 
   async function copyTileId(event: MouseEvent, id: string) {
@@ -404,16 +558,28 @@
             <input
               type="search"
               class="search-input"
-              placeholder="Pesquisar itens (ex.: cervo, telhado, taco, ponte, árvore, escada)…"
+              placeholder="Pesquisar itens (ex.: cervo, telhado, taco, ponte, árvore, mesa, escada)…"
               aria-label="Pesquisar itens do inventário"
               bind:value={search}
             />
             <button
               type="button"
               class="secondary small-btn"
+              aria-pressed={newCategoryOpen}
+              onclick={() => {
+                newCategoryOpen = !newCategoryOpen
+                if (newCategoryOpen) { uploadOpen = false; editingModel = null }
+              }}
+            >+ Categoria</button>
+            <button
+              type="button"
+              class="secondary small-btn"
               aria-pressed={uploadOpen}
-              onclick={() => { uploadOpen = !uploadOpen }}
-            >+ GLB</button>
+              onclick={() => {
+                uploadOpen = !uploadOpen
+                if (uploadOpen) { newCategoryOpen = false; editingModel = null }
+              }}
+            >+ Importar modelo</button>
             <button
               type="button"
               class="secondary small-btn"
@@ -423,17 +589,64 @@
             >↻</button>
           </div>
 
+          {#if newCategoryOpen}
+            <form class="inline-form" onsubmit={createCategory}>
+              <input
+                bind:value={newCategoryName}
+                placeholder="Nome da nova categoria (ex.: Mobília, Floresta, Criaturas)"
+                maxlength="120"
+                required
+              />
+              <button disabled={busy}>Criar categoria</button>
+              <button type="button" class="secondary" onclick={() => { newCategoryOpen = false }}>Cancelar</button>
+            </form>
+          {/if}
+
           {#if uploadOpen}
-            {@const writableFolders = (library?.folders ?? []).filter(f => !f.id.startsWith('ia-pasta-'))}
-            <form class="upload-bar" onsubmit={uploadGLB}>
-              <input name="name" placeholder="Nome do modelo" maxlength="120" required />
-              <select name="folderId" aria-label="Pasta de destino">
+            <form class="inline-form upload-form" onsubmit={uploadGLB}>
+              <input
+                type="file"
+                name="model"
+                accept=".glb,model/gltf-binary"
+                required
+                onchange={onPickUploadFile}
+              />
+              <input
+                name="name"
+                bind:value={uploadName}
+                placeholder="Nome do modelo"
+                maxlength="120"
+                required
+              />
+              <select name="folderId" aria-label="Categoria" bind:value={uploadFolder}>
                 {#each writableFolders.length ? writableFolders : [{ id: 'geral', name: 'Geral' }] as folder (folder.id)}
                   <option value={folder.id}>{folder.name}</option>
                 {/each}
               </select>
-              <input type="file" name="model" accept=".glb,model/gltf-binary" required />
-              <button disabled={busy}>Enviar</button>
+              <div class="size-inputs" title="Tamanho em blocos (Largura X × Altura Y × Profundidade Z)">
+                <label>X <input type="number" min="1" max="16" bind:value={uploadSizeX} /></label>
+                <label>Y <input type="number" min="1" max="16" bind:value={uploadSizeY} /></label>
+                <label>Z <input type="number" min="1" max="16" bind:value={uploadSizeZ} /></label>
+              </div>
+              <button disabled={busy}>Importar</button>
+            </form>
+          {/if}
+
+          {#if editingModel}
+            <form class="inline-form" onsubmit={saveModelEdit}>
+              <span class="edit-title">Escala de <strong>{editingModel.name}</strong> (blocos):</span>
+              <div class="size-inputs">
+                <label>X <input type="number" min="1" max="16" bind:value={editingModel.x} /></label>
+                <label>Y <input type="number" min="1" max="16" bind:value={editingModel.y} /></label>
+                <label>Z <input type="number" min="1" max="16" bind:value={editingModel.z} /></label>
+              </div>
+              <select aria-label="Categoria do modelo" bind:value={editingModel.folderId}>
+                {#each writableFolders.length ? writableFolders : [{ id: 'geral', name: 'Geral' }] as folder (folder.id)}
+                  <option value={folder.id}>{folder.name}</option>
+                {/each}
+              </select>
+              <button disabled={busy}>Salvar escala</button>
+              <button type="button" class="secondary" onclick={() => { editingModel = null }}>Cancelar</button>
             </form>
           {/if}
 
@@ -488,7 +701,16 @@
                     onmouseleave={() => { if (hoveredKey === tile.key) hoveredKey = '' }}
                   >
                     <div class="tile-top">
-                      <span class="tile-size">{tile.sizeText}</span>
+                      {#if tile.editable}
+                        <button
+                          type="button"
+                          class="tile-size editable-size"
+                          title="Clique para ajustar o tamanho em blocos (X×Y×Z) ou categoria"
+                          onclick={(event) => startEditModel(event, tile)}
+                        >{tile.sizeText} ✎</button>
+                      {:else}
+                        <span class="tile-size">{tile.sizeText}</span>
+                      {/if}
                       {#if tile.modelId}
                         <button
                           type="button"
@@ -504,7 +726,9 @@
                 {/each}
               </div>
             {:else}
-              <p class="empty-grid">Nenhum item encontrado para “{search}”.</p>
+              <p class="empty-grid">
+                {search.trim() ? `Nenhum item encontrado para “${search}”.` : 'Categoria vazia. Clique em "+ Importar modelo" para adicionar modelos aqui.'}
+              </p>
             {/if}
           </div>
         </div>
@@ -547,7 +771,7 @@
     backdrop-filter: blur(8px);
   }
   .inventory-card {
-    width: min(62rem, 100%);
+    width: min(64rem, 100%);
     height: min(44rem, calc(100dvh - 4.6rem));
     display: grid;
     grid-template-rows: auto auto 1fr auto;
@@ -604,11 +828,12 @@
   }
   .search-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: .35rem;
   }
   .search-input {
-    flex: 1;
+    flex: 1 1 14rem;
     min-width: 0;
     min-height: 2.05rem;
     padding: .25rem .65rem;
@@ -616,23 +841,52 @@
   }
   .small-btn {
     min-height: 2.05rem;
-    padding: .2rem .58rem;
+    padding: .2rem .62rem;
     font-size: .78rem;
     flex: none;
   }
-  .upload-bar {
+  .small-btn[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .inline-form {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: .35rem;
-    padding: .45rem .55rem;
+    gap: .4rem;
+    padding: .48rem .6rem;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     background: var(--surface-elevated);
+    font-size: .8rem;
   }
-  .upload-bar input[name='name'] { flex: 1 1 10rem; min-height: 1.95rem; }
-  .upload-bar select { min-height: 1.95rem; }
-  .upload-bar input[type='file'] { flex: 1 1 12rem; font-size: .78rem; }
+  .inline-form input:not([type]) {
+    flex: 1 1 11rem;
+    min-height: 1.95rem;
+  }
+  .inline-form select { min-height: 1.95rem; }
+  .inline-form input[type='file'] { flex: 1 1 12rem; font-size: .78rem; }
+  .edit-title { color: var(--muted); font-size: .8rem; }
+  .size-inputs {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+  }
+  .size-inputs label {
+    display: inline-flex;
+    align-items: center;
+    gap: .2rem;
+    font-size: .74rem;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .size-inputs input[type='number'] {
+    width: 3.1rem;
+    min-height: 1.9rem;
+    padding: .15rem .3rem;
+    text-align: center;
+  }
   .color-strip {
     display: flex;
     flex-wrap: wrap;
@@ -705,7 +959,7 @@
   }
   .tile-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(7.9rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(8.1rem, 1fr));
     gap: .55rem;
   }
   .tile-card {
@@ -743,9 +997,19 @@
     font-weight: 700;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
-    padding: .05rem .3rem;
+    padding: .05rem .32rem;
     border-radius: 999px;
     background: color-mix(in srgb, var(--text) 7%, transparent);
+    border: 0;
+    min-height: 0;
+  }
+  .editable-size {
+    cursor: pointer;
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .editable-size:hover {
+    filter: brightness(1.06);
   }
   .copy-id-btn {
     min-height: 0;
