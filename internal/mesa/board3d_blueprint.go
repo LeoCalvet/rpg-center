@@ -12,10 +12,10 @@ import (
 )
 
 const (
-	MaxBoard3DImportBytes = 2 << 20
-	maxBoard3DImportCells = 20000
-	maxBoard3DImportOps   = 2000
-	maxBoard3DOpVolume    = 50000
+	MaxBoard3DImportBytes = 8 << 20
+	maxBoard3DImportCells = 100000
+	maxBoard3DImportOps   = 5000
+	maxBoard3DOpVolume    = 200000
 )
 
 var ErrBoard3DBlueprint = errors.New("mapa 3D inválido")

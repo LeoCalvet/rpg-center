@@ -89,7 +89,7 @@
   function syncCatalog(models: Board3DLibraryModel[]) {
     catalogModels = models
     if (!scene) return
-    const map = new Map(models.map(m => [m.id, { size: m.size, pixelArt: m.pixelArt }]))
+    const map = new Map(models.map(m => [m.id, { size: m.size, pixelArt: m.pixelArt, version: m.version }]))
     scene.setCatalog(map)
   }
 
@@ -358,7 +358,7 @@
             onToggleInventory: toggleInventory,
           })
           if (catalogModels.length) {
-            scene.setCatalog(new Map(catalogModels.map(m => [m.id, { size: m.size, pixelArt: m.pixelArt }])))
+            scene.setCatalog(new Map(catalogModels.map(m => [m.id, { size: m.size, pixelArt: m.pixelArt, version: m.version }])))
           }
           scene.setSelectedItem(currentItem.modelId, currentItem.color)
         }

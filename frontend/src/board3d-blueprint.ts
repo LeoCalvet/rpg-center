@@ -7,6 +7,7 @@ export type Board3DLibraryModel = {
   pixelArt?: boolean
   description?: string
   source?: string
+  version?: number
 }
 
 export function formatBoard3DAIGuide(models: Board3DLibraryModel[]) {
@@ -39,7 +40,7 @@ export function formatBoard3DAIGuide(models: Board3DLibraryModel[]) {
     '- {"op":"walls","from":[x1,y1,z1],"to":[x2,y2,z2],"modelId?":"...","rotation?":[x,y,z],"color?":"#rrggbb"} (só contorno externo em X/Z)',
     '- {"op":"clear","from":[x1,y1,z1],"to":[x2,y2,z2]} (abre portas, janelas e vãos)',
     '- {"op":"set","at":[x,y,z],"modelId?":"...","rotation?":[x,y,z],"color?":"#rrggbb"}',
-    'Limites: até 2000 operações e 20000 blocos no total.',
+    'Limites: até 5000 operações e 100000 blocos no total (permite mapas 100x100+).',
     'Modelos disponíveis nesta mesa:',
     ...modelLines,
     'Exemplo mínimo:',

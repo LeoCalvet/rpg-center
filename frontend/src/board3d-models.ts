@@ -11,6 +11,7 @@ import type { Board3DBlock, Board3DCell, Board3DRotation } from './board3d-block
 export type Board3DModelMeta = {
   size?: { x: number; y: number; z: number }
   pixelArt?: boolean
+  version?: number
 }
 
 const unrotated = { x: 0, y: 0, z: 0 }
@@ -77,7 +78,7 @@ function configureModelMaterials(root: Object3D, pixelArt: boolean) {
   })
 }
 
-async function fitGLB(contents: ArrayBuffer, signal: AbortSignal, meta?: Board3DModelMeta) {
+export async function fitGLB(contents: ArrayBuffer, signal: AbortSignal, meta?: Board3DModelMeta) {
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
   signal.throwIfAborted()
   const loader = new GLTFLoader(new LoadingManager())
@@ -119,7 +120,7 @@ async function fitGLB(contents: ArrayBuffer, signal: AbortSignal, meta?: Board3D
   return model
 }
 
-function disposeModel(model: Object3D, sharedMaterial?: Material) {
+export function disposeModel(model: Object3D, sharedMaterial?: Material) {
   const geometries = new Set<BufferGeometry>()
   const materials = new Set<Material>()
   const textures = new Set<Texture>()
@@ -172,7 +173,7 @@ type ModelPlacements = {
 
 function serializeMeta(meta?: Board3DModelMeta) {
   const s = meta?.size
-  return `${s?.x ?? 1}x${s?.y ?? 1}x${s?.z ?? 1}:${meta?.pixelArt ? 1 : 0}`
+  return `${s?.x ?? 1}x${s?.y ?? 1}x${s?.z ?? 1}:${meta?.pixelArt ? 1 : 0}:${meta?.version ?? 0}`
 }
 
 export function createBoard3DModels(
@@ -286,8 +287,10 @@ export function createBoard3DModels(
     const signal = asset.load?.signal
     if (!signal || signal.aborted) return
     try {
-      const response = await request(`/mesa-3d/modelos/${encodeURIComponent(id)}/arquivo`, { signal }, marker)
-      const model = await fitGLB(await response.arrayBuffer(), signal, catalog.get(id))
+      const meta = catalog.get(id)
+      const query = meta?.version ? `?v=${meta.version}` : ''
+      const response = await request(`/mesa-3d/modelos/${encodeURIComponent(id)}/arquivo${query}`, { signal }, marker)
+      const model = await fitGLB(await response.arrayBuffer(), signal, meta)
       if (signal.aborted) {
         disposeModel(model, material)
         return

@@ -248,8 +248,8 @@
     backdrop-filter: blur(8px);
   }
   .inventory-card {
-    width: min(48rem, 100%);
-    max-height: min(38rem, calc(100dvh - 5rem));
+    width: min(56rem, 100%);
+    max-height: min(42rem, calc(100dvh - 4.8rem));
     display: grid;
     grid-template-rows: auto 1fr auto;
     background: var(--surface-elevated);

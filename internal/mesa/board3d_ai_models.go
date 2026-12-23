@@ -137,6 +137,10 @@ func discoverAIModels(root string) ([]Folder, []discoveredAIModel) {
 		}
 
 		seenIDs[id] = true
+		version := info.ModTime().UnixMilli()
+		if metaInfo, err := os.Stat(filepath.Join(dirPath, base+".json")); err == nil && metaInfo.ModTime().UnixMilli() > version {
+			version = metaInfo.ModTime().UnixMilli()
+		}
 		discovered = append(discovered, discoveredAIModel{
 			path: fullPath,
 			model: Board3DModel{
@@ -148,6 +152,7 @@ func discoverAIModels(root string) ([]Folder, []discoveredAIModel) {
 				PixelArt:    meta.PixelArt,
 				Description: description,
 				Source:      "ia",
+				Version:     version,
 			},
 		})
 	}

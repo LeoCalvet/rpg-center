@@ -24,6 +24,7 @@ type Board3DModel struct {
 	PixelArt    bool         `json:"pixelArt,omitempty"`
 	Description string       `json:"description,omitempty"`
 	Source      string       `json:"source,omitempty"`
+	Version     int64        `json:"version,omitempty"`
 }
 
 type Board3DLibrary struct {
