@@ -76,7 +76,6 @@
 
   $effect(() => {
     document.documentElement.dataset.accent = accent
-    document.documentElement.dataset.system = activeSystem
   })
 
   onMount(() => {
@@ -737,21 +736,21 @@
     z-index: 0;
   }
 
-  /* Barra superior flutuante */
+  /* Barra superior flutuante compacta (estúdio 3D) */
   .hud-top {
     position: fixed;
-    inset: .65rem .85rem auto .85rem;
+    inset: .55rem .75rem auto .75rem;
     z-index: 6;
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: .5rem .75rem;
-    padding: .42rem .65rem;
+    gap: .45rem .65rem;
+    padding: .34rem .55rem;
     background: var(--hud-bg);
     backdrop-filter: blur(14px);
     border: 1px solid var(--hud-border);
-    border-radius: .8rem;
+    border-radius: .65rem;
     box-shadow: var(--shadow-lifted);
   }
   .brand-cluster, .hud-actions, .hud-right {

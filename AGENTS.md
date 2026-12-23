@@ -22,7 +22,7 @@ Leia o [README.md](README.md) para entender o escopo da mesa e a estrutura do pr
 
 ## Interface
 
-- O tema base (modo Genérico) usa a [paleta oficial Flexoki](https://stephango.com/flexoki), nos temas claro e escuro. Módulos de sistema de RPG (como Assimilação) podem definir sua própria paleta visual nos temas claro e escuro via `data-system` em `frontend/src/style.css`, preservando contraste, legibilidade e as cores originais de imagens e modelos enviados pelo mestre.
+- A interface segue uma estética limpa de estúdio 3D voxel (superfícies neutras em grafite no tema escuro e claro limpo no tema claro, com cor de destaque configurável pela mesa), preservando contraste, legibilidade e as cores originais dos modelos 3D e texturas.
 - Centralize as variáveis semânticas de cor e superfície em `frontend/src/style.css` e reaproveite-as nos componentes e nos renderers 3D.
 - A interface da mesa roda em tela única centrada na Mesa 3D, com painéis e gavetas sobrepostos para dados 3D, fichas, chamada e configurações, sem trocar de URL durante o uso.
 
