@@ -288,8 +288,13 @@ func TestBoard3DReplaceViaJSONIsMasterOnlyAndIsolated(t *testing.T) {
 		t.Fatalf("cenário importado não sobreviveu ao reinício: %s", saved)
 	}
 	request(t, master, server.URL, "POST", path, "application/json", strings.NewReader(`{"action":"add","origin":{"x":1,"y":0,"z":1},"face":{"x":0,"y":1,"z":0}}`), http.StatusOK)
-	request(t, master, server.URL, "POST", path, "application/json", strings.NewReader(`{"action":"place","origin":{"x":5,"y":2,"z":-3},"modelId":"escada","rotation":{"x":0,"y":2,"z":0}}`), http.StatusOK)
+	request(t, master, server.URL, "POST", path, "application/json", strings.NewReader(`{"action":"place","origin":{"x":5,"y":2,"z":-3},"modelId":"escada","rotation":{"x":0,"y":2,"z":0},"color":"#8B5E3C"}`), http.StatusOK)
+	request(t, master, server.URL, "POST", path, "application/json", strings.NewReader(`{"action":"place","origin":{"x":6,"y":2,"z":-3},"color":"nao-hex"}`), http.StatusBadRequest)
 	request(t, master, server.URL, "POST", path, "application/json", strings.NewReader(`{"action":"place","origin":{"x":5,"y":2,"z":-3}}`), http.StatusConflict)
+	withColor := request(t, master, server.URL, "GET", path, "", nil, http.StatusOK)
+	if !bytes.Contains(withColor, []byte(`"color":"#8b5e3c"`)) {
+		t.Fatalf("cor normalizada não persistida: %s", withColor)
+	}
 }
 
 func TestBoard3DAIModelsFolderDiscoversMultiBlockModelsLive(t *testing.T) {

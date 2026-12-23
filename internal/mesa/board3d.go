@@ -26,6 +26,7 @@ type Board3DBlock struct {
 	Board3DCell
 	ModelID  string           `json:"modelId,omitempty"`
 	Rotation *Board3DRotation `json:"rotation,omitempty"`
+	Color    string           `json:"color,omitempty"`
 }
 
 // Each component is a number of 45-degree steps, from 0 to 7.
@@ -39,6 +40,29 @@ func (rotation Board3DRotation) valid() bool {
 	return min(rotation.X, rotation.Y, rotation.Z) >= 0 && max(rotation.X, rotation.Y, rotation.Z) < 8
 }
 
+func normalizeBoard3DColor(raw string) (string, bool) {
+	if raw == "" {
+		return "", true
+	}
+	if len(raw) != 7 || raw[0] != '#' {
+		return "", false
+	}
+	var out [7]byte
+	out[0] = '#'
+	for i := 1; i < 7; i++ {
+		c := raw[i]
+		switch {
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'f':
+			out[i] = c
+		case c >= 'A' && c <= 'F':
+			out[i] = c + ('a' - 'A')
+		default:
+			return "", false
+		}
+	}
+	return string(out[:]), true
+}
+
 type Board3D struct {
 	Anchor Board3DCell    `json:"anchor"`
 	Cells  []Board3DBlock `json:"cells"`
@@ -50,6 +74,7 @@ type Board3DEdit struct {
 	Face     *Board3DCell     `json:"face,omitempty"`
 	ModelID  string           `json:"modelId,omitempty"`
 	Rotation *Board3DRotation `json:"rotation,omitempty"`
+	Color    string           `json:"color,omitempty"`
 }
 
 var board3DFaces = [...]Board3DCell{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}, {Z: 1}, {Z: -1}}
@@ -112,11 +137,11 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		if index >= 0 {
 			return Board3D{}, ErrConflict
 		}
-		rotation, err := s.validateBlockPlacement(edit.ModelID, edit.Rotation)
+		rotation, color, err := s.validateBlockPlacement(edit.ModelID, edit.Rotation, edit.Color)
 		if err != nil {
 			return Board3D{}, err
 		}
-		board.Cells = append(board.Cells, Board3DBlock{Board3DCell: origin, ModelID: edit.ModelID, Rotation: rotation})
+		board.Cells = append(board.Cells, Board3DBlock{Board3DCell: origin, ModelID: edit.ModelID, Rotation: rotation, Color: color})
 	case "add":
 		if index < 0 {
 			return Board3D{}, ErrNotFound
@@ -132,11 +157,11 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 		if board.blockIndex(destination) >= 0 {
 			return Board3D{}, ErrConflict
 		}
-		rotation, err := s.validateBlockPlacement(edit.ModelID, edit.Rotation)
+		rotation, color, err := s.validateBlockPlacement(edit.ModelID, edit.Rotation, edit.Color)
 		if err != nil {
 			return Board3D{}, err
 		}
-		board.Cells = append(board.Cells, Board3DBlock{Board3DCell: destination, ModelID: edit.ModelID, Rotation: rotation})
+		board.Cells = append(board.Cells, Board3DBlock{Board3DCell: destination, ModelID: edit.ModelID, Rotation: rotation, Color: color})
 	default:
 		return Board3D{}, ErrInvalid
 	}
@@ -150,15 +175,19 @@ func (s *Store) EditBoard3D(role Role, edit Board3DEdit) (Board3D, error) {
 	return board, nil
 }
 
-func (s *Store) validateBlockPlacement(modelID string, rawRotation *Board3DRotation) (*Board3DRotation, error) {
+func (s *Store) validateBlockPlacement(modelID string, rawRotation *Board3DRotation, rawColor string) (*Board3DRotation, string, error) {
+	color, ok := normalizeBoard3DColor(rawColor)
+	if !ok {
+		return nil, "", ErrInvalid
+	}
 	var rotation *Board3DRotation
 	if rawRotation != nil {
 		if !rawRotation.valid() {
-			return nil, ErrInvalid
+			return nil, "", ErrInvalid
 		}
 		if *rawRotation != (Board3DRotation{}) {
 			if modelID == "" {
-				return nil, ErrInvalid
+				return nil, "", ErrInvalid
 			}
 			copied := *rawRotation
 			rotation = &copied
@@ -167,13 +196,13 @@ func (s *Store) validateBlockPlacement(modelID string, rawRotation *Board3DRotat
 	if modelID != "" {
 		library, err := s.readBoard3DLibrary()
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		if library.modelIndex(modelID) < 0 {
-			return nil, ErrNotFound
+			return nil, "", ErrNotFound
 		}
 	}
-	return rotation, nil
+	return rotation, color, nil
 }
 
 func (s *Store) board3DPath() string {

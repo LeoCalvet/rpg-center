@@ -67,6 +67,7 @@ type board3DBlueprintOp struct {
 	At       *board3DCoord  `json:"at,omitempty"`
 	ModelID  string         `json:"modelId,omitempty"`
 	Rotation *board3DAngles `json:"rotation,omitempty"`
+	Color    string         `json:"color,omitempty"`
 }
 
 type board3DBlueprint struct {
@@ -133,11 +134,11 @@ func compileBoard3DBlueprint(blueprint board3DBlueprint, library Board3DLibrary)
 	}
 	grid := make(map[Board3DCell]Board3DBlock, min(len(blueprint.Cells)+1, maxBoard3DImportCells))
 
-	place := func(cell Board3DCell, modelID string, rotation *Board3DRotation) error {
+	place := func(cell Board3DCell, modelID string, rotation *Board3DRotation, color string) error {
 		if _, exists := grid[cell]; !exists && len(grid) >= maxBoard3DImportCells {
 			return blueprintError("o mapa excede o limite de %d blocos", maxBoard3DImportCells)
 		}
-		grid[cell] = Board3DBlock{Board3DCell: cell, ModelID: modelID, Rotation: rotation}
+		grid[cell] = Board3DBlock{Board3DCell: cell, ModelID: modelID, Rotation: rotation, Color: color}
 		return nil
 	}
 
@@ -145,11 +146,11 @@ func compileBoard3DBlueprint(blueprint board3DBlueprint, library Board3DLibrary)
 		if !block.Board3DCell.representable() {
 			return nil, blueprintError("célula %d: coordenada fora do limite", index+1)
 		}
-		rotation, err := validateBlueprintBlock(block.ModelID, block.Rotation, library)
+		rotation, color, err := validateBlueprintBlock(block.ModelID, block.Rotation, block.Color, library)
 		if err != nil {
 			return nil, blueprintError("célula %d: %s", index+1, err)
 		}
-		if err := place(block.Board3DCell, block.ModelID, rotation); err != nil {
+		if err := place(block.Board3DCell, block.ModelID, rotation, color); err != nil {
 			return nil, err
 		}
 	}
@@ -165,11 +166,11 @@ func compileBoard3DBlueprint(blueprint board3DBlueprint, library Board3DLibrary)
 			if !cell.representable() {
 				return nil, blueprintError("%s (set): coordenada fora do limite", label)
 			}
-			rotation, err := validateBlueprintOpStyle(op, library)
+			rotation, color, err := validateBlueprintOpStyle(op, library)
 			if err != nil {
 				return nil, blueprintError("%s (set): %s", label, err)
 			}
-			if err := place(cell, op.ModelID, rotation); err != nil {
+			if err := place(cell, op.ModelID, rotation, color); err != nil {
 				return nil, err
 			}
 		case "fill":
@@ -177,7 +178,7 @@ func compileBoard3DBlueprint(blueprint board3DBlueprint, library Board3DLibrary)
 			if err != nil {
 				return nil, blueprintError("%s (fill): %s", label, err)
 			}
-			rotation, err := validateBlueprintOpStyle(op, library)
+			rotation, color, err := validateBlueprintOpStyle(op, library)
 			if err != nil {
 				return nil, blueprintError("%s (fill): %s", label, err)
 			}
@@ -187,7 +188,7 @@ func compileBoard3DBlueprint(blueprint board3DBlueprint, library Board3DLibrary)
 			for y := minCell.Y; y <= maxCell.Y; y++ {
 				for z := minCell.Z; z <= maxCell.Z; z++ {
 					for x := minCell.X; x <= maxCell.X; x++ {
-						if err := place(Board3DCell{X: x, Y: y, Z: z}, op.ModelID, rotation); err != nil {
+						if err := place(Board3DCell{X: x, Y: y, Z: z}, op.ModelID, rotation, color); err != nil {
 							return nil, err
 						}
 					}
@@ -198,7 +199,7 @@ func compileBoard3DBlueprint(blueprint board3DBlueprint, library Board3DLibrary)
 			if err != nil {
 				return nil, blueprintError("%s (walls): %s", label, err)
 			}
-			rotation, err := validateBlueprintOpStyle(op, library)
+			rotation, color, err := validateBlueprintOpStyle(op, library)
 			if err != nil {
 				return nil, blueprintError("%s (walls): %s", label, err)
 			}
@@ -207,21 +208,21 @@ func compileBoard3DBlueprint(blueprint board3DBlueprint, library Board3DLibrary)
 			}
 			for y := minCell.Y; y <= maxCell.Y; y++ {
 				for x := minCell.X; x <= maxCell.X; x++ {
-					if err := place(Board3DCell{X: x, Y: y, Z: minCell.Z}, op.ModelID, rotation); err != nil {
+					if err := place(Board3DCell{X: x, Y: y, Z: minCell.Z}, op.ModelID, rotation, color); err != nil {
 						return nil, err
 					}
 					if maxCell.Z > minCell.Z {
-						if err := place(Board3DCell{X: x, Y: y, Z: maxCell.Z}, op.ModelID, rotation); err != nil {
+						if err := place(Board3DCell{X: x, Y: y, Z: maxCell.Z}, op.ModelID, rotation, color); err != nil {
 							return nil, err
 						}
 					}
 				}
 				for z := minCell.Z + 1; z < maxCell.Z; z++ {
-					if err := place(Board3DCell{X: minCell.X, Y: y, Z: z}, op.ModelID, rotation); err != nil {
+					if err := place(Board3DCell{X: minCell.X, Y: y, Z: z}, op.ModelID, rotation, color); err != nil {
 						return nil, err
 					}
 					if maxCell.X > minCell.X {
-						if err := place(Board3DCell{X: maxCell.X, Y: y, Z: z}, op.ModelID, rotation); err != nil {
+						if err := place(Board3DCell{X: maxCell.X, Y: y, Z: z}, op.ModelID, rotation, color); err != nil {
 							return nil, err
 						}
 					}
@@ -244,12 +245,15 @@ func compileBoard3DBlueprint(blueprint board3DBlueprint, library Board3DLibrary)
 		}
 	}
 
-	// Preserve the fixed anchor at (0, 0, 0) as a fundamental cube even if omitted or cleared.
+	// Preserve the fixed anchor at (0, 0, 0) as a fundamental cube, keeping its color if set.
 	anchor := Board3DCell{}
-	if _, exists := grid[anchor]; !exists && len(grid) >= maxBoard3DImportCells {
+	anchorColor := ""
+	if existing, exists := grid[anchor]; exists {
+		anchorColor = existing.Color
+	} else if len(grid) >= maxBoard3DImportCells {
 		return nil, blueprintError("o mapa excede o limite de %d blocos", maxBoard3DImportCells)
 	}
-	grid[anchor] = Board3DBlock{Board3DCell: anchor}
+	grid[anchor] = Board3DBlock{Board3DCell: anchor, Color: anchorColor}
 
 	cells := slices.Collect(maps.Values(grid))
 	slices.SortFunc(cells, func(a, b Board3DBlock) int {
@@ -258,33 +262,37 @@ func compileBoard3DBlueprint(blueprint board3DBlueprint, library Board3DLibrary)
 	return cells, nil
 }
 
-func validateBlueprintOpStyle(op board3DBlueprintOp, library Board3DLibrary) (*Board3DRotation, error) {
+func validateBlueprintOpStyle(op board3DBlueprintOp, library Board3DLibrary) (*Board3DRotation, string, error) {
 	var rotation *Board3DRotation
 	if op.Rotation != nil {
 		copied := Board3DRotation(*op.Rotation)
 		rotation = &copied
 	}
-	return validateBlueprintBlock(op.ModelID, rotation, library)
+	return validateBlueprintBlock(op.ModelID, rotation, op.Color, library)
 }
 
-func validateBlueprintBlock(modelID string, rotation *Board3DRotation, library Board3DLibrary) (*Board3DRotation, error) {
+func validateBlueprintBlock(modelID string, rotation *Board3DRotation, rawColor string, library Board3DLibrary) (*Board3DRotation, string, error) {
+	color, ok := normalizeBoard3DColor(rawColor)
+	if !ok {
+		return nil, "", errors.New("cor deve usar formato hexadecimal #rrggbb")
+	}
 	if modelID != "" && library.modelIndex(modelID) < 0 {
-		return nil, fmt.Errorf("modelo %q não existe na biblioteca", modelID)
+		return nil, "", fmt.Errorf("modelo %q não existe na biblioteca", modelID)
 	}
 	if rotation == nil {
-		return nil, nil
+		return nil, color, nil
 	}
 	if !rotation.valid() {
-		return nil, errors.New("rotação deve usar inteiros entre 0 e 7")
+		return nil, "", errors.New("rotação deve usar inteiros entre 0 e 7")
 	}
 	if *rotation == (Board3DRotation{}) {
-		return nil, nil
+		return nil, color, nil
 	}
 	if modelID == "" {
-		return nil, errors.New("rotação exige um modelId")
+		return nil, "", errors.New("rotação exige um modelId")
 	}
 	copied := *rotation
-	return &copied, nil
+	return &copied, color, nil
 }
 
 func normalizedBox(from, to *board3DCoord) (Board3DCell, Board3DCell, error) {

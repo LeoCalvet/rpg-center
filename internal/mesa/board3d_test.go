@@ -183,6 +183,7 @@ func TestBoard3DReplaceRejectsInvalidBlueprintsAtomically(t *testing.T) {
 		{"modelo inexistente", `{"ops":[{"op":"set","at":[1,0,0],"modelId":"inexistente"}]}`},
 		{"rotação sem modelo", `{"ops":[{"op":"set","at":[1,0,0],"rotation":[0,2,0]}]}`},
 		{"rotação fora da faixa", `{"ops":[{"op":"set","at":[1,0,0],"modelId":"escada","rotation":[0,8,0]}]}`},
+		{"cor inválida", `{"ops":[{"op":"set","at":[1,0,0],"color":"vermelho"}]}`},
 		{"excede limite de blocos", `{"ops":[{"op":"fill","from":[0,0,0],"to":[30,30,30]}]}`},
 		{"fill sem to", `{"ops":[{"op":"fill","from":[0,0,0]}]}`},
 	}
