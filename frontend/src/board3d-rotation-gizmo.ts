@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from 'three'
-import type { PerspectiveCamera } from 'three'
+import type { Camera } from 'three'
 import { board3DRotationStep } from './board3d-blocks'
 import type { Board3DCell, Board3DRotation } from './board3d-blocks'
 
@@ -22,7 +22,7 @@ const worldX = new Vector3(1, 0, 0)
 const worldY = new Vector3(0, 1, 0)
 
 export function projectRotationGizmo(
-  camera: PerspectiveCamera,
+  camera: Camera,
   origin: Board3DCell,
   rotation: Board3DRotation,
   axis: Board3DAxis,

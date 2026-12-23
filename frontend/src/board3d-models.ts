@@ -1,11 +1,17 @@
 import {
   Box3, BoxGeometry, Euler, ExtrudeGeometry, Group, InstancedMesh, Line, LoadingManager,
-  Matrix4, Mesh, MeshLambertMaterial, Path, Points, Shape, Sphere, Texture, Vector3,
+  Matrix4, Mesh, MeshLambertMaterial, NearestFilter, Path, Points, Shape, Sphere,
+  SRGBColorSpace, Texture, Vector3,
 } from 'three'
 import type { BufferGeometry, Material, Object3D } from 'three'
 import { request } from './api'
 import { board3DCellKey, board3DRotationStep } from './board3d-blocks'
 import type { Board3DBlock, Board3DCell, Board3DRotation } from './board3d-blocks'
+
+export type Board3DModelMeta = {
+  size?: { x: number; y: number; z: number }
+  pixelArt?: boolean
+}
 
 const unrotated = { x: 0, y: 0, z: 0 }
 let modelLoadQueue = Promise.resolve()
@@ -48,7 +54,30 @@ export function createBoard3DShape(id: string, material: Material) {
   }
 }
 
-async function fitGLB(contents: ArrayBuffer, signal: AbortSignal) {
+function configureModelMaterials(root: Object3D, pixelArt: boolean) {
+  root.traverse(object => {
+    if (!(object instanceof Mesh)) return
+    object.castShadow = true
+    object.receiveShadow = true
+    const mats = Array.isArray(object.material) ? object.material : [object.material]
+    for (const mat of mats) {
+      for (const value of Object.values(mat)) {
+        if (!(value instanceof Texture)) continue
+        value.colorSpace = SRGBColorSpace
+        if (pixelArt) {
+          value.magFilter = NearestFilter
+          value.minFilter = NearestFilter
+          value.generateMipmaps = false
+        } else {
+          value.anisotropy = 8
+        }
+        value.needsUpdate = true
+      }
+    }
+  })
+}
+
+async function fitGLB(contents: ArrayBuffer, signal: AbortSignal, meta?: Board3DModelMeta) {
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
   signal.throwIfAborted()
   const loader = new GLTFLoader(new LoadingManager())
@@ -64,14 +93,29 @@ async function fitGLB(contents: ArrayBuffer, signal: AbortSignal) {
     disposeModel(scene)
     throw new Error('O GLB não contém geometria utilizável.')
   }
+
+  const targetX = Math.max(1, meta?.size?.x ?? 1)
+  const targetY = Math.max(1, meta?.size?.y ?? 1)
+  const targetZ = Math.max(1, meta?.size?.z ?? 1)
+  const ratios = [
+    size.x > 1e-6 ? targetX / size.x : Infinity,
+    size.y > 1e-6 ? targetY / size.y : Infinity,
+    size.z > 1e-6 ? targetZ / size.z : Infinity,
+  ]
+  const scale = Math.min(...ratios)
+
+  configureModelMaterials(scene, Boolean(meta?.pixelArt))
+
   const fitted = new Group()
   const center = bounds.getCenter(new Vector3())
   scene.position.sub(center)
   scene.position.y += size.y / 2
   fitted.add(scene)
+
   const model = new Group()
-  fitted.scale.setScalar(1 / largestSide)
-  fitted.position.y = -0.5
+  fitted.scale.setScalar(scale)
+  // Alinha a base do modelo exatamente ao piso da célula âncora (y = -0.5) e alinha dimensões pares à grade.
+  fitted.position.set((targetX - 1) / 2, -0.5, (targetZ - 1) / 2)
   model.add(fitted)
   return model
 }
@@ -105,7 +149,11 @@ function disposeModel(model: Object3D, sharedMaterial?: Material) {
 function cloneGhostMesh(source: Object3D, ghostMaterial: Material) {
   const clone = source.clone()
   clone.traverse(part => {
-    if (part instanceof Mesh) part.material = ghostMaterial
+    if (part instanceof Mesh) {
+      part.material = ghostMaterial
+      part.castShadow = false
+      part.receiveShadow = false
+    }
   })
   return clone
 }
@@ -113,6 +161,7 @@ function cloneGhostMesh(source: Object3D, ghostMaterial: Material) {
 type ModelPart = { mesh: InstancedMesh; transform: Matrix4 }
 type CachedAsset = {
   builtIn: boolean
+  metaKey: string
   source?: Object3D
   load?: AbortController
 }
@@ -120,6 +169,11 @@ type ModelPlacements = {
   cells: Board3DBlock[]
   batches: ModelPart[]
   instances: Map<string, Group>
+}
+
+function serializeMeta(meta?: Board3DModelMeta) {
+  const s = meta?.size
+  return `${s?.x ?? 1}x${s?.y ?? 1}x${s?.z ?? 1}:${meta?.pixelArt ? 1 : 0}`
 }
 
 export function createBoard3DModels(
@@ -135,12 +189,15 @@ export function createBoard3DModels(
   ghostContainer.visible = false
   object.add(ghostContainer)
 
+  const catalog = new Map<string, Board3DModelMeta>()
   const assets = new Map<string, CachedAsset>()
   const placements = new Map<string, ModelPlacements>()
   const angles = new Euler()
   const transform = new Matrix4()
   const matrix = new Matrix4()
   const center = new Vector3()
+  let allCells: Board3DBlock[] = []
+  let cutMaxY: number | null = null
   let ghostKey: string | undefined
 
   function applyRotation(group: ModelPlacements, cell: Board3DBlock, index: number, rotation = cell.rotation) {
@@ -180,6 +237,8 @@ export function createBoard3DModels(
         if (!(part instanceof Mesh)) return
         const mesh = new InstancedMesh(part.geometry, part.material, next.length)
         mesh.boundingSphere = sphere
+        mesh.castShadow = true
+        mesh.receiveShadow = true
         object.add(mesh)
         group.batches.push({ mesh, transform: part.matrixWorld.clone() })
       })
@@ -218,7 +277,7 @@ export function createBoard3DModels(
     if (!signal || signal.aborted) return
     try {
       const response = await request(`/mesa-3d/modelos/${encodeURIComponent(id)}/arquivo`, { signal }, marker)
-      const model = await fitGLB(await response.arrayBuffer(), signal)
+      const model = await fitGLB(await response.arrayBuffer(), signal, catalog.get(id))
       if (signal.aborted) {
         disposeModel(model, material)
         return
@@ -241,15 +300,22 @@ export function createBoard3DModels(
   }
 
   function ensureAsset(modelId: string): CachedAsset {
+    const metaKey = serializeMeta(catalog.get(modelId))
     let asset = assets.get(modelId)
-    if (asset) return asset
+    if (asset && (asset.builtIn || asset.metaKey === metaKey)) return asset
+    if (asset) {
+      asset.load?.abort()
+      if (asset.source) disposeModel(asset.source, material)
+      const existingGroup = placements.get(modelId)
+      if (existingGroup) clearGroup(existingGroup)
+    }
     const shape = createBoard3DShape(modelId, material)
     if (shape) {
-      asset = { builtIn: true, source: shape }
+      asset = { builtIn: true, metaKey, source: shape }
       assets.set(modelId, asset)
       return asset
     }
-    asset = { builtIn: false, load: new AbortController() }
+    asset = { builtIn: false, metaKey, load: new AbortController() }
     assets.set(modelId, asset)
     // Includes pending parses from the previous editor when navigating quickly.
     const pending = asset
@@ -257,11 +323,12 @@ export function createBoard3DModels(
     return asset
   }
 
-  function setCells(next: Board3DBlock[]) {
+  function rebuild() {
     const byModel = new Map<string, Board3DBlock[]>()
-    for (const cell of next) {
+    for (const cell of allCells) {
       const { modelId } = cell
       if (!modelId) continue
+      if (cutMaxY !== null && cell.y > cutMaxY) continue
       const cells = byModel.get(modelId)
       if (cells) cells.push(cell)
       else byModel.set(modelId, [cell])
@@ -284,6 +351,37 @@ export function createBoard3DModels(
     }
   }
 
+  function setCells(next: Board3DBlock[]) {
+    allCells = next
+    rebuild()
+  }
+
+  function setCutHeight(maxY: number | null) {
+    if (cutMaxY === maxY) return
+    cutMaxY = maxY
+    rebuild()
+  }
+
+  function setCatalog(entries: Map<string, Board3DModelMeta>) {
+    let changed = false
+    for (const [id, meta] of entries) {
+      if (serializeMeta(catalog.get(id)) !== serializeMeta(meta)) {
+        catalog.set(id, meta)
+        changed = true
+      }
+    }
+    if (changed) {
+      ghostKey = undefined
+      rebuild()
+      onUpdate()
+    }
+  }
+
+  function isMultiBlock(modelId: string) {
+    const size = catalog.get(modelId)?.size
+    return Boolean(size && (size.x > 1 || size.y > 1 || size.z > 1))
+  }
+
   function preview(cell: Board3DCell, modelId: string, rotation?: Board3DRotation) {
     const group = placements.get(modelId)
     if (!group) return
@@ -302,9 +400,9 @@ export function createBoard3DModels(
       const asset = ensureAsset(modelId)
       if (asset.source) {
         source = asset.source
-        nextKey = `${modelId}:ready`
+        nextKey = `${modelId}:ready:${asset.metaKey}`
       } else {
-        nextKey = `${modelId}:placeholder`
+        nextKey = `${modelId}:placeholder:${asset.metaKey}`
       }
     }
     if (ghostKey !== nextKey) {
@@ -336,5 +434,5 @@ export function createBoard3DModels(
     placeholder.geometry.dispose()
   }
 
-  return { object, ghostMaterial, setCells, preview, setGhost, dispose }
+  return { object, ghostMaterial, setCells, setCutHeight, setCatalog, isMultiBlock, preview, setGhost, dispose }
 }

@@ -34,7 +34,7 @@
 
   try {
     const { applyBoard3DEdit, board3DInteractionReach, createBoard3DBlocks } = await import('../src/board3d-blocks.ts')
-    const { board3DFlightStep, createBoard3DScene } = await import('../src/board3d-scene.ts')
+    const { board3DPanStep, createBoard3DScene } = await import('../src/board3d-scene.ts')
     const { createBoard3DModels, createBoard3DShape } = await import('../src/board3d-models.ts')
     const { projectRotationGizmo, rotationRingAngle } = await import('../src/board3d-rotation-gizmo.ts')
 
@@ -110,25 +110,19 @@
       if (blocks.outline.visible) throw new Error('O bloco está fora do alcance do editor.')
     })
 
-    test('Espaço sobe, C desce e Control não move a câmera', () => {
-      if (board3DFlightStep(new Set(['Space']), 1)?.up !== 4) throw new Error('Espaço deveria subir a 4 unidades/s.')
-      if (board3DFlightStep(new Set(['KeyC']), 1)?.up !== -4) throw new Error('C deveria descer a 4 unidades/s.')
-      if (board3DFlightStep(new Set(['ControlLeft']), 1) || board3DFlightStep(new Set(['ControlRight']), 1)) {
-        throw new Error('Control não deveria mover a câmera.')
-      }
-    })
-
-    test('Shift dobra a velocidade sem mover a câmera sozinho', () => {
+    test('WASD e setas movem o ponto focal e Shift dobra a velocidade', () => {
+      if (board3DPanStep(new Set(['KeyW']), 1)?.forward !== 10) throw new Error('W deveria mover para frente a 10 unidades/s.')
+      if (board3DPanStep(new Set(['ArrowLeft']), 1)?.right !== -10) throw new Error('Seta esquerda deveria mover para a esquerda.')
       for (const shift of ['ShiftLeft', 'ShiftRight']) {
-        if (board3DFlightStep(new Set([shift]), 1)) throw new Error(`${shift} sozinho não deve mover a câmera.`)
-        const sprint = board3DFlightStep(new Set([shift, 'KeyW', 'KeyC']), 1)
-        if (!sprint || Math.abs(Math.hypot(sprint.forward, sprint.right, sprint.up) - 8) > 1e-10 || sprint.up >= 0) {
-          throw new Error(`${shift} deveria dobrar a velocidade total sem impedir a descida.`)
+        if (board3DPanStep(new Set([shift]), 1)) throw new Error(`${shift} sozinho não deve mover a câmera.`)
+        const sprint = board3DPanStep(new Set([shift, 'KeyW', 'KeyD']), 1)
+        if (!sprint || Math.abs(Math.hypot(sprint.forward, sprint.right) - 20) > 1e-10) {
+          throw new Error(`${shift} deveria dobrar a velocidade horizontal.`)
         }
       }
     })
 
-    test('applyBoard3DEdit aplica add com rotação, rotate e remove localmente', () => {
+    test('applyBoard3DEdit aplica add, place com rotação, rotate e remove localmente', () => {
       const added = applyBoard3DEdit([origin], {
         action: 'add',
         origin,
@@ -138,6 +132,15 @@
       })
       if (JSON.stringify(added[1]) !== JSON.stringify({ x: 0, y: 1, z: 0, modelId: 'escada', rotation: { x: 0, y: 2, z: 0 } })) {
         throw new Error(`Add otimista inesperado: ${JSON.stringify(added)}`)
+      }
+      const placed = applyBoard3DEdit(added, {
+        action: 'place',
+        origin: { x: 3, y: 0, z: 3 },
+        modelId: 'parede',
+        rotation: { x: 0, y: 2, z: 0 },
+      })
+      if (placed.length !== 3 || placed[2].x !== 3 || placed[2].modelId !== 'parede') {
+        throw new Error(`Place otimista inesperado: ${JSON.stringify(placed)}`)
       }
       const zeroed = applyBoard3DEdit(added, { action: 'rotate', origin: { x: 0, y: 1, z: 0 }, rotation: { x: 0, y: 0, z: 0 } })
       if ('rotation' in zeroed[1]) throw new Error('Rotação zero deve omitir o campo rotation.')
@@ -263,6 +266,13 @@
         if (JSON.stringify(edits.at(-1)?.rotation) !== JSON.stringify({ x: 1, y: 3, z: 0 })) {
           throw new Error(`Gizmo deveria confirmar rotação acumulada: ${JSON.stringify(edits.at(-1))}`)
         }
+        // Atalhos de andar Y, recorte de teto (H) e projeção ortográfica (V).
+        key('BracketRight')
+        if (state.buildY !== 1) throw new Error(`] deveria subir o andar Y para 1: ${state.buildY}`)
+        key('KeyH')
+        if (!state.cutAbove) throw new Error('H deveria ativar o recorte acima do andar atual.')
+        key('KeyV')
+        if (state.projection !== 'orthographic') throw new Error('V deveria alternar para projeção ortográfica.')
       } finally {
         scene.dispose()
         viewport.remove()

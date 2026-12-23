@@ -1,4 +1,13 @@
-export type Board3DLibraryModel = { id: string; name: string; folderId: string; file?: boolean }
+export type Board3DLibraryModel = {
+  id: string
+  name: string
+  folderId: string
+  file?: boolean
+  size?: { x: number; y: number; z: number }
+  pixelArt?: boolean
+  description?: string
+  source?: string
+}
 
 export function formatBoard3DAIGuide(models: Board3DLibraryModel[]) {
   const builtinNotes: Record<string, string> = {
@@ -12,7 +21,10 @@ export function formatBoard3DAIGuide(models: Board3DLibraryModel[]) {
     '- (omitir modelId): cubo sólido 1x1x1 (não aceita rotação)',
     ...models.map(model => {
       const note = builtinNotes[model.id]
-      return note ? `- "${model.id}": ${model.name} (${note})` : `- "${model.id}": ${model.name} (modelo GLB da mesa)`
+      if (note) return `- "${model.id}": ${model.name} (${note})`
+      const size = model.size ? `${model.size.x}x${model.size.y}x${model.size.z} blocos` : '1x1x1 bloco'
+      const extra = model.description ? ` - ${model.description}` : ''
+      return `- "${model.id}": ${model.name} (${size}${extra})`
     }),
   ]
 

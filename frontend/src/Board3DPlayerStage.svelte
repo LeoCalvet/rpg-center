@@ -24,7 +24,7 @@
 
     async function setup() {
       try {
-        const [{ GridHelper, MathUtils, PerspectiveCamera, Scene, Vector3, WebGLRenderer }, { board3DFlightStep }] = await Promise.all([
+        const [{ GridHelper, MathUtils, PerspectiveCamera, Scene, Vector3, WebGLRenderer }, { board3DPanStep }] = await Promise.all([
           import('three'),
           import('./board3d-scene'),
         ])
@@ -39,14 +39,23 @@
         viewport.append(canvas)
 
         const scene = new Scene()
-        const camera = new PerspectiveCamera(62, 1, 0.1, 160)
-        camera.rotation.order = 'YXZ'
-        camera.position.set(-6, 7.5, 9)
-        camera.lookAt(0, 0, 0)
-        let yaw = camera.rotation.y
-        let pitch = camera.rotation.x
+        const camera = new PerspectiveCamera(46, 1, 0.1, 180)
+        const target = new Vector3(0, 0, 0)
+        let azimuth = -Math.PI * 0.72
+        let elevation = 0.62
+        let distance = 15
 
-        // ponytail: palco 3D do jogador renderiza só a grade com navegação própria; não exibe blocos do mestre; reavaliar ao sincronizar o cenário 3D para jogadores.
+        function updateCamera() {
+          const cosEl = Math.cos(elevation)
+          camera.position.set(
+            target.x + Math.sin(azimuth) * cosEl * distance,
+            target.y + Math.sin(elevation) * distance,
+            target.z + Math.cos(azimuth) * cosEl * distance,
+          )
+          camera.lookAt(target)
+        }
+
+        // ponytail: palco 3D do jogador renderiza só a grade com câmera própria; não exibe blocos do mestre; reavaliar ao sincronizar o cenário 3D para jogadores.
         function paletteColor(name: string, fallback: string) {
           if (!getComputedStyle(viewport).getPropertyValue(`--${name}`).trim()) return fallback
           canvas.style.color = `var(--${name})`
@@ -60,9 +69,9 @@
             grid.geometry.dispose()
             ;(Array.isArray(grid.material) ? grid.material : [grid.material]).forEach(mat => mat.dispose())
           }
-          const major = paletteColor('board3d-highlight', '#4385be')
-          const minor = paletteColor('board3d-grid', '#878580')
-          grid = new GridHelper(28, 28, major, minor)
+          const major = paletteColor('board3d-grid-major', '#475569')
+          const minor = paletteColor('board3d-grid', '#2b3446')
+          grid = new GridHelper(32, 32, major, minor)
           scene.add(grid)
           requestRender()
         }
@@ -72,9 +81,7 @@
         const pressed = new Set<string>()
         const rightVec = new Vector3()
         const forwardVec = new Vector3()
-        const upVec = new Vector3()
-        const lookVec = new Vector3()
-        let drag: { mode: 'look' | 'pan'; id: number; x: number; y: number } | undefined
+        let drag: { mode: 'orbit' | 'pan'; id: number; x: number; y: number } | undefined
         let frame = 0
         let lastFrame: number | undefined
         let needsRender = true
@@ -90,15 +97,14 @@
         function animate(now: number) {
           frame = 0
           const elapsed = Math.min((now - (lastFrame ?? now)) / 1000, 0.05)
-          const step = !blocked ? board3DFlightStep(pressed, 1) : undefined
+          const step = !blocked ? board3DPanStep(pressed, 1) : undefined
           lastFrame = step ? now : undefined
           if (step) {
-            camera.updateMatrix()
-            rightVec.setFromMatrixColumn(camera.matrix, 0)
-            forwardVec.crossVectors(camera.up, rightVec)
-            camera.position.addScaledVector(forwardVec, step.forward * elapsed)
-            camera.position.addScaledVector(rightVec, step.right * elapsed)
-            camera.position.y += step.up * elapsed
+            forwardVec.set(-Math.sin(azimuth), 0, -Math.cos(azimuth)).normalize()
+            rightVec.set(Math.cos(azimuth), 0, -Math.sin(azimuth)).normalize()
+            target.addScaledVector(forwardVec, step.forward * elapsed)
+            target.addScaledVector(rightVec, step.right * elapsed)
+            updateCamera()
             needsRender = true
             scheduleFrame()
           }
@@ -112,7 +118,8 @@
           if (event.button !== 2 && event.button !== 1) return
           event.preventDefault()
           canvas.focus({ preventScroll: true })
-          drag = { mode: event.button === 2 ? 'look' : 'pan', id: event.pointerId, x: event.clientX, y: event.clientY }
+          const mode = event.button === 1 || event.shiftKey ? 'pan' : 'orbit'
+          drag = { mode, id: event.pointerId, x: event.clientX, y: event.clientY }
           canvas.setPointerCapture?.(event.pointerId)
           canvas.style.cursor = 'grabbing'
         }, opts)
@@ -123,17 +130,17 @@
           const dy = event.clientY - drag.y
           drag.x = event.clientX
           drag.y = event.clientY
-          if (drag.mode === 'look') {
-            yaw -= dx * 0.0055
-            pitch = MathUtils.clamp(pitch - dy * 0.0055, -Math.PI * 0.48, Math.PI * 0.48)
-            camera.rotation.set(pitch, yaw, 0, 'YXZ')
+          if (drag.mode === 'orbit') {
+            azimuth -= dx * 0.0065
+            elevation = MathUtils.clamp(elevation + dy * 0.0065, 0.08, Math.PI * 0.485)
           } else {
-            camera.updateMatrix()
-            rightVec.setFromMatrixColumn(camera.matrix, 0)
-            upVec.setFromMatrixColumn(camera.matrix, 1)
-            camera.position.addScaledVector(rightVec, -dx * 0.014)
-            camera.position.addScaledVector(upVec, dy * 0.014)
+            const scale = distance * 0.0017
+            forwardVec.set(-Math.sin(azimuth), 0, -Math.cos(azimuth)).normalize()
+            rightVec.set(Math.cos(azimuth), 0, -Math.sin(azimuth)).normalize()
+            target.addScaledVector(rightVec, -dx * scale)
+            target.addScaledVector(forwardVec, dy * scale)
           }
+          updateCamera()
           requestRender()
         }, opts)
 
@@ -148,9 +155,8 @@
         canvas.addEventListener('wheel', (event) => {
           if (blocked) return
           event.preventDefault()
-          camera.getWorldDirection(lookVec)
-          const step = (event.shiftKey ? 1.8 : 0.95) * Math.max(0.35, Math.min(Math.abs(event.deltaY), 120) / 100)
-          camera.position.addScaledVector(lookVec, event.deltaY < 0 ? step : -step)
+          distance = MathUtils.clamp(distance * (event.deltaY > 0 ? 1.12 : 1 / 1.12), 2.4, 80)
+          updateCamera()
           requestRender()
         }, { ...opts, passive: false })
         viewport.addEventListener('contextmenu', event => event.preventDefault(), opts)
@@ -158,8 +164,17 @@
         window.addEventListener('keydown', (event) => {
           if (blocked || event.metaKey || event.altKey || event.ctrlKey) return
           if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
-          if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'Space', 'ShiftLeft', 'ShiftRight'].includes(event.code)) return
-          if (event.code === 'Space' && event.target instanceof Element && event.target.closest('button, a, summary')) return
+          if (event.code === 'KeyF' || event.code === 'Home') {
+            event.preventDefault()
+            target.set(0, 0, 0)
+            azimuth = -Math.PI * 0.72
+            elevation = 0.62
+            distance = 15
+            updateCamera()
+            requestRender()
+            return
+          }
+          if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].includes(event.code)) return
           event.preventDefault()
           pressed.add(event.code)
           scheduleFrame()
@@ -176,6 +191,7 @@
           requestRender()
         })
         resize.observe(viewport)
+        updateCamera()
         buildGrid()
         refresh = buildGrid
         ready = true
@@ -214,7 +230,7 @@
   <div class="stage-status">
     <p class="pill">
       {#if ready}
-        Mesa 3D pronta · Arraste botão direito para olhar · Roda: zoom · WASD/Espaço/C: voar
+        Mesa 3D · Botão direito: orbitar · Meio ou Shift+Direito: mover · Roda: zoom · F: centralizar
       {:else}
         Mesa 3D · Use os controles no topo para abrir Dados, Ficha e Chamada
       {/if}
@@ -227,19 +243,19 @@
   .viewport { position: absolute; inset: 0; background: var(--board3d-background); }
   .stage-status {
     position: absolute;
-    inset: auto 50% .85rem auto;
+    inset: auto 50% .75rem auto;
     transform: translateX(50%);
     z-index: 2;
-    max-width: calc(100% - 1.7rem);
+    max-width: calc(100% - 1.5rem);
     pointer-events: none;
   }
   .pill {
     margin: 0;
-    padding: .35rem .8rem;
-    font-size: .8rem;
+    padding: .3rem .75rem;
+    font-size: .78rem;
     color: var(--muted);
     background: var(--hud-bg);
-    backdrop-filter: blur(10px);
+    backdrop-filter: blur(12px);
     border: 1px solid var(--hud-border);
     border-radius: 999px;
     box-shadow: var(--shadow-paper);
