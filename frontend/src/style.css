@@ -52,11 +52,11 @@
   --dice-tray-ring: rgba(226, 232, 240, 0.16);
   --dice-keep-ring: #60a5fa;
 
-  /* Mesa 3D voxel */
-  --board3d-background: light-dark(#c7d8ea, #18202c);
-  --board3d-grid: light-dark(#97aec7, #2b374a);
-  --board3d-grid-major: light-dark(#647c99, #475873);
-  --board3d-block: light-dark(#9aa3b2, #8f96a3);
+  /* Mesa 3D voxel (estética limpa estilo Cube World) */
+  --board3d-background: light-dark(#cfe2f5, #182230);
+  --board3d-grid: light-dark(#9bb5cf, #263345);
+  --board3d-grid-major: light-dark(#7694b4, #3d4f69);
+  --board3d-block: light-dark(#8c96a6, #7f8b9c);
   --board3d-light: #ffffff;
   --board3d-sky: light-dark(#e8f1ff, #9ec5fe);
   --board3d-ground: light-dark(#94a3b8, #263042);

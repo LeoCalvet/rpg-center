@@ -17,6 +17,7 @@
   let viewport: HTMLDivElement
   let refresh: (() => void) | undefined
   let ready = $state(false)
+  let pointerLocked = $state(false)
 
   onMount(() => {
     let disposed = false
@@ -39,18 +40,13 @@
         viewport.append(canvas)
 
         const scene = new Scene()
-        const camera = new PerspectiveCamera(50, 1, 0.08, 220)
+        const camera = new PerspectiveCamera(52, 1, 0.08, 220)
         camera.rotation.order = 'YXZ'
-        let yaw = 0
-        let pitch = 0
-
-        function resetView() {
-          camera.position.set(-10, 9.5, 11)
-          camera.lookAt(0, 0, 0)
-          yaw = camera.rotation.y
-          pitch = MathUtils.clamp(camera.rotation.x, -Math.PI * 0.48, Math.PI * 0.48)
-          camera.rotation.set(pitch, yaw, 0, 'YXZ')
-        }
+        camera.position.set(-9, 8.5, 10)
+        camera.lookAt(0, 0, 0)
+        let yaw = camera.rotation.y
+        let pitch = MathUtils.clamp(camera.rotation.x, -Math.PI * 0.48, Math.PI * 0.48)
+        camera.rotation.set(pitch, yaw, 0, 'YXZ')
 
         // ponytail: palco 3D do jogador renderiza só a grade com câmera própria; não exibe blocos do mestre; reavaliar ao sincronizar o cenário 3D para jogadores.
         function paletteColor(name: string, fallback: string) {
@@ -78,9 +74,9 @@
         const pressed = new Set<string>()
         const rightVec = new Vector3()
         const forwardVec = new Vector3()
-        const upVec = new Vector3()
         const lookVec = new Vector3()
-        let drag: { mode: 'look' | 'pan'; id: number; x: number; y: number } | undefined
+        let sprinting = false
+        let lastWDownAt = 0
         let frame = 0
         let lastFrame: number | undefined
         let needsRender = true
@@ -96,7 +92,7 @@
         function animate(now: number) {
           frame = 0
           const elapsed = Math.min((now - (lastFrame ?? now)) / 1000, 0.05)
-          const step = !blocked ? board3DFlightStep(pressed, 1) : undefined
+          const step = !blocked ? board3DFlightStep(pressed, 1, sprinting) : undefined
           lastFrame = step ? now : undefined
           if (step) {
             camera.updateMatrix()
@@ -116,48 +112,40 @@
           renderer.render(scene, camera)
         }
 
-        canvas.addEventListener('pointerdown', (event) => {
-          if (blocked || event.button !== 1) return
-          event.preventDefault()
-          canvas.focus({ preventScroll: true })
-          drag = { mode: event.shiftKey ? 'pan' : 'look', id: event.pointerId, x: event.clientX, y: event.clientY }
-          canvas.setPointerCapture?.(event.pointerId)
-          canvas.style.cursor = 'grabbing'
+        document.addEventListener('pointerlockchange', () => {
+          pointerLocked = document.pointerLockElement === canvas
+          if (!pointerLocked) {
+            pressed.clear()
+            sprinting = false
+          }
         }, opts)
 
-        canvas.addEventListener('pointermove', (event) => {
-          if (!drag || drag.id !== event.pointerId) return
-          const dx = event.clientX - drag.x
-          const dy = event.clientY - drag.y
-          drag.x = event.clientX
-          drag.y = event.clientY
-          if (drag.mode === 'look') {
-            yaw -= dx * 0.0048
-            pitch = MathUtils.clamp(pitch - dy * 0.0048, -Math.PI * 0.48, Math.PI * 0.48)
-            camera.rotation.set(pitch, yaw, 0, 'YXZ')
-          } else {
-            camera.updateMatrix()
-            rightVec.setFromMatrixColumn(camera.matrix, 0)
-            upVec.setFromMatrixColumn(camera.matrix, 1)
-            camera.position.addScaledVector(rightVec, -dx * 0.018)
-            camera.position.addScaledVector(upVec, dy * 0.018)
+        canvas.addEventListener('pointerdown', (event) => {
+          if (blocked || event.button !== 0 || typeof canvas.requestPointerLock !== 'function') return
+          event.preventDefault()
+          canvas.focus({ preventScroll: true })
+          try {
+            const result = canvas.requestPointerLock() as unknown as Promise<void> | undefined
+            if (result && typeof result.catch === 'function') result.catch(() => undefined)
+          } catch {
+            // Ignora restrição de Pointer Lock sem gesto válido.
           }
+        }, opts)
+
+        window.addEventListener('mousemove', (event) => {
+          if (!pointerLocked || blocked) return
+          if (Math.abs(event.movementX) > 260 || Math.abs(event.movementY) > 260) return
+          yaw -= event.movementX * 0.0026
+          pitch = MathUtils.clamp(pitch - event.movementY * 0.0026, -Math.PI * 0.48, Math.PI * 0.48)
+          camera.rotation.set(pitch, yaw, 0, 'YXZ')
           requestRender()
         }, opts)
 
-        const stopDrag = (event: PointerEvent) => {
-          if (drag?.id === event.pointerId) {
-            drag = undefined
-            canvas.style.cursor = ''
-          }
-        }
-        canvas.addEventListener('pointerup', stopDrag, opts)
-        canvas.addEventListener('lostpointercapture', stopDrag, opts)
         canvas.addEventListener('wheel', (event) => {
           if (blocked) return
           event.preventDefault()
           camera.getWorldDirection(lookVec)
-          const step = (event.shiftKey ? 2.4 : 1.15) * Math.max(0.35, Math.min(Math.abs(event.deltaY), 120) / 100)
+          const step = 1.4 * Math.max(0.35, Math.min(Math.abs(event.deltaY), 120) / 100)
           camera.position.addScaledVector(lookVec, event.deltaY < 0 ? step : -step)
           requestRender()
         }, { ...opts, passive: false })
@@ -166,14 +154,22 @@
         window.addEventListener('keydown', (event) => {
           if (blocked || event.metaKey || event.altKey || event.ctrlKey) return
           if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
-          if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyE', 'KeyQ', 'KeyC', 'Space', 'ShiftLeft', 'ShiftRight'].includes(event.code)) return
-          if (event.code === 'Space' && event.target instanceof Element && event.target.closest('button, a, summary')) return
+          if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight'].includes(event.code)) return
+          if (event.code === 'Space' && !pointerLocked && event.target instanceof Element && event.target.closest('button, a, summary')) return
           event.preventDefault()
+          if (event.code === 'KeyW' && !event.repeat) {
+            const now = performance.now()
+            if (now - lastWDownAt <= 320) sprinting = true
+            lastWDownAt = now
+          }
           pressed.add(event.code)
           scheduleFrame()
         }, opts)
-        window.addEventListener('keyup', event => pressed.delete(event.code), opts)
-        window.addEventListener('blur', () => { pressed.clear(); drag = undefined; canvas.style.cursor = '' }, opts)
+        window.addEventListener('keyup', (event) => {
+          pressed.delete(event.code)
+          if (event.code === 'KeyW') sprinting = false
+        }, opts)
+        window.addEventListener('blur', () => { pressed.clear(); sprinting = false }, opts)
 
         const resize = new ResizeObserver(([entry]) => {
           const { width, height } = entry.contentRect
@@ -184,7 +180,6 @@
           requestRender()
         })
         resize.observe(viewport)
-        resetView()
         buildGrid()
         refresh = buildGrid
         ready = true
@@ -193,6 +188,7 @@
           events.abort()
           resize.disconnect()
           cancelAnimationFrame(frame)
+          if (document.pointerLockElement === canvas) document.exitPointerLock?.()
           if (grid) {
             grid.geometry.dispose()
             ;(Array.isArray(grid.material) ? grid.material : [grid.material]).forEach(mat => mat.dispose())
@@ -223,7 +219,9 @@
   <div class="stage-status">
     <p class="pill">
       {#if ready}
-        Mesa 3D · Segurar scroll: olhar · Roda: zoom · WASD + E/Q (ou Espaço/C): voar
+        {pointerLocked
+          ? 'WASD: mover (W 2x: correr) · Espaço: subir · Shift: descer · Esc: soltar mouse'
+          : 'Clique na tela para olhar · WASD + Espaço/Shift: voar'}
       {:else}
         Mesa 3D · Use os controles no topo para abrir Dados, Ficha e Chamada
       {/if}

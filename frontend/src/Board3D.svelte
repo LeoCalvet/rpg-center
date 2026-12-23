@@ -1,32 +1,30 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { errorText, request, sendJSON } from './api'
-  import Board3DLibrary from './Board3DLibrary.svelte'
-  import Board3DMapJSON from './Board3DMapJSON.svelte'
-  import type Board3DRotationGizmo from './Board3DRotationGizmo.svelte'
-  import { applyBoard3DEdit, board3DCellKey, hasBoard3DRotation, sameBoard3DCell } from './board3d-blocks'
-  import type { Board3D, Board3DBlock, Board3DEdit } from './board3d-blocks'
-  import type { Board3DEditorState, Board3DScene } from './board3d-scene'
-  import type { Board3DAxis } from './board3d-rotation-gizmo'
+  import Board3DInventory, { cubeWorldColors, cubeWorldShapes } from './Board3DInventory.svelte'
+  import type { HotbarSlot } from './Board3DInventory.svelte'
+  import {
+    applyBoard3DEdit, board3DCellKey, maxBoard3DBatchItems, sameBoard3DCell,
+  } from './board3d-blocks'
+  import type { Board3D, Board3DBatchItem, Board3DBlock, Board3DEdit } from './board3d-blocks'
+  import type { Board3DEditorState, Board3DPickedBlock, Board3DScene } from './board3d-scene'
   import type { Board3DLibraryModel } from './board3d-blueprint'
   import type { System } from './types'
 
   type HistoryEntry = { undo: Board3DEdit; redo: Board3DEdit }
   const maxHistory = 100
 
-  // Paleta de materiais de diorama inspirada em Townscaper / Tiny Glade / TaleSpire.
-  const blockSwatches = [
-    { name: 'Pedra clara', color: '#8f96a3' },
-    { name: 'Ardósia', color: '#4b5563' },
-    { name: 'Arenito', color: '#a89b86' },
-    { name: 'Tijolo', color: '#9c4f3d' },
-    { name: 'Carvalho', color: '#8b5e3c' },
-    { name: 'Madeira escura', color: '#563925' },
-    { name: 'Grama', color: '#588247' },
-    { name: 'Tapete bordô', color: '#8a2f3a' },
-    { name: 'Água', color: '#3b7ba8' },
-    { name: 'Ouro', color: '#c89b3c' },
-  ] as const
+  const defaultHotbar: HotbarSlot[] = [
+    { modelId: '', color: '#58a846', label: 'Grama' },
+    { modelId: '', color: '#8c96a6', label: 'Pedra' },
+    { modelId: '', color: '#b07846', label: 'Madeira' },
+    { modelId: '', color: '#8c5d3c', label: 'Terra' },
+    { modelId: '', color: '#38a6d9', label: 'Água' },
+    { modelId: '', color: '#3b8c42', label: 'Folhagem' },
+    { modelId: 'escada', color: '#b07846', label: 'Escada · Madeira' },
+    { modelId: 'laje', color: '#8c96a6', label: 'Laje · Pedra' },
+    { modelId: 'parede', color: '#8c96a6', label: 'Parede · Pedra' },
+  ]
 
   let {
     blocked = false,
@@ -44,10 +42,9 @@
 
   let viewport: HTMLDivElement
   let scene = $state.raw<Board3DScene>()
-  let libraryOpen = $state(true)
-  let mapJsonOpen = $state(false)
-  let selected = $state('')
-  let selectedColor = $state<string>(blockSwatches[0].color)
+  let inventoryOpen = $state(false)
+  let hotbar = $state<HotbarSlot[]>(defaultHotbar.map(slot => ({ ...slot })))
+  let activeSlot = $state(0)
   let saving = $state(false)
   let error = $state('')
   let graphicsStatus = $state('')
@@ -58,22 +55,33 @@
   let redoAction: (() => void) | undefined
   let catalogModels = $state.raw<Board3DLibraryModel[]>([])
   let editor = $state.raw<Board3DEditorState>({
-    rotateMode: false,
-    axis: 'y',
-    rotation: { x: 0, y: 0, z: 0 },
-    gizmo: null,
+    pointerLocked: false,
+    sprinting: false,
+    selectionMode: false,
+    selection: null,
+    manualYawOffset: 0,
+    manualFlip: false,
+    previewRotation: { x: 0, y: 0, z: 0 },
   })
-  let RotationControls = $state.raw<typeof Board3DRotationGizmo>()
 
-  const axes: Board3DAxis[] = ['x', 'y', 'z']
-  const activeDegrees = $derived(editor.rotation[editor.axis] * 45)
-  const hasRotation = $derived(hasBoard3DRotation(editor.rotation))
+  const currentItem = $derived(hotbar[activeSlot] ?? hotbar[0])
+  const isCustomModel = (modelId: string) => Boolean(modelId) && !cubeWorldShapes.some(s => s.id === modelId)
+
+  const rotationBadge = $derived.by(() => {
+    if (!currentItem.modelId) return ''
+    const parts: string[] = []
+    if (editor.manualYawOffset) parts.push(`+${editor.manualYawOffset * 45}°`)
+    if (editor.manualFlip) parts.push('invertido')
+    if (parts.length) return `Manual (${parts.join(', ')})`
+    return editor.previewRotation.z === 4 ? 'Auto (topo)' : 'Auto'
+  })
+
   const hint = $derived(
-    editor.gizmo
-      ? 'Arraste um anel ou clique ↺/↻ · Enter/✓: salvar · Esc/×: cancelar'
-      : editor.rotateMode
-        ? 'Clique esquerdo em uma peça no mapa para selecionar e girar · Esc: voltar a construir'
-        : 'Esquerdo: colocar · Direito: apagar · Segurar scroll: olhar · Roda: zoom · WASD + E/Q (ou Espaço/C): voar · R: girar prévia',
+    editor.selectionMode
+      ? 'Seleção de área (B): Esquerdo marca 1º/2º canto · Direito marca 2º canto · Enter: preencher · Delete: apagar · Esc: sair'
+      : editor.pointerLocked
+        ? 'Esquerdo: colocar · Direito: quebrar · Meio: copiar bloco · Roda/1-9: hotbar · WASD (W 2x: correr) + Espaço/Shift · E: inventário · B: área · Esc: soltar mouse'
+        : 'Clique no cenário para construir (estilo Minecraft) · E: inventário e Mapa JSON · B: seleção de área · Ctrl+Z: desfazer',
   )
 
   function syncCatalog(models: Board3DLibraryModel[]) {
@@ -81,6 +89,47 @@
     if (!scene) return
     const map = new Map(models.map(m => [m.id, { size: m.size, pixelArt: m.pixelArt }]))
     scene.setCatalog(map)
+  }
+
+  function labelForPicked(picked: Board3DPickedBlock) {
+    const colorName = cubeWorldColors.find(c => c.color.toLowerCase() === picked.color.toLowerCase())?.name ?? picked.color
+    if (!picked.modelId) return colorName
+    const builtIn = cubeWorldShapes.find(s => s.id === picked.modelId)
+    if (builtIn) return `${builtIn.name} · ${colorName}`
+    return catalogModels.find(m => m.id === picked.modelId)?.name ?? picked.modelId
+  }
+
+  function handlePickBlock(picked: Board3DPickedBlock) {
+    const normalizedColor = picked.color.toLowerCase()
+    const existingIndex = hotbar.findIndex(slot =>
+      slot.modelId === picked.modelId && slot.color.toLowerCase() === normalizedColor,
+    )
+    if (existingIndex >= 0) {
+      activeSlot = existingIndex
+      return
+    }
+    const next = hotbar.slice()
+    next[activeSlot] = {
+      modelId: picked.modelId,
+      color: picked.color,
+      label: labelForPicked(picked),
+    }
+    hotbar = next
+  }
+
+  function toggleInventory() {
+    if (blocked) return
+    if (inventoryOpen) {
+      inventoryOpen = false
+    } else {
+      scene?.exitLock()
+      inventoryOpen = true
+    }
+  }
+
+  function closeInventory(resumeLock: boolean) {
+    inventoryOpen = false
+    if (resumeLock && !blocked) scene?.requestLock()
   }
 
   onMount(() => {
@@ -110,6 +159,31 @@
     }
 
     function inverseFor(cells: Board3DBlock[], edit: Board3DEdit): HistoryEntry | undefined {
+      if (edit.action === 'batch') {
+        const beforeMap = new Map(cells.map(cell => [board3DCellKey(cell), cell]))
+        const seen = new Set<string>()
+        const restoreItems: Board3DBatchItem[] = []
+        for (const item of edit.items) {
+          const key = board3DCellKey(item)
+          if (seen.has(key)) continue
+          seen.add(key)
+          const existing = beforeMap.get(key)
+          if (existing) {
+            restoreItems.push({
+              x: existing.x,
+              y: existing.y,
+              z: existing.z,
+              modelId: existing.modelId,
+              rotation: existing.rotation,
+              color: existing.color,
+            })
+          } else {
+            restoreItems.push({ x: item.x, y: item.y, z: item.z, remove: true })
+          }
+        }
+        if (!restoreItems.length) return
+        return { undo: { action: 'batch', items: restoreItems }, redo: edit }
+      }
       if (edit.action === 'add') {
         const dest = { x: edit.origin.x + edit.face.x, y: edit.origin.y + edit.face.y, z: edit.origin.z + edit.face.z }
         const redo: Board3DEdit = {
@@ -228,7 +302,13 @@
     }
 
     window.addEventListener('keydown', (event) => {
-      if (blocked || !(event.ctrlKey || event.metaKey) || event.altKey) return
+      if (blocked) return
+      if (inventoryOpen && event.code === 'Escape') {
+        event.preventDefault()
+        closeInventory(false)
+        return
+      }
+      if (inventoryOpen || !(event.ctrlKey || event.metaKey) || event.altKey) return
       if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
       if (event.code === 'KeyZ' && !event.shiftKey) {
         event.preventDefault()
@@ -257,25 +337,28 @@
       }
       confirmedCells = board.cells
       try {
-        const [{ createBoard3DScene }, { default: controls }] = await Promise.all([
-          import('./board3d-scene'),
-          import('./Board3DRotationGizmo.svelte'),
-        ])
+        const { createBoard3DScene } = await import('./board3d-scene')
         if (!signal.aborted) {
-          RotationControls = controls
           scene = createBoard3DScene(viewport, board, activeMarker, {
-            canNavigate: () => !blocked,
-            canEdit: () => !signal.aborted && !blocked,
+            canNavigate: () => !blocked && !inventoryOpen,
+            canEdit: () => !signal.aborted && !blocked && !inventoryOpen,
             onEdit: (edit) => enqueueEdit(edit, true),
             onError: (message) => { error = message },
             onState: (next) => { editor = next },
             onGraphicsStatus: (message) => { graphicsStatus = message },
+            onPickBlock: handlePickBlock,
+            onWheelSlot: (delta) => {
+              activeSlot = (activeSlot + delta + hotbar.length) % hotbar.length
+            },
+            onSelectSlot: (index) => {
+              if (index >= 0 && index < hotbar.length) activeSlot = index
+            },
+            onToggleInventory: toggleInventory,
           })
           if (catalogModels.length) {
             scene.setCatalog(new Map(catalogModels.map(m => [m.id, { size: m.size, pixelArt: m.pixelArt }])))
           }
-          scene.setSelectedModel(selected)
-          scene.setSelectedColor(selectedColor)
+          scene.setSelectedItem(currentItem.modelId, currentItem.color)
         }
       } catch {
         if (!signal.aborted) error = 'Não foi possível abrir o editor 3D. Verifique se o navegador oferece WebGL 2.'
@@ -292,15 +375,14 @@
   })
 
   $effect(() => {
-    if (blocked) scene?.pause()
+    if (blocked) {
+      inventoryOpen = false
+      scene?.pause()
+    }
   })
 
   $effect(() => {
-    scene?.setSelectedModel(selected)
-  })
-
-  $effect(() => {
-    scene?.setSelectedColor(selectedColor)
+    scene?.setSelectedItem(currentItem.modelId, currentItem.color)
   })
 
   $effect(() => {
@@ -309,87 +391,94 @@
 </script>
 
 <section class="editor" aria-label="Mesa 3D">
-  <div class="viewport" bind:this={viewport}>
-    {#if editor.gizmo && scene && RotationControls}
-      <RotationControls
-        gizmo={editor.gizmo}
-        onAxis={scene.chooseRotationAxis}
-        onTurn={scene.turnRotation}
-        onFinish={scene.finishRotation}
-      />
+  <div class="viewport" bind:this={viewport}></div>
+
+  {#if scene && editor.pointerLocked && !inventoryOpen}
+    <div class="crosshair" class:selection-aim={editor.selectionMode} aria-hidden="true"></div>
+  {/if}
+
+  {#if scene && !inventoryOpen}
+    {#if editor.selectionMode}
+      <div class="selection-bar" role="region" aria-label="Seleção de área">
+        {#if editor.selection}
+          {@const overLimit = editor.selection.count > maxBoard3DBatchItems}
+          <span class="sel-meta" class:over={overLimit}>
+            {editor.selection.size.x} × {editor.selection.size.y} × {editor.selection.size.z} · {editor.selection.count} blocos
+          </span>
+          <div class="sel-actions">
+            <button type="button" class="secondary" title="Reduzir altura em 1 bloco" onclick={() => scene?.adjustSelectionHeight(-1)}>-Y</button>
+            <button type="button" class="secondary" title="Aumentar altura em 1 bloco" onclick={() => scene?.adjustSelectionHeight(1)}>+Y</button>
+            <button type="button" disabled={overLimit} onclick={() => scene?.runSelectionAction('fill')}>Preencher</button>
+            <button type="button" class="secondary" disabled={overLimit} onclick={() => scene?.runSelectionAction('walls')}>Paredes</button>
+            <button type="button" class="secondary" disabled={overLimit} onclick={() => scene?.runSelectionAction('paint')}>Pintar cor</button>
+            <button type="button" class="secondary" disabled={overLimit} onclick={() => scene?.runSelectionAction('clear')}>Apagar</button>
+            <button type="button" class="secondary" onclick={() => scene?.clearSelection()}>Limpar</button>
+          </div>
+        {:else}
+          <span class="sel-meta">Seleção de área: clique no cenário e marque o 1º e o 2º canto</span>
+          <button type="button" class="secondary" onclick={() => scene?.setSelectionMode(false)}>Sair</button>
+        {/if}
+      </div>
+    {:else if !editor.pointerLocked && !blocked}
+      <button type="button" class="play-pill" onclick={() => scene?.requestLock()}>
+        Clique no cenário para construir · <kbd>E</kbd> inventário
+      </button>
     {/if}
-  </div>
-  {#if scene}
-    <div class="left-panels">
-      <details class="library" bind:open={libraryOpen}>
-        <summary>Biblioteca 3D</summary>
-        <Board3DLibrary {marker} {selected} open={libraryOpen} onselect={id => { selected = id }} oncatalog={syncCatalog} />
-      </details>
-      <details class="library map-json-panel" bind:open={mapJsonOpen}>
-        <summary>Mapa JSON</summary>
-        <Board3DMapJSON {marker} disabled={saving} onapplied={board => replaceBoard?.(board)} />
-      </details>
-    </div>
 
     <div class="hud-bottom">
-      <div class="toolbar" role="toolbar" aria-label="Controles da Mesa 3D">
-        <div class="swatches" role="group" aria-label="Material do bloco">
-          {#each blockSwatches as swatch (swatch.color)}
+      <div class="active-readout">
+        <span class="active-label">{currentItem.label}</span>
+        {#if rotationBadge}<span class="meta-chip">{rotationBadge}</span>{/if}
+        {#if editor.sprinting}<span class="meta-chip accent">Correndo</span>{/if}
+      </div>
+
+      <div class="dock" role="toolbar" aria-label="Barra rápida da Mesa 3D">
+        <div class="hotbar" role="group" aria-label="Espaços 1 a 9">
+          {#each hotbar as slot, index (index)}
             <button
               type="button"
-              class="swatch"
-              style:--swatch={swatch.color}
-              aria-label={swatch.name}
-              aria-pressed={selectedColor === swatch.color}
-              title={swatch.name}
-              onclick={() => {
-                selectedColor = swatch.color
-                if (editor.rotateMode) scene?.setRotateMode(false)
-              }}
-            ></button>
+              class="slot"
+              class:active={index === activeSlot}
+              aria-pressed={index === activeSlot}
+              title={`${index + 1}: ${slot.label}`}
+              onclick={() => { activeSlot = index }}
+            >
+              <span class="slot-key">{index + 1}</span>
+              {#if isCustomModel(slot.modelId)}
+                <span class="voxel-glyph model-badge">3D</span>
+              {:else}
+                <span
+                  class="voxel-glyph"
+                  style:--tile={slot.color}
+                  data-shape={slot.modelId || 'cubo'}
+                ></span>
+              {/if}
+            </button>
           {/each}
         </div>
 
         <span class="divider" aria-hidden="true"></span>
 
-        <div class="group" role="group" aria-label="Girar peças">
+        <div class="dock-tools">
           <button
             type="button"
             class="secondary"
-            aria-pressed={editor.rotateMode}
-            title="Ativar seleção para clicar e girar uma peça no mapa (G)"
-            onclick={() => scene?.toggleRotateMode()}
+            title="Abrir inventário de blocos, formas, modelos IA e Mapa JSON (E)"
+            onclick={toggleInventory}
           >
-            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <span>{editor.rotateMode ? 'Selecionando peça' : 'Girar peça'}</span>
-            <kbd>G</kbd>
+            <span>Inventário</span>
+            <kbd>E</kbd>
           </button>
-          {#if editor.gizmo}
-            {#each axes as axis (axis)}
-              <button
-                type="button"
-                class={`secondary axis ${axis}`}
-                aria-pressed={editor.axis === axis}
-                onclick={() => scene?.chooseRotationAxis(axis)}
-              >{axis.toUpperCase()}</button>
-            {/each}
-          {/if}
-          {#if hasRotation || editor.gizmo}
-            <span class="angle" aria-live="polite">{activeDegrees}°</span>
-            <button
-              type="button"
-              class="secondary"
-              title="Zerar rotação (0)"
-              onclick={() => scene?.resetRotation()}
-            >0°</button>
-          {/if}
-        </div>
-
-        <span class="divider" aria-hidden="true"></span>
-
-        <div class="group" role="group" aria-label="Desfazer e refazer">
+          <button
+            type="button"
+            class="secondary"
+            aria-pressed={editor.selectionMode}
+            title="Selecionar área multi-bloco para preencher, levantar paredes ou apagar (B)"
+            onclick={() => scene?.setSelectionMode(!editor.selectionMode)}
+          >
+            <span>Área</span>
+            <kbd>B</kbd>
+          </button>
           <button
             type="button"
             class="secondary icon"
@@ -408,9 +497,29 @@
           >↷</button>
         </div>
       </div>
+
       <p class="hint">{hint}</p>
     </div>
   {/if}
+
+  <Board3DInventory
+    {marker}
+    open={inventoryOpen}
+    {saving}
+    {hotbar}
+    {activeSlot}
+    {catalogModels}
+    onSelectSlot={(index) => { activeSlot = index }}
+    onAssignSlot={(index, slot) => {
+      const next = hotbar.slice()
+      next[index] = slot
+      hotbar = next
+    }}
+    onCatalog={syncCatalog}
+    onAppliedMap={(board) => replaceBoard?.(board)}
+    onClose={closeInventory}
+  />
+
   {#if graphicsStatus || error}<p class="banner notice" role="alert">{graphicsStatus || error}</p>{/if}
   {#if saving || (!scene && !error)}
     <p class="banner notice status-pill" role="status">{saving ? 'Salvando…' : 'Carregando cenário 3D…'}</p>
@@ -424,143 +533,267 @@
     inset: 0;
     background: var(--board3d-background);
   }
-  .left-panels {
+  .crosshair {
     position: absolute;
-    inset: 3.9rem auto auto .75rem;
-    z-index: 2;
+    inset: 50% auto auto 50%;
+    width: 18px;
+    height: 18px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 3;
+  }
+  .crosshair::before,
+  .crosshair::after {
+    content: '';
+    position: absolute;
+    background: #ffffff;
+    box-shadow: 0 0 2px rgba(0, 0, 0, .85);
+  }
+  .crosshair::before {
+    inset: 8px 0;
+    height: 2px;
+  }
+  .crosshair::after {
+    inset: 0 8px;
+    width: 2px;
+  }
+  .crosshair.selection-aim::before,
+  .crosshair.selection-aim::after {
+    background: var(--accent);
+  }
+  .play-pill,
+  .selection-bar {
+    position: absolute;
+    inset: 3.9rem auto auto 50%;
+    transform: translateX(-50%);
+    z-index: 3;
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
     gap: .4rem;
     max-width: calc(100% - 1.5rem);
-    max-height: calc(100% - 9.5rem);
-    pointer-events: none;
-  }
-  .library {
-    max-height: calc(100dvh - 12rem);
-    overflow: auto;
-    overscroll-behavior: contain;
+    padding: .4rem .8rem;
     background: var(--hud-bg);
+    color: var(--text);
     backdrop-filter: blur(14px);
     border: 1px solid var(--hud-border);
-    border-radius: var(--radius-md);
+    border-radius: 999px;
     box-shadow: var(--shadow-lifted);
-    pointer-events: auto;
+    font-size: .8rem;
+    font-weight: 600;
   }
-  .library[open] { width: min(19.5rem, calc(100vw - 1.5rem)); }
-  .map-json-panel[open] { width: min(24rem, calc(100vw - 1.5rem)); }
-  .library > summary {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    padding: .48rem .75rem;
-    cursor: pointer;
-    font-weight: 650;
-    font-size: .84rem;
-    background: var(--hud-bg);
-    backdrop-filter: blur(14px);
+  .selection-bar {
+    border-radius: var(--radius-md);
+    padding: .45rem .65rem;
+  }
+  .sel-meta {
+    font-size: .78rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .sel-meta.over { color: var(--danger); }
+  .sel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .28rem;
+    align-items: center;
+  }
+  .sel-actions button {
+    min-height: 1.8rem;
+    padding: .2rem .55rem;
+    font-size: .76rem;
   }
   .hud-bottom {
     position: absolute;
-    inset: auto 50% .7rem auto;
+    inset: auto 50% .65rem auto;
     transform: translateX(50%);
-    z-index: 2;
+    z-index: 3;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: .28rem;
-    max-width: calc(100% - 1.5rem);
+    max-width: calc(100% - 1.2rem);
     pointer-events: none;
   }
-  .toolbar {
+  .active-readout {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .16rem .6rem;
+    background: var(--hud-bg);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--hud-border);
+    border-radius: 999px;
+    font-size: .76rem;
+    font-weight: 650;
+    color: var(--text);
+  }
+  .meta-chip {
+    font-size: .68rem;
+    padding: .04rem .38rem;
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .meta-chip.accent {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .dock {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: .35rem;
-    padding: .34rem .5rem;
+    padding: .34rem .45rem;
     background: var(--hud-bg);
     backdrop-filter: blur(14px);
     border: 1px solid var(--hud-border);
-    border-radius: .75rem;
+    border-radius: .8rem;
     box-shadow: var(--shadow-lifted);
     pointer-events: auto;
   }
-  .swatches {
+  .hotbar {
     display: flex;
     align-items: center;
-    gap: .28rem;
+    gap: .25rem;
   }
-  .swatch {
-    width: 1.5rem;
-    height: 1.5rem;
+  .slot {
+    position: relative;
+    width: 2.65rem;
+    height: 2.65rem;
     min-height: 0;
     padding: 0;
-    border-radius: 50%;
-    background: var(--swatch);
-    border: 2px solid color-mix(in srgb, var(--text) 18%, transparent);
-    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25);
+    display: grid;
+    place-items: center;
+    border-radius: .48rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--text);
+    transition: transform .1s ease, border-color .1s ease;
   }
-  .swatch:hover:not(:disabled) {
-    background: var(--swatch);
-    transform: scale(1.12);
+  .slot:hover {
+    border-color: var(--line-strong);
   }
-  .swatch[aria-pressed="true"] {
-    background: var(--swatch);
-    border-color: var(--text);
-    box-shadow: 0 0 0 2px var(--accent);
-    transform: scale(1.12);
+  .slot.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+    transform: translateY(-2px);
   }
-  .group { display: flex; align-items: center; gap: .22rem; }
-  .divider { width: 1px; height: 1.4rem; background: var(--line); margin-inline: .08rem; }
-  .tool-icon { width: .95rem; height: .95rem; flex: none; }
-  .toolbar button:not(.swatch) {
-    min-height: 1.9rem;
-    padding: .18rem .52rem;
-    font-size: .8rem;
+  .slot-key {
+    position: absolute;
+    inset: .12rem auto auto .22rem;
+    font-size: .62rem;
+    font-weight: 750;
+    color: var(--muted);
+    line-height: 1;
+  }
+  .voxel-glyph {
+    width: 1.45rem;
+    height: 1.45rem;
+    border-radius: .24rem;
+    background: var(--tile);
+    border: 1px solid rgba(0, 0, 0, .24);
+    box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .28), inset -2px -2px 0 rgba(0, 0, 0, .2);
+  }
+  .voxel-glyph[data-shape='laje'] {
+    background: linear-gradient(to bottom, transparent 48%, var(--tile) 48%);
+    box-shadow: none;
+  }
+  .voxel-glyph[data-shape='escada'] {
+    background: linear-gradient(to top right, var(--tile) 55%, transparent 56%);
+    box-shadow: none;
+  }
+  .voxel-glyph[data-shape='parede'] {
+    background: linear-gradient(to right, transparent 28%, var(--tile) 28%, var(--tile) 72%, transparent 72%);
+    box-shadow: none;
+  }
+  .voxel-glyph[data-shape='parede-lateral'] {
+    background: linear-gradient(to right, transparent 55%, var(--tile) 55%);
+    box-shadow: none;
+  }
+  .voxel-glyph[data-shape='vazado'] {
+    background: radial-gradient(circle, transparent 36%, var(--tile) 38%);
+    box-shadow: none;
+  }
+  .model-badge {
+    background: var(--accent);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: .64rem;
+    font-weight: 800;
+    box-shadow: none;
+  }
+  .divider {
+    width: 1px;
+    height: 1.65rem;
+    background: var(--line);
+    margin-inline: .08rem;
+  }
+  .dock-tools {
+    display: flex;
+    align-items: center;
+    gap: .26rem;
+  }
+  .dock-tools button {
     display: inline-flex;
     align-items: center;
-    gap: .28rem;
-  }
-  .toolbar button.icon { padding: .18rem .48rem; font-size: 1rem; }
-  .toolbar button:not(.swatch)[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-  .toolbar button.axis.x[aria-pressed="true"] { background: var(--board3d-axis-x); border-color: var(--board3d-axis-x); color: #fff; }
-  .toolbar button.axis.y[aria-pressed="true"] { background: var(--board3d-axis-y); border-color: var(--board3d-axis-y); color: #09130c; }
-  .toolbar button.axis.z[aria-pressed="true"] { background: var(--board3d-axis-z); border-color: var(--board3d-axis-z); color: #fff; }
-  .angle {
-    min-width: 2.3rem;
-    text-align: center;
+    gap: .3rem;
+    min-height: 2.15rem;
+    padding: .25rem .55rem;
     font-size: .78rem;
-    font-weight: 700;
-    font-family: var(--font-mono);
+    white-space: nowrap;
+  }
+  .dock-tools button.icon {
+    min-width: 2.15rem;
+    padding-inline: .35rem;
+    justify-content: center;
+    font-size: .95rem;
+  }
+  .dock-tools button[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
   }
   kbd {
-    font: inherit;
-    font-size: .68rem;
-    opacity: .72;
-    padding: 0 .22rem;
-    border-radius: .2rem;
-    background: color-mix(in srgb, currentColor 12%, transparent);
+    font-family: inherit;
+    font-size: .67rem;
+    font-weight: 700;
+    padding: .05rem .3rem;
+    border-radius: .28rem;
+    background: color-mix(in srgb, var(--text) 10%, transparent);
+    color: var(--muted);
   }
   .hint {
     margin: 0;
-    padding: .18rem .65rem;
-    font-size: .74rem;
-    color: var(--muted);
-    background: var(--hud-bg);
-    backdrop-filter: blur(8px);
-    border: 1px solid var(--hud-border);
+    padding: .16rem .62rem;
     border-radius: 999px;
+    background: var(--hud-bg);
+    backdrop-filter: blur(10px);
+    font-size: .71rem;
+    color: var(--muted);
     text-align: center;
   }
   .notice {
     position: absolute;
-    z-index: 3;
-    inset: 3.9rem .75rem auto auto;
-    max-width: min(22rem, calc(100% - 1.5rem));
-    pointer-events: none;
+    inset: 6.8rem auto auto 50%;
+    transform: translateX(-50%);
+    z-index: 4;
+    margin: 0;
+    padding: .42rem .75rem;
+    background: var(--hud-bg);
+    backdrop-filter: blur(12px);
+    box-shadow: var(--shadow-lifted);
   }
   .status-pill {
-    border-inline-start-color: var(--accent);
+    inset: 3.9rem .75rem auto auto;
+    transform: none;
+  }
+  @media (max-width: 760px) {
+    .hint { display: none; }
+    .slot { width: 2.2rem; height: 2.2rem; }
   }
 </style>

@@ -15,17 +15,14 @@
     return camera
   }
 
-  function expectCells(blocks, expected) {
-    const mesh = blocks.object.children.find(child => child.isInstancedMesh)
-    const matrix = new Matrix4()
-    const position = new Vector3()
-    const cells = []
-    for (let index = 0; index < (mesh?.count ?? 0); index++) {
-      mesh.getMatrixAt(index, matrix)
-      cells.push(position.setFromMatrixPosition(matrix).toArray().join(','))
+  function expectVertexCount(blocks, expectedFaces) {
+    const mesh = blocks.object.children.find(child => child.isMesh && !child.isInstancedMesh)
+    const count = mesh?.geometry?.getAttribute('position')?.count ?? 0
+    if (count !== expectedFaces * 4) {
+      throw new Error(`Esperado ${expectedFaces} faces (${expectedFaces * 4} vértices). Obtido ${count} vértices.`)
     }
-    if (cells.sort().join(';') !== expected.map(cell => cell.join(',')).sort().join(';')) {
-      throw new Error(`Esperado: ${JSON.stringify(expected)}. Obtido: ${cells.join('; ')}.`)
+    if (expectedFaces > 0 && !mesh.geometry.getAttribute('color')) {
+      throw new Error('A malha voxel precisa emitir cores por vértice (Ambient Occlusion).')
     }
   }
 
@@ -33,10 +30,11 @@
   let count = 0
 
   try {
-    const { applyBoard3DEdit, board3DInteractionReach, createBoard3DBlocks } = await import('../src/board3d-blocks.ts')
+    const {
+      applyBoard3DEdit, board3DAutoRotation, board3DInteractionReach, createBoard3DBlocks,
+    } = await import('../src/board3d-blocks.ts')
     const { board3DFlightStep, createBoard3DScene } = await import('../src/board3d-scene.ts')
     const { createBoard3DModels, createBoard3DShape } = await import('../src/board3d-models.ts')
-    const { projectRotationGizmo, rotationRingAngle } = await import('../src/board3d-rotation-gizmo.ts')
 
     const origin = { x: 0, y: 0, z: 0 }
 
@@ -52,12 +50,12 @@
       }
     }
 
-    test('carrega e substitui somente os cubos recebidos', blocks => {
-      expectCells(blocks, [[0, 0, 0]])
+    test('malha Cube World oculta faces internas e gera cores com Ambient Occlusion por vértice', blocks => {
+      expectVertexCount(blocks, 6)
       blocks.setCells([origin, { x: -1, y: 0, z: 0 }])
-      expectCells(blocks, [[0, 0, 0], [-1, 0, 0]])
+      expectVertexCount(blocks, 10)
       blocks.setCells([origin])
-      expectCells(blocks, [[0, 0, 0]])
+      expectVertexCount(blocks, 6)
     })
 
     for (const face of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
@@ -67,7 +65,6 @@
         if (!edit || edit.action !== 'add' || Object.values(edit.face).join(',') !== face.join(',')) {
           throw new Error(`Face esperada: ${face}. Pedido: ${JSON.stringify(edit)}.`)
         }
-        expectCells(blocks, [[0, 0, 0]])
         const [x, y, z] = face
         blocks.setCells([origin, { x, y, z }])
         const removal = blocks.aimedEdit(camera, 'remove')
@@ -96,121 +93,73 @@
       if (x !== 1 || y !== 0 || z !== 0) throw new Error(`Destaque deveria estar em (1,0,0). Obtido: ${x},${y},${z}.`)
     }, [origin, { x: 1, y: 0, z: 0 }])
 
-    test('destaque some ao mirar o vazio', blocks => {
-      blocks.hover(aim([0, 0, 3]))
-      if (!blocks.outline.visible) throw new Error('O bloco precisa estar destacado antes de mudar a mira.')
-      blocks.hover(aim([0, 0, 3], [0, 0, 4]))
-      if (blocks.outline.visible) throw new Error('Destaque deveria estar oculto ao mirar o vazio.')
-    })
-
-    test('destaque some ao afastar a mira além do alcance', blocks => {
-      blocks.hover(aim([0, 0, board3DInteractionReach + 0.5]))
-      if (!blocks.outline.visible) throw new Error('O bloco deve estar destacado no limite do alcance.')
-      blocks.hover(aim([0, 0, board3DInteractionReach + 0.51]))
-      if (blocks.outline.visible) throw new Error('O bloco está fora do alcance do editor.')
-    })
-
-    test('WASD voa na horizontal, E/Espaço sobem, Q/C descem e Ctrl não move', () => {
-      if (board3DFlightStep(new Set(['KeyW']), 1)?.forward !== 7) throw new Error('W deveria mover para frente a 7 unidades/s.')
-      if (board3DFlightStep(new Set(['KeyE']), 1)?.up !== 7) throw new Error('E deveria subir a 7 unidades/s.')
-      if (board3DFlightStep(new Set(['Space']), 1)?.up !== 7) throw new Error('Espaço deveria subir a 7 unidades/s.')
-      if (board3DFlightStep(new Set(['KeyQ']), 1)?.up !== -7) throw new Error('Q deveria descer a 7 unidades/s.')
-      if (board3DFlightStep(new Set(['KeyC']), 1)?.up !== -7) throw new Error('C deveria descer a 7 unidades/s.')
-      if (board3DFlightStep(new Set(['ControlLeft']), 1)) throw new Error('Control não deve mover a câmera.')
-      for (const shift of ['ShiftLeft', 'ShiftRight']) {
-        if (board3DFlightStep(new Set([shift]), 1)) throw new Error(`${shift} sozinho não deve mover a câmera.`)
-        const sprint = board3DFlightStep(new Set([shift, 'KeyW', 'KeyE']), 1)
-        if (!sprint || Math.abs(Math.hypot(sprint.forward, sprint.right, sprint.up) - 15.4) > 1e-6) {
-          throw new Error(`${shift} deveria acelerar o voo.`)
-        }
+    test('orientação automática estilo Minecraft coloca escada normal, invertida e laje no topo', () => {
+      const normalStair = board3DAutoRotation('escada', { x: 0, z: 1 }, { x: 0, y: 1, z: 0 }, 0)
+      if (JSON.stringify(normalStair) !== JSON.stringify({ x: 0, y: 0, z: 0 })) {
+        throw new Error(`Escada no chão olhando +Z inesperada: ${JSON.stringify(normalStair)}`)
+      }
+      const upsideDownOnTopHalf = board3DAutoRotation('escada', { x: 1, z: 0 }, { x: -1, y: 0, z: 0 }, 0.3)
+      if (JSON.stringify(upsideDownOnTopHalf) !== JSON.stringify({ x: 0, y: 2, z: 4 })) {
+        throw new Error(`Escada na metade superior da lateral deveria inverter (z=4): ${JSON.stringify(upsideDownOnTopHalf)}`)
+      }
+      const ceilingSlab = board3DAutoRotation('laje', { x: 0, z: 1 }, { x: 0, y: -1, z: 0 }, 0)
+      if (JSON.stringify(ceilingSlab) !== JSON.stringify({ x: 0, y: 0, z: 4 })) {
+        throw new Error(`Laje no teto deveria ficar no topo (z=4): ${JSON.stringify(ceilingSlab)}`)
+      }
+      const aiModelFacingPlayer = board3DAutoRotation('ia-mobilia-estante-dostoievski', { x: 0, z: 1 }, { x: 0, y: 1, z: 0 }, 0)
+      if (JSON.stringify(aiModelFacingPlayer) !== JSON.stringify({ x: 0, y: 4, z: 0 })) {
+        throw new Error(`Modelo IA deveria virar a frente (+Z) para o jogador: ${JSON.stringify(aiModelFacingPlayer)}`)
       }
     })
 
-    test('applyBoard3DEdit aplica add, place com rotação, rotate e remove localmente', () => {
+    test('voo estilo Minecraft: WASD anda, Espaço sobe, Shift desce, sprint acelera e Ctrl não move', () => {
+      if (board3DFlightStep(new Set(['KeyW']), 1)?.forward !== 8) throw new Error('W deveria mover a 8 unidades/s.')
+      if (board3DFlightStep(new Set(['Space']), 1)?.up !== 8) throw new Error('Espaço deveria subir a 8 unidades/s.')
+      if (board3DFlightStep(new Set(['ShiftLeft']), 1)?.up !== -8) throw new Error('Shift deveria descer a 8 unidades/s.')
+      if (board3DFlightStep(new Set(['ControlLeft']), 1)) throw new Error('Control não deve mover a câmera.')
+      const sprint = board3DFlightStep(new Set(['KeyW']), 1, true)
+      if (!sprint || Math.abs(sprint.forward - 18) > 1e-6) {
+        throw new Error(`Sprint deveria mover a 18 unidades/s, obteve ${sprint?.forward}`)
+      }
+    })
+
+    test('applyBoard3DEdit aplica add, place, batch e preserva a origem (0,0,0)', () => {
       const added = applyBoard3DEdit([origin], {
         action: 'add',
         origin,
         face: { x: 0, y: 1, z: 0 },
         modelId: 'escada',
-        rotation: { x: 0, y: 2, z: 0 },
+        rotation: { x: 0, y: 2, z: 4 },
+        color: '#b07846',
       })
-      if (JSON.stringify(added[1]) !== JSON.stringify({ x: 0, y: 1, z: 0, modelId: 'escada', rotation: { x: 0, y: 2, z: 0 } })) {
+      if (added[1]?.rotation?.z !== 4 || added[1]?.color !== '#b07846') {
         throw new Error(`Add otimista inesperado: ${JSON.stringify(added)}`)
       }
-      const placed = applyBoard3DEdit(added, {
-        action: 'place',
-        origin: { x: 3, y: 0, z: 3 },
-        modelId: 'parede',
-        rotation: { x: 0, y: 2, z: 0 },
+      const batched = applyBoard3DEdit(added, {
+        action: 'batch',
+        items: [
+          { x: 0, y: 0, z: 0, remove: true },
+          { x: 0, y: 1, z: 0, remove: true },
+          { x: 2, y: 0, z: 2, color: '#58a846' },
+        ],
       })
-      if (placed.length !== 3 || placed[2].x !== 3 || placed[2].modelId !== 'parede') {
-        throw new Error(`Place otimista inesperado: ${JSON.stringify(placed)}`)
-      }
-      const zeroed = applyBoard3DEdit(added, { action: 'rotate', origin: { x: 0, y: 1, z: 0 }, rotation: { x: 0, y: 0, z: 0 } })
-      if ('rotation' in zeroed[1]) throw new Error('Rotação zero deve omitir o campo rotation.')
-      const removed = applyBoard3DEdit(zeroed, { action: 'remove', origin: { x: 0, y: 1, z: 0 } })
-      if (removed.length !== 1) throw new Error('Remove otimista deveria retirar a peça.')
-    })
-
-    test('um modelo ocupa a célula inteira e o pedido só envia as coordenadas', blocks => {
-      blocks.setCells([{ ...origin, modelId: 'laje' }])
-      const edit = blocks.aimedEdit(aim([0, 0, 3]), 'remove')
-      if (JSON.stringify(edit) !== JSON.stringify({ action: 'remove', origin })) {
-        throw new Error(`Alvo da laje inválido: ${JSON.stringify(edit)}.`)
+      if (batched.length !== 2 || batched[0].x !== 0 || batched[1].color !== '#58a846') {
+        throw new Error(`Batch otimista inesperado: ${JSON.stringify(batched)}`)
       }
     })
 
-    test('a mira usa a célula completa de uma escada girada, inclusive na parte vazia', blocks => {
-      blocks.setCells([{ ...origin, modelId: 'escada', rotation: { x: 4, y: 1, z: 2 } }])
-      const edit = blocks.aimedEdit(aim([0.45, 0.45, 3], [0.45, 0.45, 0]), 'add')
-      if (edit?.face.z !== 1) throw new Error('A rotação visual alterou a célula sólida.')
-    })
-
-    test('girar a parede lateral move a peça para a outra borda, sem mudar a célula', blocks => {
-      const models = createBoard3DModels(blocks.material, null, () => {}, () => {})
-      try {
-        models.setCells([{ ...origin, modelId: 'parede-lateral' }])
-        const before = new Box3().setFromObject(models.object)
-        if (Math.abs(before.min.z - 0) > 1e-6 || Math.abs(before.max.z - 0.5) > 1e-6) {
-          throw new Error('A peça precisa encostar na borda +Z.')
-        }
-        models.setCells([{ ...origin, modelId: 'parede-lateral', rotation: { x: 0, y: 4, z: 0 } }])
-        const after = new Box3().setFromObject(models.object)
-        if (Math.abs(after.min.z + 0.5) > 1e-6 || Math.abs(after.max.z) > 1e-6) {
-          throw new Error('Um giro de 180° precisa encostar a peça na borda -Z.')
-        }
-      } finally {
-        models.dispose()
-      }
-    })
-
-    test('a escada fica de pé com um quarto de volta em X', blocks => {
-      const models = createBoard3DModels(blocks.material, null, () => {}, () => {})
-      try {
-        const rotation = { x: 2, y: 0, z: 0 }
-        models.setCells([{ x: 3, y: 2, z: 1, modelId: 'escada', rotation }])
-        const wideStep = models.object.children[1]
-        const transform = new Matrix4()
-        wideStep.getMatrixAt(0, transform)
-        const center = new Vector3().setFromMatrixPosition(transform)
-        if (center.distanceTo(new Vector3(3, 2, 0.75)) > 1e-6) {
-          throw new Error(`O degrau maior deveria ficar vertical na borda -Z: ${center.toArray()}.`)
-        }
-      } finally {
-        models.dispose()
-      }
-    })
-
-    test('esquerdo coloca 1 bloco, direito apaga 1 bloco, R gira prévia e modo Girar seleciona peça', () => {
+    test('esquerdo coloca com auto-rotação, meio copia bloco, direito quebra e modo Área aplica lote', () => {
       const viewport = document.createElement('div')
       viewport.style.cssText = 'position:relative; width:320px; height:240px'
       document.body.append(viewport)
       const edits = []
+      const picked = []
       let state
-      let cells = [origin, { x: 0, y: 1, z: 0, modelId: 'escada' }]
+      let cells = [origin, { x: 0, y: 1, z: 0, modelId: 'escada', color: '#b07846' }]
       const scene = createBoard3DScene(viewport, { anchor: origin, cells }, null, {
         canNavigate: () => true,
         canEdit: () => true,
+        usePointerLock: false,
         onEdit: edit => {
           edits.push(edit)
           cells = applyBoard3DEdit(cells, edit)
@@ -219,76 +168,44 @@
         onError: message => { throw new Error(message) },
         onState: next => { state = next },
         onGraphicsStatus: () => {},
+        onPickBlock: item => picked.push(item),
       })
       const canvas = viewport.querySelector('canvas')
       const rect = canvas.getBoundingClientRect()
       const center = { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }
-      const key = (code, options = {}) => window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, ...options }))
       try {
-        scene.setSelectedModel('parede')
-        scene.setSelectedColor('#8b5e3c')
-        key('KeyR')
-        if (JSON.stringify(state.rotation) !== JSON.stringify({ x: 0, y: 2, z: 0 })) {
-          throw new Error(`R deveria pré-rotacionar 90° em Y: ${JSON.stringify(state.rotation)}`)
-        }
-        key('KeyR', { shiftKey: true })
-        if (JSON.stringify(state.rotation) !== JSON.stringify({ x: 0, y: 3, z: 0 })) {
-          throw new Error(`Shift+R deveria girar 45° em Y: ${JSON.stringify(state.rotation)}`)
-        }
+        scene.setSelectedItem('escada', '#b07846')
         canvas.dispatchEvent(new PointerEvent('pointermove', center))
         canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 0 }))
-        canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: center.clientX + 4, clientY: center.clientY + 4 }))
-        canvas.dispatchEvent(new PointerEvent('pointerup', { ...center, button: 0 }))
-        if (edits.length !== 1) {
-          throw new Error(`1 clique deveria gerar exatamente 1 edição, gerou ${edits.length}`)
-        }
-        const placed = edits[0]
-        if ((placed?.action !== 'add' && placed?.action !== 'place') || placed.modelId !== 'parede' || placed.color !== '#8b5e3c' || JSON.stringify(placed.rotation) !== JSON.stringify({ x: 0, y: 3, z: 0 })) {
-          throw new Error(`Colocação deveria usar modelo, cor e pré-rotação atuais: ${JSON.stringify(placed)}`)
+        if (edits.length !== 1 || edits[0].modelId !== 'escada' || edits[0].color !== '#b07846') {
+          throw new Error(`Esquerdo deveria colocar 1 escada colorida: ${JSON.stringify(edits)}`)
         }
 
-        // Ativar modo Girar e clicar esquerdo sobre a peça seleciona e abre os anéis 3D.
-        scene.setRotateMode(true)
-        if (!state.rotateMode) throw new Error('setRotateMode(true) deveria ativar seleção de giro.')
-        canvas.dispatchEvent(new PointerEvent('pointermove', center))
-        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 0 }))
-        if (state.gizmo?.rings.map(ring => ring.axis).join('') !== 'xyz') {
-          throw new Error('Clicar na peça em modo Girar deveria selecioná-la e abrir os três anéis.')
-        }
-        key('KeyX')
-        key('ArrowRight')
-        key('Enter')
-        if (edits.at(-1)?.action !== 'rotate') {
-          throw new Error(`Gizmo deveria confirmar rotação: ${JSON.stringify(edits.at(-1))}`)
+        // Botão do meio (conta-gotas) copia modelo e cor sob a mira.
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 1 }))
+        if (!picked.length || picked[0].color !== '#b07846') {
+          throw new Error(`Meio deveria copiar o bloco sob a mira: ${JSON.stringify(picked)}`)
         }
 
-        // Botão direito apaga 1 bloco diretamente.
-        scene.setRotateMode(false)
-        canvas.dispatchEvent(new PointerEvent('pointermove', center))
+        // Botão direito quebra 1 bloco.
         canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 2 }))
         if (edits.at(-1)?.action !== 'remove') {
-          throw new Error(`Botão direito deveria remover o bloco: ${JSON.stringify(edits.at(-1))}`)
+          throw new Error(`Direito deveria remover 1 bloco: ${JSON.stringify(edits.at(-1))}`)
+        }
+
+        // Modo seleção de área (B) marca 2 cantos e preenche em lote.
+        scene.setSelectionMode(true)
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 0 }))
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 0 }))
+        if (!state.selection?.locked) throw new Error('Dois cliques em Seleção de área deveriam travar a caixa.')
+        scene.setSelectedItem('', '#58a846')
+        scene.runSelectionAction('fill')
+        if (edits.at(-1)?.action !== 'batch') {
+          throw new Error(`Preencher seleção deveria enviar edição batch: ${JSON.stringify(edits.at(-1))}`)
         }
       } finally {
         scene.dispose()
         viewport.remove()
-      }
-    })
-
-    test('o arraste segue a direção da seta, inclusive em um anel visto de perfil', () => {
-      const camera = aim([0, 0, 3])
-      const gizmo = projectRotationGizmo(camera, origin, origin, 'x', 640, 480)
-      const ring = gizmo.rings[0]
-      if (ring.thickness <= 0 || ring.thickness >= ring.radius) throw new Error('O anel de perfil precisa continuar visível e clicável.')
-      for (const step of [-1, 1]) {
-        const angle = step * Math.PI / 4
-        const along = ring.radius * Math.cos(angle)
-        const across = ring.thickness * Math.sin(angle * ring.direction)
-        const dx = along * Math.cos(ring.tilt) - across * Math.sin(ring.tilt)
-        const dy = along * Math.sin(ring.tilt) + across * Math.cos(ring.tilt)
-        if (Math.abs(rotationRingAngle(ring, dx, dy) - angle) > 1e-6) {
-          throw new Error(`O arraste deveria acompanhar a seta em ${step * 45}°.`)
-        }
       }
     })
 

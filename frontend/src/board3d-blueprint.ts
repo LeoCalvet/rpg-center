@@ -13,8 +13,8 @@ export function formatBoard3DAIGuide(models: Board3DLibraryModel[]) {
   const builtinNotes: Record<string, string> = {
     parede: 'parede central (1x1x0.5 ao longo de X; rotation [0,2,0] alinha em Z)',
     'parede-lateral': 'parede rente a +Z ([0,4,0] em -Z, [0,2,0] em +X, [0,6,0] em -X)',
-    escada: 'sobe de -Z para +Z sem rotação ([0,4,0] sobe para -Z, [0,2,0] para +X, [0,6,0] para -X)',
-    laje: 'meio bloco na metade inferior da célula (1x0.5x1)',
+    escada: 'sobe de -Z para +Z sem rotação ([0,4,0] sobe para -Z, [0,2,0] para +X, [0,6,0] para -X; z=4 vira escada de ponta cabeça)',
+    laje: 'meio bloco na metade inferior da célula (1x0.5x1; rotation [0,0,4] coloca na metade superior)',
     vazado: 'bloco com furo circular em Y ([2,0,0] furo em Z, [0,0,2] furo em X)',
   }
   const modelLines = [
@@ -33,7 +33,7 @@ export function formatBoard3DAIGuide(models: Board3DLibraryModel[]) {
     'Eixos: X = largura, Y = altura (chão em Y=0), Z = profundidade. Cada unidade é 1 bloco.',
     'A origem [0, 0, 0] sempre fica preservada como cubo sólido automaticamente.',
     'Rotação opcional: [x, y, z] com inteiros de 0 a 7 (passos de 45°: 2=90°, 4=180°, 6=270°). Só use rotation quando houver modelId.',
-    'Cor opcional em cubos e formas básicas: "color": "#rrggbb" (ex.: pedra "#8f96a3", ardósia "#4b5563", arenito "#a89b86", tijolo "#9c4f3d", carvalho "#8b5e3c", madeira escura "#563925", grama "#588247", tapete "#8a2f3a", água "#3b7ba8").',
+    'Cor opcional em cubos e formas básicas (paleta Cube World): "color": "#rrggbb" (ex.: grama "#58a846", folhagem "#3b8c42", terra "#8c5d3c", pedra "#8c96a6", pedra escura "#535d6e", madeira "#b07846", madeira escura "#63412a", areia "#dfc17b", água "#38a6d9", tijolo "#b55245", mármore "#eef2f6", bordô "#9e3445", ouro "#e0ac38").',
     'Operações disponíveis em "ops" (aplicadas em ordem, sobrescrevendo células anteriores):',
     '- {"op":"fill","from":[x1,y1,z1],"to":[x2,y2,z2],"modelId?":"...","rotation?":[x,y,z],"color?":"#rrggbb"}',
     '- {"op":"walls","from":[x1,y1,z1],"to":[x2,y2,z2],"modelId?":"...","rotation?":[x,y,z],"color?":"#rrggbb"} (só contorno externo em X/Z)',
