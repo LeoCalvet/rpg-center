@@ -33,12 +33,27 @@
 </script>
 
 <script lang="ts">
-  import Board3DLibrary from './Board3DLibrary.svelte'
+  import { errorText, request } from './api'
   import Board3DMapJSON from './Board3DMapJSON.svelte'
   import type { Board3D } from './board3d-blocks'
   import type { Board3DLibraryModel } from './board3d-blueprint'
+  import type { ThumbTileSpec } from './board3d-thumb-stage'
+  import type { Folder } from './types'
 
-  type InventoryTab = 'blocos' | 'modelos' | 'json'
+  type Library = { folders: Folder[]; models: Board3DLibraryModel[] }
+
+  type InventoryTile = {
+    key: string
+    modelId: string
+    name: string
+    categoryId: string
+    categoryName: string
+    file: boolean
+    sizeText: string
+    description: string
+    color?: string
+    meta?: { size?: { x: number; y: number; z: number }; pixelArt?: boolean; version?: number }
+  }
 
   let {
     marker,
@@ -66,54 +81,277 @@
     onClose: (resumeLock: boolean) => void
   } = $props()
 
-  let tab = $state<InventoryTab>('blocos')
-  let chosenShape = $state('')
+  let library = $state.raw<Library>()
+  let activeTab = $state('todos')
+  let search = $state('')
   let chosenColor = $state<string>(cubeWorldColors[0].color)
+  let uploadOpen = $state(false)
+  let busy = $state(false)
+  let error = $state('')
+  let copiedId = $state('')
+  let hoveredKey = $state('')
+  let stageHost = $state<HTMLDivElement>()
+  let thumbStage = $state.raw<Awaited<ReturnType<typeof import('./board3d-thumb-stage')['createBoard3DThumbStage']>>>()
+  const tileElements = new Map<string, HTMLElement>()
+  let tileMountTick = $state(0)
 
-  $effect(() => {
-    if (!open) return
-    const current = hotbar[activeSlot]
-    if (!current) return
-    chosenColor = current.color || cubeWorldColors[0].color
-    if (cubeWorldShapes.some(s => s.id === current.modelId)) {
-      chosenShape = current.modelId
-    }
-  })
+  const builtInShapeIds = new Set<string>(cubeWorldShapes.map(s => s.id))
 
   function colorName(hex: string) {
     return cubeWorldColors.find(c => c.color.toLowerCase() === hex.toLowerCase())?.name ?? hex
   }
 
-  function shapeName(id: string) {
-    return cubeWorldShapes.find(s => s.id === id)?.name
-      ?? catalogModels.find(m => m.id === id)?.name
-      ?? id
+  function sizeLabel(size?: { x: number; y: number; z: number }) {
+    if (!size) return '1×1×1'
+    return `${size.x}×${size.y}×${size.z}`
   }
 
-  function formatLabel(modelId: string, color: string) {
-    if (!modelId) return colorName(color)
-    if (cubeWorldShapes.some(s => s.id === modelId)) {
-      return `${shapeName(modelId)} · ${colorName(color)}`
+  async function loadLibrary(signal?: AbortSignal) {
+    const response = await request('/mesa-3d/biblioteca', { signal }, marker)
+    const next: Library = await response.json()
+    library = next
+    onCatalog(next.models)
+  }
+
+  async function refreshNow() {
+    if (busy) return
+    busy = true
+    error = ''
+    try {
+      await loadLibrary()
+    } catch (cause) {
+      error = errorText(cause)
+    } finally {
+      busy = false
     }
-    return shapeName(modelId)
   }
 
-  function applyShapeColor(shapeId: string, color: string) {
-    chosenShape = shapeId
-    chosenColor = color
-    onAssignSlot(activeSlot, {
-      modelId: shapeId,
-      color,
-      label: formatLabel(shapeId, color),
+  async function uploadGLB(event: SubmitEvent) {
+    event.preventDefault()
+    if (busy) return
+    busy = true
+    error = ''
+    const form = event.currentTarget as HTMLFormElement
+    try {
+      await request('/mesa-3d/modelos', { method: 'POST', body: new FormData(form) }, marker)
+      form.reset()
+      uploadOpen = false
+      await loadLibrary()
+    } catch (cause) {
+      error = errorText(cause)
+    } finally {
+      busy = false
+    }
+  }
+
+  // Sincroniza cor escolhida com o espaço ativo ao abrir o inventário.
+  $effect(() => {
+    if (!open) return
+    const current = hotbar[activeSlot]
+    if (current?.color) chosenColor = current.color
+  })
+
+  // Carrega biblioteca imediatamente ao abrir e atualiza a cada 3s para captar novos/editados em modelos-ia/.
+  $effect(() => {
+    if (!open) return
+    const controller = new AbortController()
+    void loadLibrary(controller.signal).catch(cause => {
+      if (!controller.signal.aborted) error = errorText(cause)
     })
-  }
+    const timer = window.setInterval(() => {
+      if (!busy && !document.hidden) void loadLibrary(controller.signal).catch(() => undefined)
+    }, 3000)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  })
 
-  function assignModelFromLibrary(modelId: string) {
-    onAssignSlot(activeSlot, {
-      modelId,
+  // Inicializa o renderizador 3D único enquanto a grade estiver visível.
+  $effect(() => {
+    if (!open || activeTab === 'json' || !stageHost) {
+      thumbStage?.dispose()
+      thumbStage = undefined
+      return
+    }
+    let cancelled = false
+    let localStage: typeof thumbStage
+    const host = stageHost
+    void import('./board3d-thumb-stage').then(({ createBoard3DThumbStage }) => {
+      if (cancelled) return
+      localStage = createBoard3DThumbStage(host, marker)
+      thumbStage = localStage
+    })
+    return () => {
+      cancelled = true
+      localStage?.dispose()
+      if (thumbStage === localStage) thumbStage = undefined
+    }
+  })
+
+  // Abas de categorias estilo Minecraft 1.19.3: Todos, Formas, categorias com modelos 3D, e Mapa JSON.
+  const categories = $derived.by(() => {
+    const tabs: { id: string; label: string; count?: number }[] = [
+      { id: 'todos', label: 'Todos' },
+      { id: 'formas', label: 'Formas', count: cubeWorldShapes.length },
+    ]
+    const models = library?.models ?? catalogModels
+    const folders = library?.folders ?? []
+    const folderNames = new Map(folders.map(f => [f.id, f.name]))
+    const counts = new Map<string, number>()
+
+    for (const model of models) {
+      if (!model.file && builtInShapeIds.has(model.id)) continue
+      counts.set(model.folderId, (counts.get(model.folderId) ?? 0) + 1)
+    }
+    const dynamicTabs: { id: string; label: string; count: number }[] = []
+    for (const [folderId, count] of counts) {
+      dynamicTabs.push({
+        id: folderId,
+        label: folderNames.get(folderId) ?? folderId,
+        count,
+      })
+    }
+    dynamicTabs.sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))
+    tabs.push(...dynamicTabs)
+    tabs.push({ id: 'json', label: 'Mapa JSON' })
+    return tabs
+  })
+
+  // Lista unificada de todos os itens 3D (Formas coloríveis + todos os modelos 3D IA/GLB).
+  const allTiles = $derived.by<InventoryTile[]>(() => {
+    const items: InventoryTile[] = cubeWorldShapes.map(shape => ({
+      key: `shape:${shape.id || 'cubo'}`,
+      modelId: shape.id,
+      name: shape.name,
+      categoryId: 'formas',
+      categoryName: 'Formas',
+      file: false,
+      sizeText: '1×1×1',
+      description: `${shape.name} na cor ${colorName(chosenColor)} (rotação automática estilo Minecraft; T faz quina em L).`,
       color: chosenColor,
-      label: formatLabel(modelId, chosenColor),
+    }))
+
+    const models = library?.models ?? catalogModels
+    const folderNames = new Map((library?.folders ?? []).map(f => [f.id, f.name]))
+    for (const model of models) {
+      if (!model.file && builtInShapeIds.has(model.id)) continue
+      items.push({
+        key: `model:${model.id}`,
+        modelId: model.id,
+        name: model.name,
+        categoryId: model.folderId,
+        categoryName: folderNames.get(model.folderId) ?? 'Modelos 3D',
+        file: Boolean(model.file),
+        sizeText: sizeLabel(model.size),
+        description: model.description || model.name,
+        meta: { size: model.size, pixelArt: model.pixelArt, version: model.version },
+      })
+    }
+    return items
+  })
+
+  const visibleTiles = $derived.by(() => {
+    const q = search.trim().toLowerCase()
+    if (q) {
+      return allTiles.filter(tile =>
+        tile.name.toLowerCase().includes(q) ||
+        tile.modelId.toLowerCase().includes(q) ||
+        tile.categoryName.toLowerCase().includes(q) ||
+        tile.description.toLowerCase().includes(q),
+      )
+    }
+    if (activeTab === 'todos') return allTiles
+    return allTiles.filter(tile => tile.categoryId === activeTab)
+  })
+
+  const showColorStrip = $derived(
+    activeTab === 'todos' || activeTab === 'formas' || Boolean(search.trim()),
+  )
+
+  // Atualiza as miniaturas 3D registradas sempre que a grade, cor ou hover mudar.
+  $effect(() => {
+    const stage = thumbStage
+    const _tick = tileMountTick
+    const hovered = hoveredKey
+    const color = chosenColor
+    if (!stage) return
+    const specs: ThumbTileSpec[] = []
+    for (const tile of visibleTiles) {
+      const el = tileElements.get(tile.key)
+      if (!el) continue
+      specs.push({
+        key: tile.key,
+        el,
+        modelId: tile.modelId,
+        file: tile.file,
+        color: tile.file ? undefined : color,
+        meta: tile.meta,
+        hovered: hovered === tile.key,
+      })
+    }
+    stage.setTiles(specs)
+  })
+
+  function registerTileSlot(node: HTMLElement, key: string) {
+    tileElements.set(key, node)
+    tileMountTick++
+    return {
+      update(nextKey: string) {
+        if (nextKey === key) return
+        tileElements.delete(key)
+        key = nextKey
+        tileElements.set(key, node)
+        tileMountTick++
+      },
+      destroy() {
+        tileElements.delete(key)
+        tileMountTick++
+      },
+    }
+  }
+
+  function equipTile(tile: InventoryTile) {
+    const label = tile.file
+      ? tile.name
+      : tile.modelId
+        ? `${tile.name} · ${colorName(chosenColor)}`
+        : colorName(chosenColor)
+    onAssignSlot(activeSlot, {
+      modelId: tile.modelId,
+      color: chosenColor,
+      label,
     })
+  }
+
+  function pickColor(hex: string) {
+    chosenColor = hex
+    const current = hotbar[activeSlot]
+    if (current && builtInShapeIds.has(current.modelId)) {
+      const shape = cubeWorldShapes.find(s => s.id === current.modelId)
+      const label = current.modelId && shape ? `${shape.name} · ${colorName(hex)}` : colorName(hex)
+      onAssignSlot(activeSlot, { modelId: current.modelId, color: hex, label })
+    }
+  }
+
+  async function copyTileId(event: MouseEvent, id: string) {
+    event.stopPropagation()
+    if (!id) return
+    try {
+      await navigator.clipboard.writeText(id)
+      copiedId = id
+      window.setTimeout(() => {
+        if (copiedId === id) copiedId = ''
+      }, 1400)
+    } catch {
+      copiedId = ''
+    }
+  }
+
+  function isEquippedOnActive(tile: InventoryTile) {
+    const current = hotbar[activeSlot]
+    if (!current) return false
+    return current.modelId === tile.modelId
   }
 </script>
 
@@ -125,94 +363,155 @@
     aria-label="Inventário da Mesa 3D"
     tabindex="-1"
     onclick={(event) => { if (event.target === event.currentTarget) onClose(false) }}
-    onkeydown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(false) } }}
+    onkeydown={(event) => { if (event.key === 'Escape') onClose(false) }}
   >
     <div class="inventory-card">
       <header class="inventory-head">
         <div class="tabs" role="tablist" aria-label="Categorias do inventário">
-          <button type="button" role="tab" class="secondary" aria-selected={tab === 'blocos'} onclick={() => { tab = 'blocos' }}>
-            Blocos e Formas
-          </button>
-          <button type="button" role="tab" class="secondary" aria-selected={tab === 'modelos'} onclick={() => { tab = 'modelos' }}>
-            Modelos 3D / IA
-          </button>
-          <button type="button" role="tab" class="secondary" aria-selected={tab === 'json'} onclick={() => { tab = 'json' }}>
-            Mapa JSON
-          </button>
+          {#each categories as cat (cat.id)}
+            <button
+              type="button"
+              role="tab"
+              class="secondary tab-btn"
+              aria-selected={activeTab === cat.id}
+              onclick={() => { activeTab = cat.id }}
+            >
+              <span>{cat.label}</span>
+              {#if cat.count !== undefined}<span class="tab-count">{cat.count}</span>{/if}
+            </button>
+          {/each}
         </div>
-        <button type="button" onclick={() => onClose(true)}>Voltar a construir</button>
+        <button type="button" class="close-btn" onclick={() => onClose(true)}>Voltar a construir</button>
       </header>
 
-      <div class="inventory-body">
-        {#if tab === 'blocos'}
-          <div class="picker-section">
-            <p class="section-title">1. Escolha a forma (grade inteira 1×1×1, rotação automática ao mirar)</p>
-            <div class="shape-grid">
-              {#each cubeWorldShapes as shape (shape.id)}
-                <button
-                  type="button"
-                  class="secondary shape-tile"
-                  aria-pressed={chosenShape === shape.id}
-                  onclick={() => applyShapeColor(shape.id, chosenColor)}
-                >
-                  <span class="shape-preview" style:--tile={chosenColor} data-shape={shape.id || 'cubo'}></span>
-                  <span>{shape.name}</span>
-                </button>
-              {/each}
-            </div>
+      {#if activeTab === 'json'}
+        <div class="json-body">
+          <p class="json-note">
+            O JSON é exclusivo para gerar, importar ou exportar mapas inteiros. Qualquer mapa pode referenciar os IDs dos modelos 3D listados no inventário.
+          </p>
+          <Board3DMapJSON
+            {marker}
+            disabled={saving}
+            onapplied={(board) => {
+              onAppliedMap(board)
+              onClose(false)
+            }}
+          />
+        </div>
+      {:else}
+        <div class="controls-strip">
+          <div class="search-row">
+            <input
+              type="search"
+              class="search-input"
+              placeholder="Pesquisar itens (ex.: cervo, telhado, taco, ponte, árvore, escada)…"
+              aria-label="Pesquisar itens do inventário"
+              bind:value={search}
+            />
+            <button
+              type="button"
+              class="secondary small-btn"
+              aria-pressed={uploadOpen}
+              onclick={() => { uploadOpen = !uploadOpen }}
+            >+ GLB</button>
+            <button
+              type="button"
+              class="secondary small-btn"
+              title="Recarregar modelos da pasta modelos-ia/"
+              disabled={busy}
+              onclick={refreshNow}
+            >↻</button>
           </div>
 
-          <div class="picker-section">
-            <p class="section-title">2. Escolha a cor do material (equipa direto no espaço {activeSlot + 1})</p>
-            <div class="color-grid">
+          {#if uploadOpen}
+            {@const writableFolders = (library?.folders ?? []).filter(f => !f.id.startsWith('ia-pasta-'))}
+            <form class="upload-bar" onsubmit={uploadGLB}>
+              <input name="name" placeholder="Nome do modelo" maxlength="120" required />
+              <select name="folderId" aria-label="Pasta de destino">
+                {#each writableFolders.length ? writableFolders : [{ id: 'geral', name: 'Geral' }] as folder (folder.id)}
+                  <option value={folder.id}>{folder.name}</option>
+                {/each}
+              </select>
+              <input type="file" name="model" accept=".glb,model/gltf-binary" required />
+              <button disabled={busy}>Enviar</button>
+            </form>
+          {/if}
+
+          {#if showColorStrip}
+            <div class="color-strip" role="group" aria-label="Cor para blocos e formas básicas">
+              <span class="color-label">Cor:</span>
               {#each cubeWorldColors as swatch (swatch.color)}
                 <button
                   type="button"
-                  class="secondary color-tile"
+                  class="color-dot"
+                  style:background={swatch.color}
+                  title={swatch.name}
+                  aria-label={swatch.name}
                   aria-pressed={chosenColor.toLowerCase() === swatch.color.toLowerCase()}
-                  onclick={() => applyShapeColor(chosenShape, swatch.color)}
-                >
-                  <span class="color-dot" style:background={swatch.color}></span>
-                  <span>{swatch.name}</span>
-                </button>
+                  onclick={() => pickColor(swatch.color)}
+                ></button>
               {/each}
-              <label class="color-custom">
+              <label class="color-free" title="Escolher outra cor">
                 <input
                   type="color"
                   value={chosenColor}
-                  oninput={(event) => applyShapeColor(chosenShape, (event.currentTarget as HTMLInputElement).value)}
+                  oninput={(event) => pickColor((event.currentTarget as HTMLInputElement).value)}
                 />
-                <span>Cor livre</span>
               </label>
             </div>
+          {/if}
+
+          {#if error}<p class="banner inline-error" role="alert">{error}</p>{/if}
+        </div>
+
+        <div class="grid-viewport">
+          <div class="grid-canvas-host" bind:this={stageHost} aria-hidden="true"></div>
+          <div class="tile-scroll">
+            {#if visibleTiles.length}
+              <div class="tile-grid">
+                {#each visibleTiles as tile (tile.key)}
+                  <div
+                    class="tile-card"
+                    class:equipped={isEquippedOnActive(tile)}
+                    role="button"
+                    tabindex="0"
+                    title={tile.description}
+                    onclick={() => equipTile(tile)}
+                    ondblclick={() => { equipTile(tile); onClose(true) }}
+                    onkeydown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        equipTile(tile)
+                      }
+                    }}
+                    onmouseenter={() => { hoveredKey = tile.key }}
+                    onmouseleave={() => { if (hoveredKey === tile.key) hoveredKey = '' }}
+                  >
+                    <div class="tile-top">
+                      <span class="tile-size">{tile.sizeText}</span>
+                      {#if tile.modelId}
+                        <button
+                          type="button"
+                          class="copy-id-btn"
+                          title={`Copiar ID: ${tile.modelId}`}
+                          onclick={(event) => copyTileId(event, tile.modelId)}
+                        >{copiedId === tile.modelId ? '✓' : 'ID'}</button>
+                      {/if}
+                    </div>
+                    <div class="tile-3d-slot" use:registerTileSlot={tile.key}></div>
+                    <span class="tile-name">{tile.name}</span>
+                  </div>
+                {/each}
+              </div>
+            {:else}
+              <p class="empty-grid">Nenhum item encontrado para “{search}”.</p>
+            {/if}
           </div>
-        {:else if tab === 'modelos'}
-          <p class="section-title">Clique em um modelo (incluindo a pasta <code>modelos-ia/</code>) para equipar no espaço {activeSlot + 1}.</p>
-          <div class="embedded-panel">
-            <Board3DLibrary
-              {marker}
-              selected={hotbar[activeSlot]?.modelId ?? ''}
-              open={open && tab === 'modelos'}
-              onselect={assignModelFromLibrary}
-              oncatalog={onCatalog}
-            />
-          </div>
-        {:else}
-          <div class="embedded-panel">
-            <Board3DMapJSON
-              {marker}
-              disabled={saving}
-              onapplied={(board) => {
-                onAppliedMap(board)
-                onClose(false)
-              }}
-            />
-          </div>
-        {/if}
-      </div>
+        </div>
+      {/if}
 
       <footer class="inventory-hotbar" aria-label="Barra rápida do inventário">
-        <span class="bar-caption">Clique em um espaço (1–9) para trocar onde equipar:</span>
+        <span class="bar-caption">Clique no espaço (1–9) abaixo e depois em qualquer item 3D acima (duplo clique equipa e volta à mesa):</span>
         <div class="mini-slots">
           {#each hotbar as slot, index (index)}
             <button
@@ -224,8 +523,8 @@
               onclick={() => onSelectSlot(index)}
             >
               <span class="slot-num">{index + 1}</span>
-              <span class="slot-swatch" style:background={slot.modelId && !cubeWorldShapes.some(s => s.id === slot.modelId) ? 'var(--accent)' : slot.color}>
-                {#if slot.modelId && !cubeWorldShapes.some(s => s.id === slot.modelId)}3D{/if}
+              <span class="slot-swatch" style:background={slot.modelId && !builtInShapeIds.has(slot.modelId) ? 'var(--accent)' : slot.color}>
+                {#if slot.modelId && !builtInShapeIds.has(slot.modelId)}3D{/if}
               </span>
               <span class="slot-name">{slot.label}</span>
             </button>
@@ -243,15 +542,15 @@
     z-index: 6;
     display: grid;
     place-items: center;
-    padding: 3.8rem 1rem 1rem;
-    background: color-mix(in srgb, var(--background) 52%, transparent);
+    padding: 3.6rem .9rem .9rem;
+    background: color-mix(in srgb, var(--background) 56%, transparent);
     backdrop-filter: blur(8px);
   }
   .inventory-card {
-    width: min(56rem, 100%);
-    max-height: min(42rem, calc(100dvh - 4.8rem));
+    width: min(62rem, 100%);
+    height: min(44rem, calc(100dvh - 4.6rem));
     display: grid;
-    grid-template-rows: auto 1fr auto;
+    grid-template-rows: auto auto 1fr auto;
     background: var(--surface-elevated);
     border: 1px solid var(--hud-border);
     border-radius: var(--radius-lg);
@@ -263,130 +562,250 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: .5rem;
-    padding: .75rem 1rem;
+    gap: .45rem;
+    padding: .65rem .85rem;
     border-bottom: 1px solid var(--line);
     background: var(--surface);
   }
   .tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: .35rem;
+    gap: .3rem;
   }
-  .tabs button[aria-selected='true'] {
+  .tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    min-height: 2rem;
+    padding: .24rem .62rem;
+    font-size: .8rem;
+  }
+  .tab-btn[aria-selected='true'] {
     border-color: var(--accent);
     background: var(--accent-soft);
     color: var(--accent);
-    font-weight: 650;
+    font-weight: 700;
   }
-  .inventory-body {
-    overflow: auto;
-    padding: 1rem;
+  .tab-count {
+    font-size: .68rem;
+    opacity: .72;
+  }
+  .close-btn {
+    min-height: 2rem;
+    padding: .24rem .75rem;
+    font-size: .8rem;
+  }
+  .controls-strip {
     display: grid;
-    gap: 1rem;
-    align-content: start;
+    gap: .45rem;
+    padding: .55rem .85rem;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
   }
-  .section-title {
-    margin: 0 0 .45rem;
-    font-size: .82rem;
+  .search-row {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+  }
+  .search-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 2.05rem;
+    padding: .25rem .65rem;
+    font-size: .84rem;
+  }
+  .small-btn {
+    min-height: 2.05rem;
+    padding: .2rem .58rem;
+    font-size: .78rem;
+    flex: none;
+  }
+  .upload-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem;
+    padding: .45rem .55rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-elevated);
+  }
+  .upload-bar input[name='name'] { flex: 1 1 10rem; min-height: 1.95rem; }
+  .upload-bar select { min-height: 1.95rem; }
+  .upload-bar input[type='file'] { flex: 1 1 12rem; font-size: .78rem; }
+  .color-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .32rem;
+  }
+  .color-label {
+    font-size: .75rem;
     color: var(--muted);
     font-weight: 600;
-  }
-  .shape-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(7.4rem, 1fr));
-    gap: .45rem;
-  }
-  .shape-tile {
-    display: flex;
-    align-items: center;
-    gap: .5rem;
-    padding: .5rem .65rem;
-    text-align: start;
-  }
-  .shape-tile[aria-pressed='true'],
-  .color-tile[aria-pressed='true'] {
-    border-color: var(--accent);
-    background: var(--accent-soft);
-    color: var(--text);
-  }
-  .shape-preview {
-    width: 1.3rem;
-    height: 1.3rem;
-    border-radius: .25rem;
-    background: var(--tile);
-    border: 1px solid color-mix(in srgb, var(--text) 20%, transparent);
-    flex: none;
-    position: relative;
-  }
-  .shape-preview[data-shape='laje'] {
-    background: linear-gradient(to bottom, transparent 48%, var(--tile) 48%);
-  }
-  .shape-preview[data-shape='escada'] {
-    background: linear-gradient(to top right, var(--tile) 55%, transparent 56%);
-  }
-  .shape-preview[data-shape='parede'] {
-    background: linear-gradient(to right, transparent 28%, var(--tile) 28%, var(--tile) 72%, transparent 72%);
-  }
-  .shape-preview[data-shape='parede-lateral'] {
-    background: linear-gradient(to right, transparent 55%, var(--tile) 55%);
-  }
-  .shape-preview[data-shape='vazado'] {
-    background: radial-gradient(circle, transparent 36%, var(--tile) 38%);
-  }
-  .color-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-    gap: .4rem;
-  }
-  .color-tile {
-    display: flex;
-    align-items: center;
-    gap: .5rem;
-    padding: .42rem .6rem;
-    font-size: .82rem;
-    text-align: start;
+    margin-inline-end: .15rem;
   }
   .color-dot {
-    width: 1.15rem;
-    height: 1.15rem;
-    border-radius: .25rem;
-    border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
-    flex: none;
+    width: 1.38rem;
+    height: 1.38rem;
+    min-height: 0;
+    padding: 0;
+    border-radius: .32rem;
+    border: 2px solid color-mix(in srgb, var(--text) 18%, transparent);
+    cursor: pointer;
+    transition: transform .08s ease;
   }
-  .color-custom {
-    display: flex;
-    align-items: center;
-    gap: .45rem;
-    padding: .35rem .6rem;
+  .color-dot:hover { transform: scale(1.1); }
+  .color-dot[aria-pressed='true'] {
+    border-color: var(--text);
+    box-shadow: 0 0 0 2px var(--accent);
+    transform: scale(1.1);
+  }
+  .color-free {
+    width: 1.38rem;
+    height: 1.38rem;
+    border-radius: .32rem;
     border: 1px dashed var(--line-strong);
-    border-radius: var(--radius-sm);
-    font-size: .82rem;
-    color: var(--muted);
+    overflow: hidden;
+    display: grid;
+    place-items: center;
     cursor: pointer;
   }
-  .color-custom input[type='color'] {
-    width: 1.35rem;
-    height: 1.35rem;
+  .color-free input[type='color'] {
+    width: 2rem;
+    height: 2rem;
     padding: 0;
     border: 0;
     background: transparent;
     cursor: pointer;
   }
-  .embedded-panel {
-    border: 1px solid var(--line);
+  .inline-error {
+    margin: 0;
+    padding: .35rem .55rem;
+    font-size: .78rem;
+  }
+  .grid-viewport {
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--background);
+  }
+  .grid-canvas-host {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .tile-scroll {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    overflow: auto;
+    padding: .75rem .85rem;
+  }
+  .tile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7.9rem, 1fr));
+    gap: .55rem;
+  }
+  .tile-card {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto 5.8rem auto;
+    padding: .35rem .4rem .45rem;
     border-radius: var(--radius-md);
     background: var(--surface);
+    border: 1px solid var(--line);
+    cursor: pointer;
+    user-select: none;
+    transition: border-color .1s ease, background .1s ease, transform .1s ease;
+  }
+  .tile-card:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-elevated);
+    transform: translateY(-1px);
+  }
+  .tile-card.equipped {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+    background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface));
+  }
+  .tile-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .2rem;
+    position: relative;
+    z-index: 3;
+  }
+  .tile-size {
+    font-size: .64rem;
+    font-weight: 700;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    padding: .05rem .3rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+  }
+  .copy-id-btn {
+    min-height: 0;
+    padding: .08rem .32rem;
+    font-size: .62rem;
+    font-weight: 700;
+    border-radius: .28rem;
+    background: var(--control);
+    color: var(--muted);
+    border: 1px solid var(--line);
+  }
+  .copy-id-btn:hover {
+    color: var(--text);
+    border-color: var(--line-strong);
+  }
+  .tile-3d-slot {
+    width: 100%;
+    height: 100%;
+  }
+  .tile-name {
+    font-size: .74rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    color: var(--text);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 1.75rem;
+  }
+  .empty-grid {
+    margin: 2rem auto;
+    text-align: center;
+    color: var(--muted);
+    font-size: .86rem;
+  }
+  .json-body {
+    grid-row: span 2;
+    overflow: auto;
+    padding: .85rem 1rem;
+    display: grid;
+    gap: .55rem;
+    align-content: start;
+  }
+  .json-note {
+    margin: 0;
+    font-size: .8rem;
+    color: var(--muted);
   }
   .inventory-hotbar {
-    padding: .65rem 1rem .8rem;
+    padding: .55rem .85rem .7rem;
     border-top: 1px solid var(--line);
     background: var(--surface);
     display: grid;
-    gap: .4rem;
+    gap: .35rem;
   }
   .bar-caption {
-    font-size: .75rem;
+    font-size: .73rem;
     color: var(--muted);
   }
   .mini-slots {
@@ -398,9 +817,9 @@
     position: relative;
     display: grid;
     justify-items: center;
-    gap: .2rem;
-    padding: .36rem .2rem .3rem;
-    min-height: 3.1rem;
+    gap: .18rem;
+    padding: .34rem .2rem .28rem;
+    min-height: 3rem;
     background: var(--surface-elevated);
     color: var(--text);
     border: 1px solid var(--line);
@@ -418,8 +837,8 @@
     font-weight: 700;
   }
   .slot-swatch {
-    width: 1.25rem;
-    height: 1.25rem;
+    width: 1.2rem;
+    height: 1.2rem;
     border-radius: .22rem;
     border: 1px solid color-mix(in srgb, var(--text) 20%, transparent);
     display: grid;
@@ -437,7 +856,7 @@
     white-space: nowrap;
     color: var(--muted);
   }
-  @media (max-width: 680px) {
+  @media (max-width: 720px) {
     .mini-slots {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
