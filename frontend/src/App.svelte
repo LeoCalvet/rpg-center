@@ -1,33 +1,42 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { ApiError, errorText, sendJSON, request, sessionHeader } from './api'
-  import Board from './Board.svelte'
   import Board3D from './Board3D.svelte'
+  import Board3DPlayerStage from './Board3DPlayerStage.svelte'
   import Call from './Call.svelte'
   import Dice from './Dice.svelte'
-  import Library from './Library.svelte'
+  import DiceTray from './DiceTray.svelte'
   import Settings from './RPGSettings.svelte'
   import Sheets from './Sheets.svelte'
-  import type { DiceGroup, Point, Role, Roll, RPGSettings, Snapshot, TableView } from './types'
+  import { rollDuration, rollExpression, rollResult } from './roll'
+  import { isMuted, playClick, setMuted, unlockAudio } from './sfx'
+  import type { DiceGroup, Role, Roll, RPGSettings, Snapshot, TableView } from './types'
 
-  let pathname = $state(window.location.pathname)
-  const isDicePage = $derived(pathname === '/dados')
-  const isPrivateDicePage = $derived(pathname === '/dados/privados')
-  const isCallPage = $derived(pathname === '/chamada')
-  const isTablePage = $derived(pathname === '/mesa')
-  const isBoard3DPage = $derived(pathname === '/mesa-3d')
-  const isSheetPage = $derived(pathname === '/ficha')
-  const isSettingsPage = $derived(pathname === '/configuracoes')
+  type Panel = 'dice' | 'sheets' | 'call' | 'settings'
+
+  const themeKey = 'mesa-rpg-tema'
+  const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
+
+  function initialPanelFromPath(path: string): Panel | null {
+    if (path === '/dados' || path === '/dados/privados') return 'dice'
+    if (path === '/chamada') return 'call'
+    if (path === '/ficha') return 'sheets'
+    if (path === '/configuracoes') return 'settings'
+    return null
+  }
+
+  let activePanel = $state<Panel | null>(initialPanelFromPath(window.location.pathname))
+  let diceScope = $state<'public' | 'private'>(window.location.pathname === '/dados/privados' ? 'private' : 'public')
   let rpg = $state.raw<RPGSettings>()
   let faceTable = $state.raw<string[]>([])
   let assimilation = $state(false)
   let preparedDice = $state.raw<DiceGroup[]>([])
+  let preparedNonce = $state(0)
   let ownRoll = $state.raw<Roll>()
-  const accent = $derived(rpg?.colors[rpg.system] ?? 'blue')
-  $effect(() => { document.documentElement.dataset.accent = accent })
+  let liveToastRoll = $state.raw<Roll>()
   let callActive = $state(false)
-  const themeKey = 'mesa-rpg-tema'
-  const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
+  let callCount = $state(0)
+  let muted = $state(isMuted())
 
   let role = $state<Role>()
   let sessionName = $state('')
@@ -52,20 +61,29 @@
   let actionError = $state('')
   let cursor = 0
   let privateCursor = 0
+  let initialized = false
   let sessionMarker = $state<string | null>(null)
   let generation = 0
   let pollEnabled = true
   let pollInFlight: Promise<void> | undefined
+  let liveToastTimer: number | undefined
 
   const isMaster = $derived(role === 'mestre')
-  const showTable = $derived(isTablePage && Boolean(role && snapshot))
-  const showBoard3D = $derived(isBoard3DPage && Boolean(role && snapshot))
+  const activeSystem = $derived(rpg?.system ?? 'generico')
+  const accent = $derived(rpg?.colors[rpg.system] ?? 'blue')
+  const canOpenSheets = $derived(isMaster || activeSystem === 'assimilacao')
+  const boardBlocked = $derived(Boolean(activePanel || menuOpen))
+
+  $effect(() => {
+    document.documentElement.dataset.accent = accent
+    document.documentElement.dataset.system = activeSystem
+  })
 
   onMount(() => {
     try {
       applyTheme(localStorage.getItem(themeKey))
     } catch {
-      // The system theme still applies if the browser blocks storage.
+      // O tema do sistema continua aplicado se o navegador bloquear o storage.
     }
     const followSystem = () => {
       if (!document.documentElement.dataset.theme) applyTheme(null)
@@ -75,6 +93,7 @@
     const timer = window.setInterval(synchronize, 750)
     return () => {
       window.clearInterval(timer)
+      window.clearTimeout(liveToastTimer)
       systemTheme.removeEventListener('change', followSystem)
       pollEnabled = false
       generation++
@@ -97,7 +116,7 @@
     try {
       localStorage.setItem(themeKey, preference)
     } catch {
-      // The theme can still change in this window.
+      // O tema ainda vale nesta janela.
     }
   }
 
@@ -107,23 +126,23 @@
     }
   }
 
-  function resetScreen() {
+  function toggleMute() {
+    muted = !muted
+    setMuted(muted)
+  }
+
+  function resetSession() {
     generation++
+    window.clearTimeout(liveToastTimer)
     snapshot = undefined
     cursor = 0
     privateCursor = 0
+    initialized = false
     publicQueue = []
     privateQueue = []
     publicHistory = []
     privateHistory = []
-    menuOpen = false
-    renameOpen = false
-    syncError = ''
-    actionError = ''
-  }
-
-  function resetSession() {
-    resetScreen()
+    liveToastRoll = undefined
     role = undefined
     sessionName = ''
     table = ''
@@ -134,41 +153,50 @@
     preparedDice = []
     ownRoll = undefined
     callActive = false
+    callCount = 0
+    activePanel = null
+    diceScope = 'public'
+    menuOpen = false
+    renameOpen = false
+    syncError = ''
+    actionError = ''
     accessCode = ''
     loginName = ''
     newName = ''
     connecting = false
   }
 
-  async function showScreen(path: string) {
-    if (pathname === path) return
-    pathname = path
-    resetScreen()
-    connecting = true
-    const activeGeneration = generation
-    await pollInFlight
-    if (activeGeneration === generation) await synchronize()
+  function togglePanel(panel: Panel) {
+    unlockAudio()
+    playClick(false)
+    menuOpen = false
+    if (activePanel === panel) {
+      activePanel = null
+      return
+    }
+    if (panel === 'dice') {
+      liveToastRoll = undefined
+      window.clearTimeout(liveToastTimer)
+      if (!isMaster) diceScope = 'public'
+      if (activeSystem === 'assimilacao' && !preparedDice.length && diceScope === 'public') {
+        assimilation = true
+      }
+    }
+    activePanel = panel
   }
 
-  function navigate(event: MouseEvent) {
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-    event.preventDefault()
-    const link = event.currentTarget as HTMLAnchorElement
-    goTo(link.pathname)
-  }
-
-  function goTo(path: string) {
-    if (path === pathname) return
-    window.history.pushState(null, '', path)
-    window.scrollTo(0, 0)
-    void showScreen(path)
+  function closePanel() {
+    activePanel = null
   }
 
   function prepareTest(dice: DiceGroup[]) {
     if (rpg?.system !== 'assimilacao') return
     preparedDice = dice
+    preparedNonce++
+    diceScope = 'public'
     assimilation = true
-    goTo('/dados')
+    liveToastRoll = undefined
+    activePanel = 'dice'
   }
 
   function chooseDiceMode(special: boolean) {
@@ -177,19 +205,25 @@
     assimilation = special
   }
 
+  function showLiveRollToast(roll: Roll) {
+    liveToastRoll = roll
+    window.clearTimeout(liveToastTimer)
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    liveToastTimer = window.setTimeout(() => {
+      if (liveToastRoll === roll) liveToastRoll = undefined
+    }, (reducedMotion ? 0 : rollDuration) + 4500)
+  }
+
   function synchronize(): Promise<void> {
     if (pollInFlight) return pollInFlight
     if (!pollEnabled) return Promise.resolve()
     const activeGeneration = generation
-    const initial = !snapshot
+    const initial = !initialized
     const query = new URLSearchParams()
-    if (snapshot) {
-      if (isDicePage) query.set('after', String(cursor))
-      query.set('revision', String(snapshot.revision))
-    }
-    if (initial && isDicePage) query.set('after', '0')
-    if (isPrivateDicePage) query.set('privateAfter', String(privateCursor))
-    const path = query.size ? `/mesa?${query}` : '/mesa'
+    query.set('after', String(initial ? 0 : cursor))
+    if (snapshot) query.set('revision', String(snapshot.revision))
+    if (role === 'mestre' || initial) query.set('privateAfter', String(initial ? 0 : privateCursor))
+    const path = `/mesa?${query}`
     pollInFlight = (async () => {
       try {
         const response = await request(path)
@@ -201,17 +235,16 @@
           connecting = true
           return
         }
-        if (view.role !== 'mestre' && (isPrivateDicePage || isSettingsPage ||
-            (isSheetPage && view.rpg.system !== 'assimilacao'))) {
-          const destination = isPrivateDicePage ? '/dados' : '/mesa'
-          window.history.replaceState(null, '', destination)
-          void showScreen(destination)
-          return
-        }
         if (!role) {
           accessCode = ''
           loginName = ''
           actionError = ''
+          if (view.role !== 'mestre') {
+            if (activePanel === 'settings') activePanel = null
+            if (activePanel === 'sheets' && view.rpg.system !== 'assimilacao') activePanel = null
+            diceScope = 'public'
+          }
+          if (view.rpg.system === 'assimilacao') assimilation = true
         }
         sessionMarker = marker
         role = view.role
@@ -221,6 +254,7 @@
           assimilation = false
           preparedDice = []
           ownRoll = undefined
+          if (view.role !== 'mestre' && activePanel === 'sheets') activePanel = null
           if (publicQueue.some(result => result.assimilation)) {
             publicQueue = publicQueue.filter(result => !result.assimilation)
           }
@@ -233,14 +267,32 @@
         if (view.private) privateCursor = view.private.cursor
         const publicRolls = view.events.map(event => event.roll)
         const privateRolls = view.private?.rolls ?? []
-        if (initial && isDicePage) publicHistory = publicRolls.reverse()
-        else if (publicRolls.length) {
-          const visibleRolls = view.rpg.system === 'assimilacao'
-            ? publicRolls : publicRolls.filter(result => !result.assimilation)
-          publicQueue = [...publicQueue, ...visibleRolls]
+
+        if (initial) {
+          initialized = true
+          publicHistory = publicRolls.reverse()
+          privateHistory = privateRolls.reverse()
+        } else {
+          if (publicRolls.length) {
+            const visibleRolls = view.rpg.system === 'assimilacao'
+              ? publicRolls : publicRolls.filter(result => !result.assimilation)
+            if (visibleRolls.length) {
+              if (activePanel === 'dice' && diceScope === 'public') {
+                publicQueue = [...publicQueue, ...visibleRolls]
+              } else {
+                publicHistory = [...[...visibleRolls].reverse(), ...publicHistory]
+                showLiveRollToast(visibleRolls[visibleRolls.length - 1])
+              }
+            }
+          }
+          if (privateRolls.length) {
+            if (activePanel === 'dice' && diceScope === 'private') {
+              privateQueue = [...privateQueue, ...privateRolls]
+            } else {
+              privateHistory = [...[...privateRolls].reverse(), ...privateHistory]
+            }
+          }
         }
-        if (initial && isPrivateDicePage) privateHistory = privateRolls.reverse()
-        else if (privateRolls.length) privateQueue = [...privateQueue, ...privateRolls]
         syncError = ''
         connecting = false
       } catch (error) {
@@ -265,6 +317,7 @@
   async function login(event: SubmitEvent) {
     event.preventDefault()
     if (busy) return
+    unlockAudio()
     busy = true
     actionError = ''
     try {
@@ -338,7 +391,6 @@
   function changeBoard(action: () => Promise<Response | void>): Promise<boolean> {
     return perform(async () => {
       await action()
-      // If a read overlapped the write, wait for it and read the committed state.
       await pollInFlight
       await synchronize()
     })
@@ -371,21 +423,17 @@
     privateHistory = [result, ...privateHistory]
     privateQueue = privateQueue.slice(1)
   }
-
-  function move(id: string, point: Point) {
-    return changeBoard(async () => {
-      try {
-        return await sessionJSON(`/tokens/${id}/mover`, point)
-      } catch (error) {
-        if (role !== 'jogador' || !(error instanceof ApiError) || error.status !== 403) throw error
-      }
-    })
-  }
 </script>
 
-<svelte:window onstorage={syncTheme} onpopstate={() => showScreen(window.location.pathname)} onkeydown={(event) => {
-  if (menuOpen && event.key === 'Escape') closeMenu(event)
-}} />
+<svelte:window
+  onstorage={syncTheme}
+  onkeydown={(event) => {
+    if (event.key !== 'Escape') return
+    if (menuOpen) closeMenu(event)
+    else if (activePanel) closePanel()
+    else if (liveToastRoll) liveToastRoll = undefined
+  }}
+/>
 
 {#snippet themeControl()}
   <label class="theme-choice">
@@ -397,215 +445,601 @@
   </label>
 {/snippet}
 
-<div class:desktop-table={showTable || showBoard3D}>
-<header class="topbar" class:master={isMaster}>
-  <div class="brand">
-    <h1>{table ? table.toUpperCase() : 'Mesa de RPG'}</h1>
-  </div>
-  {#if role}
-    <nav aria-label="Telas da mesa" class="screen-nav">
-      <a href="/mesa" aria-current={pathname === '/mesa' ? 'page' : undefined} onclick={navigate}>Mesa</a>
-      <a href="/mesa-3d" aria-current={isBoard3DPage ? 'page' : undefined} onclick={navigate}>Mesa 3D</a>
-      <a href="/dados" aria-current={isDicePage ? 'page' : undefined} onclick={navigate}>Dados</a>
-      <a href="/chamada" aria-current={isCallPage ? 'page' : undefined} onclick={navigate}>Chamada</a>
-      {#if isMaster || rpg?.system === 'assimilacao'}
-        <a href="/ficha" aria-current={isSheetPage ? 'page' : undefined} onclick={navigate}>Ficha</a>
-      {/if}
+{#if role && snapshot}
+  <div class="vtt-shell">
+    <!-- Palco 3D persistente em tela cheia -->
+    <div class="stage-layer">
       {#if isMaster}
-        <a href="/dados/privados" aria-current={isPrivateDicePage ? 'page' : undefined} onclick={navigate}>Dados privados</a>
-        <a href="/configuracoes" aria-current={isSettingsPage ? 'page' : undefined} onclick={navigate}>Configurações</a>
-      {/if}
-    </nav>
-    <details class="session-menu" bind:open={menuOpen}>
-      <summary bind:this={menuSummary}>{sessionName}</summary>
-      <div class="menu-options">
-        {#if !isMaster}
-          <button type="button" class="secondary" onclick={showNameForm}>Alterar nome</button>
-          {#if renameOpen}
-            <form class="rename-form" onsubmit={rename}>
-              <label for="new-name">Novo nome</label>
-              <input id="new-name" bind:this={renameInput} bind:value={newName} required />
-              <button disabled={busy}>Salvar nome</button>
-            </form>
-          {/if}
-        {/if}
-        {@render themeControl()}
-        <button type="button" class="secondary" onclick={logout} disabled={busy}>Sair</button>
-      </div>
-    </details>
-  {:else}
-    {@render themeControl()}
-  {/if}
-</header>
-
-<main class:table-workspace={showTable} class:board3d-workspace={showBoard3D}>
-  {#if syncError || actionError}
-    <div class="notices">
-      {#if syncError}<p class="banner" role="status">{syncError} Tentando reconectar…</p>{/if}
-      {#if actionError}<p class="banner" role="alert">{actionError}</p>{/if}
-    </div>
-  {/if}
-
-  {#if role}
-    {#if callActive && !isCallPage && !showTable}
-      <p class="call-active">Chamada ativa</p>
-    {/if}
-    <Call visible={isCallPage} inTable={showTable} name={sessionName} {isMaster} bind:active={callActive} />
-  {/if}
-
-  {#if snapshot && role && !isCallPage}
-    {#if isSettingsPage && isMaster && rpg}
-      <Settings settings={rpg} marker={sessionMarker} onsaved={async () => {
-        await pollInFlight
-        await synchronize()
-      }} />
-    {:else if isSheetPage && rpg}
-      {#key rpg.system}
-        <Sheets settings={rpg} {isMaster} marker={sessionMarker} onprepare={prepareTest} />
-      {/key}
-    {:else if isPrivateDicePage}
-      <Dice title="Dados privados" pending={privateQueue} history={privateHistory} {maxDice} {theme}
-        {accent} onroll={(dice) => roll(dice, true)} oncomplete={completePrivateRoll} />
-    {:else if isDicePage}
-      {#if rpg?.system === 'assimilacao'}
-        <div class="dice-modes" role="group" aria-label="Modo de rolagem">
-          <button type="button" class="secondary" aria-pressed={!assimilation} onclick={() => chooseDiceMode(false)}>Numérico</button>
-          <button type="button" class="secondary" aria-pressed={assimilation} onclick={() => chooseDiceMode(true)}>Assimilação</button>
-        </div>
-      {/if}
-      {#key assimilation}
-        <Dice title={assimilation ? 'Dados de Assimilação' : 'Dados'} pending={publicQueue}
-          history={publicHistory.filter(result => Boolean(result.assimilation) === assimilation)} {maxDice} {theme}
-          {accent} {assimilation} {faceTable} initialDice={assimilation ? preparedDice : []} {ownRoll}
-          onroll={assimilation ? rollAssimilation : (dice) => roll(dice, false)} oncomplete={completePublicRoll} />
-       {/key}
-    {:else if isBoard3DPage}
-      {#if isMaster}
-        <Board3D {menuOpen} marker={sessionMarker} />
+        <Board3D blocked={boardBlocked} marker={sessionMarker} {theme} {accent} system={activeSystem} />
       {:else}
-        <section class="panel" aria-labelledby="board3d-empty">
-          <h2 id="board3d-empty">Mesa 3D</h2>
-          <p>Nenhum cenário 3D disponível para jogadores nesta etapa.</p>
-        </section>
+        <Board3DPlayerStage blocked={boardBlocked} {theme} {accent} system={activeSystem} />
       {/if}
-    {:else}
-      <div class="table-area">
-        <Board board={snapshot.board} margin={snapshot.boardMargin} marker={sessionMarker ?? ''} name={sessionName} {isMaster} onmove={move} />
-        {#if isMaster && snapshot.library && snapshot.tokenSizeOptions}
-          <details class="master-tools">
-            <summary>Ferramentas do mestre</summary>
-            <Library library={snapshot.library} tokens={snapshot.board.tokens} tokenSizeOptions={snapshot.tokenSizeOptions}
-              movementBlocked={Boolean(snapshot.board.playerMovementBlocked)}
-              onmovement={(blocked) => changeBoard(() => sessionJSON('/tabuleiro/movimento', { blocked }))}
-              onsetbackground={(image) => changeBoard(() => request('/fundo', { method: 'POST', body: image }, sessionMarker))}
-              oncreatefolder={(name) => changeBoard(() => sessionJSON('/pastas', { name }))}
-              onrenamefolder={(id, name) => changeBoard(() => sessionJSON(`/pastas/${id}`, { name }, 'PATCH'))}
-              onremovefolder={(id) => changeBoard(() => request(`/pastas/${id}`, { method: 'DELETE' }, sessionMarker))}
-              oncreatetoken={(body) => changeBoard(() => request('/tokens', { method: 'POST', body }, sessionMarker))}
-              onfolder={(id, folderId) => changeBoard(() => sessionJSON(`/tokens/${id}/pasta`, { folderId }))}
-              onplace={(id) => changeBoard(() => sessionJSON(`/tokens/${id}/colocar`, { x: 50, y: 50 }))}
-              onlock={(id, locked) => changeBoard(() => sessionJSON(`/tokens/${id}/trava`, { locked }))}
-              onresize={(id, sizePercent) => changeBoard(() => sessionJSON(`/tokens/${id}/tamanho`, { sizePercent }))}
-              onremove={(id) => changeBoard(() => request(`/tokens/${id}/tabuleiro`, { method: 'DELETE' }, sessionMarker))} />
-          </details>
+    </div>
+
+    <!-- Barra flutuante superior -->
+    <header class="hud-top">
+      <div class="brand-cluster">
+        <h1>{table.toUpperCase()}</h1>
+        <span class="badge system-badge">{activeSystem === 'assimilacao' ? 'Assimilação' : 'Genérico'}</span>
+        {#if isMaster}<span class="badge master-badge">Mestre</span>{/if}
+      </div>
+
+      <nav class="hud-actions" aria-label="Ferramentas da mesa">
+        <button
+          type="button"
+          class="secondary hud-btn"
+          aria-pressed={activePanel === 'dice'}
+          onclick={() => togglePanel('dice')}
+        >
+          Dados
+          {#if publicQueue.length || liveToastRoll}<span class="dot" aria-hidden="true"></span>{/if}
+        </button>
+        {#if canOpenSheets}
+          <button
+            type="button"
+            class="secondary hud-btn"
+            aria-pressed={activePanel === 'sheets'}
+            onclick={() => togglePanel('sheets')}
+          >
+            {isMaster ? 'Fichas' : 'Ficha'}
+          </button>
         {/if}
+        <button
+          type="button"
+          class="secondary hud-btn"
+          aria-pressed={activePanel === 'call'}
+          onclick={() => togglePanel('call')}
+        >
+          Chamada
+          {#if callActive}<span class="dot live" aria-hidden="true"></span><small>({callCount})</small>{/if}
+        </button>
+        {#if isMaster}
+          <button
+            type="button"
+            class="secondary hud-btn"
+            aria-pressed={activePanel === 'settings'}
+            onclick={() => togglePanel('settings')}
+          >
+            Configurações
+          </button>
+        {/if}
+      </nav>
+
+      <div class="hud-right">
+        <button
+          type="button"
+          class="secondary icon-btn"
+          aria-pressed={!muted}
+          title={muted ? 'Ativar sons dos dados' : 'Silenciar sons dos dados'}
+          onclick={toggleMute}
+        >
+          {muted ? 'Mudo' : 'Som'}
+        </button>
+        <details class="session-menu" bind:open={menuOpen}>
+          <summary bind:this={menuSummary}>{sessionName}</summary>
+          <div class="menu-options">
+            {#if !isMaster}
+              <button type="button" class="secondary" onclick={showNameForm}>Alterar nome</button>
+              {#if renameOpen}
+                <form class="rename-form" onsubmit={rename}>
+                  <label for="new-name">Novo nome</label>
+                  <input id="new-name" bind:this={renameInput} bind:value={newName} required />
+                  <button disabled={busy}>Salvar nome</button>
+                </form>
+              {/if}
+            {/if}
+            {@render themeControl()}
+            <button type="button" class="secondary" onclick={logout} disabled={busy}>Sair</button>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <!-- Avisos flutuantes -->
+    {#if syncError || actionError}
+      <div class="hud-notices">
+        {#if syncError}<p class="banner" role="status">{syncError} Tentando reconectar…</p>{/if}
+        {#if actionError}<p class="banner" role="alert">{actionError}</p>{/if}
       </div>
     {/if}
-  {:else if connecting && !(role && isCallPage)}
-    <p class="panel login" role="status">Conectando à mesa…</p>
-  {:else if !role}
-    <form class="panel login" method="post" onsubmit={login}>
-      <h2>Entre na mesa</h2>
-      <p>Use seu código de acesso. Se for jogador, informe também o nome que deve aparecer nas rolagens.</p>
-      <label for="access-code">Código de acesso</label>
-      <input id="access-code" type="password" bind:value={accessCode} autocomplete="off" required />
-      <label for="login-name">Seu nome (jogadores)</label>
-      <input id="login-name" bind:value={loginName} autocomplete="nickname" />
-      <button disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
-    </form>
-  {/if}
-</main>
-</div>
+
+    <!-- Rolagem ao vivo flutuante quando o painel de dados está fechado -->
+    {#if liveToastRoll && activePanel !== 'dice'}
+      <aside class="live-roll-card" aria-label="Última rolagem da mesa">
+        <div class="live-roll-head">
+          <span><strong>{liveToastRoll.author}</strong> rolou {rollExpression(liveToastRoll)}</span>
+          <div class="live-roll-actions">
+            <button type="button" class="secondary mini" onclick={() => togglePanel('dice')}>Abrir</button>
+            <button type="button" class="ghost mini" aria-label="Fechar aviso de rolagem" onclick={() => { liveToastRoll = undefined }}>×</button>
+          </div>
+        </div>
+        <div class="live-roll-tray">
+          <DiceTray
+            roll={liveToastRoll}
+            {theme}
+            {accent}
+            system={activeSystem}
+            assimilation={Boolean(liveToastRoll.assimilation)}
+            {faceTable}
+          />
+        </div>
+        <p class="live-roll-foot">{rollResult(liveToastRoll)}</p>
+      </aside>
+    {/if}
+
+    <!-- Chamada persistente (WebRTC nunca cai ao fechar ou abrir painéis) -->
+    <div class="overlay-host" class:open={activePanel === 'call'}>
+      {#if activePanel === 'call'}
+        <button type="button" class="backdrop" aria-label="Fechar chamada" onclick={closePanel}></button>
+      {/if}
+      <div class="overlay-card wide" class:hidden-panel={activePanel !== 'call'}>
+        {#if activePanel === 'call'}
+          <div class="overlay-top">
+            <h2>Chamada da mesa</h2>
+            <button type="button" class="secondary close-btn" aria-label="Fechar chamada" onclick={closePanel}>×</button>
+          </div>
+        {/if}
+        <Call
+          visible={activePanel === 'call'}
+          inTable={true}
+          name={sessionName}
+          {isMaster}
+          bind:active={callActive}
+          bind:participantCount={callCount}
+          onopen={() => togglePanel('call')}
+        />
+      </div>
+    </div>
+
+    <!-- Sobreposição de Dados 3D -->
+    {#if activePanel === 'dice'}
+      <div class="overlay-host open">
+        <button type="button" class="backdrop" aria-label="Fechar dados" onclick={closePanel}></button>
+        <section class="overlay-card dice-card" aria-label="Dados 3D">
+          <div class="overlay-top">
+            <div class="segmented" role="group" aria-label="Visibilidade e modo dos dados">
+              {#if isMaster}
+                <button
+                  type="button"
+                  class="secondary"
+                  aria-pressed={diceScope === 'public'}
+                  onclick={() => { diceScope = 'public' }}
+                >Públicos</button>
+                <button
+                  type="button"
+                  class="secondary"
+                  aria-pressed={diceScope === 'private'}
+                  onclick={() => { diceScope = 'private' }}
+                >Privados</button>
+              {/if}
+              {#if diceScope === 'public' && activeSystem === 'assimilacao'}
+                <button
+                  type="button"
+                  class="secondary"
+                  aria-pressed={assimilation}
+                  onclick={() => chooseDiceMode(true)}
+                >Assimilação</button>
+                <button
+                  type="button"
+                  class="secondary"
+                  aria-pressed={!assimilation}
+                  onclick={() => chooseDiceMode(false)}
+                >Numérico</button>
+              {/if}
+            </div>
+            <button type="button" class="secondary close-btn" aria-label="Fechar dados" onclick={closePanel}>×</button>
+          </div>
+          {#if diceScope === 'private' && isMaster}
+            <Dice
+              title="Dados privados do mestre"
+              pending={privateQueue}
+              history={privateHistory}
+              {maxDice}
+              {theme}
+              {accent}
+              system={activeSystem}
+              onroll={(dice) => roll(dice, true)}
+              oncomplete={completePrivateRoll}
+            />
+          {:else}
+            {#key `${assimilation}-${preparedNonce}`}
+              <Dice
+                title={assimilation ? 'Dados de Assimilação' : 'Dados públicos'}
+                pending={publicQueue}
+                history={publicHistory.filter(result => Boolean(result.assimilation) === assimilation)}
+                {maxDice}
+                {theme}
+                {accent}
+                system={activeSystem}
+                {assimilation}
+                {faceTable}
+                initialDice={assimilation ? preparedDice : []}
+                {ownRoll}
+                onroll={assimilation ? rollAssimilation : (dice) => roll(dice, false)}
+                oncomplete={completePublicRoll}
+              />
+            {/key}
+          {/if}
+        </section>
+      </div>
+    {/if}
+
+    <!-- Gaveta lateral de Fichas -->
+    {#if activePanel === 'sheets' && rpg && canOpenSheets}
+      <div class="drawer-host">
+        <button type="button" class="backdrop" aria-label="Fechar fichas" onclick={closePanel}></button>
+        <section class="drawer-sheet" aria-label={isMaster ? 'Fichas da mesa' : 'Minha ficha'}>
+          <div class="overlay-top sticky-top">
+            <h2>{isMaster ? 'Fichas da mesa' : 'Minha ficha'}</h2>
+            <button type="button" class="secondary close-btn" aria-label="Fechar fichas" onclick={closePanel}>×</button>
+          </div>
+          <div class="drawer-body">
+            {#key rpg.system}
+              <Sheets settings={rpg} {isMaster} marker={sessionMarker} onprepare={prepareTest} />
+            {/key}
+          </div>
+        </section>
+      </div>
+    {/if}
+
+    <!-- Painel de Configurações do mestre -->
+    {#if activePanel === 'settings' && isMaster && rpg}
+      <div class="overlay-host open">
+        <button type="button" class="backdrop" aria-label="Fechar configurações" onclick={closePanel}></button>
+        <section class="overlay-card settings-card" aria-label="Configurações da mesa">
+          <div class="overlay-top">
+            <h2>Configurações da mesa</h2>
+            <button type="button" class="secondary close-btn" aria-label="Fechar configurações" onclick={closePanel}>×</button>
+          </div>
+          <Settings settings={rpg} marker={sessionMarker} onsaved={async () => {
+            await pollInFlight
+            await synchronize()
+          }} />
+        </section>
+      </div>
+    {/if}
+  </div>
+{:else}
+  <div class="login-shell">
+    <header class="login-top">
+      <span class="login-brand">RPG Center</span>
+      {@render themeControl()}
+    </header>
+    <main class="login-center">
+      {#if connecting}
+        <p class="panel login-card" role="status">Conectando à mesa…</p>
+      {:else}
+        <form class="panel login-card" method="post" onsubmit={login}>
+          <div class="login-head">
+            <h1>Entrar na mesa 3D</h1>
+            <p class="muted">Informe seu código privado. Jogadores também escolhem o nome de exibição.</p>
+          </div>
+          {#if actionError}<p class="banner" role="alert">{actionError}</p>{/if}
+          <label>
+            Código de acesso
+            <input type="password" bind:value={accessCode} autocomplete="off" required />
+          </label>
+          <label>
+            Seu nome (jogadores)
+            <input bind:value={loginName} autocomplete="nickname" placeholder="Opcional para mestre" />
+          </label>
+          <button disabled={busy}>{busy ? 'Entrando…' : 'Entrar na mesa'}</button>
+        </form>
+      {/if}
+    </main>
+  </div>
+{/if}
 
 <style>
-  .dice-modes { display: flex; gap: .4rem; margin-block-end: .65rem; }
-  .dice-modes button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-  .call-active { margin-block-end: .75rem; }
-  .desktop-table { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
-  .table-workspace {
-    position: relative; width: 100%; max-width: none; min-height: 0; margin: 0; padding: 0;
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr);
+  .vtt-shell {
+    position: relative;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--board3d-background);
   }
-  .board3d-workspace {
-    width: 100%; max-width: none; min-height: 0; margin: 0;
-    display: flex; flex-direction: column;
+  .stage-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
   }
-  .table-area { position: relative; min-height: 0; min-width: 0; grid-area: 1 / 1; }
-  .table-workspace .notices { position: absolute; z-index: 2; bottom: .3rem; left: 50%; transform: translateX(-50%); }
-  .master-tools {
-    position: absolute; inset: 1rem auto auto 1rem; z-index: 1;
-    width: max-content; max-height: calc(100% - 5.5rem); overflow: auto;
-    border: 1px solid var(--line); border-radius: .65rem; background: var(--surface);
-    box-shadow: 0 2px 7px var(--shadow);
+
+  /* Barra superior flutuante */
+  .hud-top {
+    position: fixed;
+    inset: .65rem .85rem auto .85rem;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .5rem .75rem;
+    padding: .42rem .65rem;
+    background: var(--hud-bg);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--hud-border);
+    border-radius: .8rem;
+    box-shadow: var(--shadow-lifted);
   }
-  .master-tools[open] { width: min(22rem, 42vw); }
-  .master-tools > summary {
-    position: sticky; top: 0; z-index: 1; cursor: pointer; padding: .65rem .8rem;
-    font-weight: 650; background: var(--surface);
+  .brand-cluster, .hud-actions, .hud-right {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    min-width: 0;
   }
-  .master-tools[open] > summary { border-bottom: 1px solid var(--line); }
-  .desktop-table .topbar { position: relative; z-index: 3; }
-  .topbar { flex-wrap: wrap; }
-  .topbar.master {
+  .brand-cluster h1 {
+    font-size: .96rem;
+    letter-spacing: .04em;
+    white-space: nowrap;
+  }
+  .badge {
+    font-size: .72rem;
+    font-weight: 700;
+    padding: .14rem .48rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--control);
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .master-badge {
     background: var(--accent);
     color: var(--on-accent);
+    border-color: transparent;
   }
-  .brand h1 { overflow-wrap: anywhere; }
-  .screen-nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .25rem;
-    margin-inline-end: auto;
-    padding-inline-start: .65rem;
-    border-inline-start: 1px solid var(--muted);
+  .hud-btn {
+    min-height: 2rem;
+    padding: .24rem .7rem;
+    font-size: .84rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
   }
-  .screen-nav a { padding: .45rem .65rem; border-radius: .45rem; }
-  .screen-nav a[aria-current] { background: var(--control); color: var(--text); font-weight: 650; }
-  .screen-nav a:hover, .session-menu summary:hover { background: var(--control-hover); }
-  .topbar.master .screen-nav a { color: inherit; }
-  .topbar.master .screen-nav, .topbar.master .session-menu summary { border-color: currentColor; }
-  .topbar.master .session-menu summary { background: var(--accent); }
-  .topbar.master .screen-nav a[aria-current],
-  .topbar.master .screen-nav a:hover,
-  .topbar.master .session-menu summary:hover { background: var(--accent-hover); }
-  .topbar.master .screen-nav a:focus-visible,
-  .topbar.master .session-menu summary:focus-visible { outline-color: currentColor; }
-  .session-menu { position: relative; min-width: 0; margin-inline-start: auto; }
+  .hud-btn[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+    border-color: var(--accent);
+  }
+  .icon-btn {
+    min-height: 2rem;
+    padding: .24rem .6rem;
+    font-size: .8rem;
+    border-radius: 999px;
+  }
+  .dot {
+    width: .48rem;
+    height: .48rem;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .dot.live { background: var(--success); }
+  .hud-btn[aria-pressed="true"] .dot { background: var(--on-accent); }
+
+  .session-menu { position: relative; }
   .session-menu summary {
     cursor: pointer;
-    max-width: min(45vw, 18rem);
-    overflow-wrap: anywhere;
+    list-style: none;
+    max-width: min(36vw, 13rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: .84rem;
     font-weight: 650;
-    padding: .45rem .65rem;
-    border: 1px solid var(--muted);
-    border-radius: .45rem;
+    padding: .3rem .7rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
     background: var(--control);
   }
+  .session-menu summary::-webkit-details-marker { display: none; }
+  .session-menu summary:hover { background: var(--control-hover); }
   .menu-options {
     position: absolute;
-    z-index: 2;
+    z-index: 10;
     inset-inline-end: 0;
-    top: calc(100% + .4rem);
-    width: min(16rem, 88vw);
-    padding: .65rem;
+    top: calc(100% + .45rem);
+    width: min(16rem, 86vw);
+    padding: .7rem;
     display: grid;
-    gap: .45rem;
+    gap: .5rem;
     color: var(--text);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: .45rem;
-    box-shadow: 0 2px 7px var(--shadow);
+    background: var(--surface-elevated);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lifted);
   }
-  .rename-form { display: grid; gap: .35rem; }
-  .theme-choice { display: grid; gap: .25rem; }
+  .rename-form, .theme-choice { display: grid; gap: .3rem; }
+
+  .hud-notices {
+    position: fixed;
+    inset: 4.4rem auto auto 50%;
+    transform: translateX(-50%);
+    z-index: 8;
+    display: grid;
+    gap: .4rem;
+    width: min(28rem, calc(100vw - 1.7rem));
+  }
+
+  /* Rolagem ao vivo flutuante */
+  .live-roll-card {
+    position: fixed;
+    inset: auto .85rem 5.4rem auto;
+    z-index: 7;
+    width: min(22.5rem, calc(100vw - 1.7rem));
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lifted);
+    overflow: hidden;
+    animation: panel-enter .22s ease-out both;
+  }
+  .live-roll-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .45rem .65rem;
+    background: var(--surface-recess);
+    border-bottom: 1px solid var(--line);
+    font-size: .82rem;
+  }
+  .live-roll-actions { display: flex; align-items: center; gap: .25rem; }
+  .mini { min-height: 1.65rem; padding: .12rem .45rem; font-size: .76rem; }
+  .live-roll-tray { position: relative; height: 10.5rem; background: var(--dice-tray-outer); }
+  .live-roll-foot {
+    padding: .45rem .65rem;
+    font-size: .8rem;
+    font-weight: 600;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+    overflow-wrap: anywhere;
+  }
+
+  /* Overlays e gavetas sobre a mesa 3D */
+  .overlay-host, .drawer-host {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .overlay-host.open, .drawer-host {
+    display: grid;
+    pointer-events: auto;
+  }
+  .overlay-host.open {
+    place-items: center;
+    padding: 4.5rem .85rem 1rem;
+  }
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: rgba(10, 12, 11, 0.36);
+    backdrop-filter: blur(2px);
+    cursor: default;
+  }
+  .backdrop:hover { background: rgba(10, 12, 11, 0.36); }
+  .overlay-card {
+    position: relative;
+    z-index: 1;
+    width: min(36rem, calc(100vw - 1.7rem));
+    max-height: calc(100dvh - 5.5rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    display: grid;
+    gap: .65rem;
+    padding: .8rem;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lifted);
+    animation: panel-enter .2s ease-out both;
+  }
+  .overlay-card.dice-card { width: min(38rem, calc(100vw - 1.7rem)); }
+  .overlay-card.wide { width: min(58rem, calc(100vw - 1.7rem)); }
+  .overlay-card.settings-card { width: min(34rem, calc(100vw - 1.7rem)); }
+  .overlay-card.hidden-panel {
+    position: static;
+    width: auto;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    animation: none;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .overlay-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+  }
+  .segmented { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .segmented button { min-height: 1.9rem; padding: .2rem .65rem; font-size: .82rem; border-radius: 999px; }
+  .segmented button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .close-btn {
+    width: 2rem;
+    min-height: 2rem;
+    padding: 0;
+    font-size: 1.2rem;
+    line-height: 1;
+    border-radius: 999px;
+    flex: none;
+  }
+
+  .drawer-host {
+    justify-items: end;
+    padding: 4.35rem .85rem .85rem;
+  }
+  .drawer-sheet {
+    position: relative;
+    z-index: 1;
+    width: min(46rem, calc(100vw - 1.7rem));
+    height: calc(100dvh - 5.2rem);
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lifted);
+    overflow: hidden;
+    animation: drawer-enter-right .22s ease-out both;
+  }
+  .sticky-top {
+    padding: .75rem 1rem;
+    background: var(--surface-recess);
+    border-bottom: 1px solid var(--line);
+  }
+  .drawer-body {
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: .9rem;
+  }
+  .drawer-body :global(.panel) {
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    background: transparent;
+  }
+
+  /* Login */
+  .login-shell {
+    min-height: 100dvh;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    background:
+      radial-gradient(ellipse 60% 45% at 15% 10%, var(--accent-soft), transparent 65%),
+      radial-gradient(ellipse 50% 40% at 85% 90%, var(--accent-soft), transparent 65%),
+      var(--background);
+  }
+  .login-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: .85rem clamp(1rem, 3vw, 2rem);
+  }
+  .login-brand { font-weight: 700; letter-spacing: .04em; text-transform: uppercase; font-size: .92rem; }
+  .login-top .theme-choice { display: flex; align-items: center; gap: .45rem; }
+  .login-top select { width: auto; }
+  .login-center {
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+  }
+  .login-card {
+    width: min(26rem, 100%);
+    padding: 1.5rem;
+    display: grid;
+    gap: .85rem;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lifted);
+  }
+  .login-head { display: grid; gap: .3rem; }
+  .login-head h1 { font-size: 1.3rem; }
+  .login-card label { display: grid; gap: .3rem; }
 </style>

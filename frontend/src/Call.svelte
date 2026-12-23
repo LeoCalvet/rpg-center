@@ -16,12 +16,22 @@
     | { type: 'moderate'; device: Device }
     | { type: 'error'; text: string }
 
-  let { visible, inTable, name, isMaster, active = $bindable(false) }: {
+  let {
+    visible,
+    inTable,
+    name,
+    isMaster,
+    active = $bindable(false),
+    participantCount = $bindable(0),
+    onopen,
+  }: {
     visible: boolean
     inTable: boolean
     name: string
     isMaster: boolean
     active?: boolean
+    participantCount?: number
+    onopen?: () => void
   } = $props()
 
   let socket: WebSocket | undefined
@@ -44,6 +54,10 @@
   let error = $state('')
   let audioBlocked = $state(false)
   let remoteAudio: HTMLDivElement
+
+  $effect(() => {
+    participantCount = active ? participants.length + 1 : 0
+  })
 
   onMount(() => {
     const timer = window.setInterval(updateSpeaking, 120)
@@ -319,14 +333,17 @@
   {/if}
 </section>
 
-{#if inTable && active}
+{#if inTable && active && !visible}
   <aside class="call-side" aria-label="Vídeos da chamada">
-    <div class="section-title">
-      <h2>Chamada</h2>
-      <span class="muted">{participants.length + 1} na chamada</span>
+    <div class="call-side-header">
+      <span class="live-dot" aria-hidden="true"></span>
+      <strong>Chamada ({participants.length + 1})</strong>
+      {#if onopen}
+        <button type="button" class="secondary expand-call" onclick={onopen}>Chat</button>
+      {/if}
     </div>
     {#if audioBlocked}
-      <button type="button" class="secondary" onclick={enableAudio}>Ativar áudio da chamada</button>
+      <button type="button" class="secondary" onclick={enableAudio}>Ativar áudio</button>
     {/if}
     {#if error}<p class="banner" role="alert">{error}</p>{/if}
     {@render participantList(true)}
@@ -393,10 +410,42 @@
 
 <style>
   .call-side {
-    grid-area: 1 / 2; width: min(18rem, 30vw); overflow: auto; padding: .8rem;
-    background: var(--surface); border-inline-start: 1px solid var(--line);
+    position: fixed;
+    inset: 4.35rem .85rem auto auto;
+    z-index: 4;
+    width: min(14.5rem, 34vw);
+    max-height: calc(100dvh - 10rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
+    padding: .6rem;
+    display: grid;
+    gap: .5rem;
+    background: var(--hud-bg);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--hud-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lifted);
   }
-  .call-side > button { margin-bottom: .65rem; }
+  .call-side-header {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    font-size: .82rem;
+  }
+  .live-dot {
+    width: .5rem;
+    height: .5rem;
+    border-radius: 50%;
+    background: var(--success);
+    flex: none;
+  }
+  .expand-call {
+    margin-inline-start: auto;
+    min-height: 1.65rem;
+    padding: .15rem .5rem;
+    font-size: .76rem;
+  }
   .participants.compact { grid-template-columns: minmax(0, 1fr); }
   button.self {
     display: block; width: 100%; text-align: start; padding: 0; border: 0; border-radius: 0;

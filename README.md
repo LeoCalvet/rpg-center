@@ -2,42 +2,30 @@
 
 Uma plataforma para jogar RPG de mesa com amigos, hospedada no meu laptop ou no meu PC (Ryzen 7600 e Radeon 7600). A mesma instância pode hospedar várias mesas, cada uma com seu tabuleiro, sua biblioteca e suas rolagens.
 
-## Tabuleiro
+## Mesa 3D em tela única
 
-No desktop, a Mesa ocupa a janela abaixo da barra superior. O mapa tem uma margem jogável para colocar tokens fora da imagem, dentro dos limites do tabuleiro.
+Toda a interface da mesa roda em uma única tela centrada na **Mesa 3D**, sem troca de URL ao abrir dados, fichas, chamada ou configurações.
 
-- Abra **Ferramentas do mestre**, à esquerda, para trocar o mapa, criar tokens e organizar a biblioteca. Os tokens entram no centro do mapa e podem ser movidos para a margem. A criação de tokens não tem um limite fixo de quantidade.
-- Na biblioteca, o mestre pode renomear as pastas que criou e excluir as que estiverem vazias. Para excluir uma pasta ocupada, mova os tokens pelo seletor de pasta. A pasta **Geral** é fixa.
-- Os jogadores podem arrastar os tokens desbloqueados quando o movimento está permitido. A posição é enviada ao soltar e aparece para os demais em seguida. Com o teclado, selecione um token e use as setas.
-- O mestre pode bloquear um token na biblioteca ou todos de uma vez em **Permissões dos jogadores**. O bloqueio não muda a aparência dos tokens para os jogadores, e o mestre ainda pode movê-los.
-- O mestre muda o **Tamanho** de cada token colocado, inclusive se estiver bloqueado. Todos veem a mudança. Ao retirar e recolocar, o tamanho volta a 100%.
-- Arraste o fundo, use a roda do mouse ou deslize com dois dedos no trackpad para navegar. `Shift` + roda desloca na horizontal; a pinça ou `Ctrl` (ou `⌘`) + roda ajustam o zoom no cursor. Use **−** e **+** no canto inferior esquerdo ou clique na porcentagem para centralizar e voltar a 100%.
-- Ative **Laser** e arraste para desenhar um traço temporário. Quem está com a Mesa aberta vê o traço e o nome de quem desenhou. A cor sorteada aparece no botão **Laser** e permanece a mesma ao trocar de tema. Ao soltar o botão do mouse, o traço leva 2 segundos para desaparecer.
-- O fundo e os tokens aceitam PNG, JPEG e GIF de até 10 MiB, 8192 pixels por lado e 24 megapixels.
-
-## Mesa 3D
-
-- Em **Mesa 3D** (`/mesa-3d`), o mestre pode editar um cenário por mesa. As alterações confirmadas são salvas automaticamente e aparecem ao voltar à aba, recarregar a página ou reiniciar o servidor. Nesta etapa a edição é exclusiva do mestre.
-- Clique no cenário para capturar o mouse e use `Esc` para liberar. `WASD` move a câmera, `Espaço` sobe, `Ctrl` desce e `Shift` dobra a velocidade enquanto estiver pressionado.
+- Para o mestre, o cenário 3D ocupa a janela inteira com salvamento automático por mesa. As alterações aparecem ao recarregar a página ou reiniciar o servidor.
+- O cursor permanece livre sobre o cenário. Arraste com o botão direito para girar a câmera, arraste com o botão do meio para deslocar lateralmente e use a roda do mouse para dar zoom. `WASD` move a câmera na horizontal, `Espaço` sobe, `C` ou `Ctrl` desce e `Shift` dobra a velocidade.
 - Na **Biblioteca 3D**, crie pastas ou importe um `.glb` estático de até 16 MiB, com geometria e texturas PNG/JPEG incluídas no próprio arquivo. O modelo importado é ajustado para caber em uma célula. **Formas básicas** inclui parede central, parede lateral (rente a uma face), escada, slab e bloco vazado.
-- Selecione uma peça na biblioteca, volte ao cenário e mire em uma célula ocupada. O clique esquerdo remove o bloco apontado; o direito coloca a peça selecionada na célula ao lado da face apontada. Cada peça ocupa uma célula inteira para edição. O cubo da origem `(0, 0, 0)` permanece fixo.
-- Para girar uma peça colocada, mire nela e aperte `R`. Escolha `X`, `Y` ou `Z` e mova o mouse para os lados ou use `←` e `→`: cada passo gira 45°. O eixo inicial é Y, para girar na horizontal. `Ctrl` troca temporariamente para X, e `Shift`, para Z. Clique esquerdo, `Enter` ou `R` confirma e salva; clique direito cancela; `Esc` cancela e libera o mouse. A mira e a ocupação continuam usando a célula sólida, inclusive quando a peça na diagonal avança para fora.
+- Em **Construir** (`1`), passe o mouse sobre uma face para ver a prévia translúcida da peça selecionada e clique com o botão esquerdo para colocar. Aperte `Q` ou `R`/`E` (ou `Alt` + roda do mouse) para pré-rotacionar em 90° (`Shift` gira em passos de 45°), `X`, `Y` ou `Z` para escolher o eixo e `0` para zerar. A rotação escolhida permanece para as próximas peças. Use `Alt` + clique esquerdo, `Delete` ou a ferramenta **Remover** (`3`) para remover blocos. O cubo da origem `(0, 0, 0)` permanece fixo.
+- Em **Girar** (`2`), clique com o botão esquerdo em qualquer peça já colocada para girar +90° na hora (`Shift` + clique gira +45°) sem sair da câmera. Aperte `G` (ou o botão **Anéis**) mirando em uma peça para abrir os três anéis visuais nos eixos X, Y e Z; arraste um anel ou use `←`/`→`, confirme com `✓`/`Enter` ou cancele com `×`/`Esc`. A mira e a ocupação continuam usando a célula sólida, inclusive quando a peça na diagonal avança para fora.
 
 ## Entrar e navegar
 
 - Entre com o código privado daquela mesa. Quem joga também informa o nome de exibição. Dois jogadores podem usar o mesmo nome: cada um entra com seu próprio código. No menu do topo, use **Alterar nome** para mudar o nome na sessão e nas próximas rolagens. As anteriores conservam o nome original.
 - Há uma mesa ativa por perfil de navegador. Para trocar, use **Sair** e entre com o código da outra mesa. Perfis ou navegadores distintos podem entrar em mesas diferentes ao mesmo tempo.
-- A barra superior tem **Mesa** (`/mesa`), **Dados** (`/dados`) e **Chamada** (`/chamada`), que abrem na mesma aba. Use o menu do seu nome para sair ou mudar o tema. O tema segue o sistema até você escolher **Tema claro** ou **Tema escuro**. A escolha fica salva no navegador.
-- Toda a interface, incluindo os dados 3D, usa a [paleta oficial Flexoki](https://stephango.com/flexoki) nos dois temas. Imagens enviadas pelo mestre mantêm as cores originais.
+- A barra superior flutuante abre **Dados**, **Ficha**, **Chamada** e **Configurações** (mestre) como sobreposições ou gavetas sem desmontar a Mesa 3D nem trocar a URL. O botão **Som / Mudo** silencia ou ativa os efeitos sonoros sintetizados via Web Audio.
+- O modo **Genérico** usa a [paleta oficial Flexoki](https://stephango.com/flexoki) nos temas claro e escuro. O módulo **Assimilação** aplica sua própria paleta (papel envelhecido, carvão, musgo e ferrugem) nos temas claro e escuro. Imagens e modelos enviados pelo mestre mantêm as cores originais.
 
 ## Dados
 
-- Na barra superior, **Dados** abre a tela de rolagem pública e mostra as rolagens ao vivo. A tela **Mesa** fica dedicada ao tabuleiro.
+- Clique em **Dados** na barra superior para abrir a bandeja 3D sobre a mesa. Se outra pessoa rolar enquanto o painel estiver fechado, um cartão 3D ao vivo aparece no canto com a animação e o resultado.
 - Clique nos símbolos de d4, d6, d8, d10, d12, d20 ou d100 para adicionar até 20 dados à rolagem. Para remover um dado, clique em **−** ou no próprio dado flutuante.
-- Clique em **Rolar** para lançar os dados sobre uma superfície quadriculada própria. O mapa fica na tela **Mesa**. A câmera acompanha o lançamento e termina com uma vista de cima para mostrar as faces. Sem WebGL ou com movimento reduzido, o resultado continua legível em texto.
-- O botão **Histórico** mostra as rolagens públicas com nome, combinação, valores individuais e soma. Ao abrir ou recarregar a tela, só as rolagens novas são animadas.
-- **Dados privados** abre na mesma aba, só para o mestre. O histórico privado pertence à sessão que fez as rolagens, expira com o fim da sessão ou reinício do servidor e não é gravado no disco.
-- Com **Assimilação** ativo, a opção **Assimilação** em **Dados** permite rolar d6, d10 e d12. A joaninha representa Sucesso, o cervo representa Adaptação e a coruja representa Pressão. A mesa vê o lançamento e o histórico bruto. Quem rolou escolhe os dados mantidos e pode ajustar os símbolos manualmente; essa seleção fica no próprio navegador.
+- Clique em **Rolar** para lançar os dados na bandeja 3D com som sintetizado via Web Audio. Os dados permanecem visíveis na bandeja após a parada, com botão **Rever** e **Histórico**. Sem WebGL ou com movimento reduzido, o resultado continua legível em texto.
+- O mestre alterna entre **Públicos** e **Privados** dentro do mesmo painel de **Dados**. O histórico privado pertence à sessão que fez as rolagens, expira com o fim da sessão ou reinício do servidor e não é gravado no disco.
+- Com **Assimilação** ativo, o modo **Assimilação** rola d6 (argila), d10 (osso) e d12 (musgo) com símbolos de Joaninha (Sucesso), Cervo (Adaptação) e Coruja (Pressão). Depois que os dados param na bandeja, quem rolou pode clicar diretamente nos dados 3D (ou nos botões abaixo) para levitar e manter os dados escolhidos e ajustar os símbolos manualmente.
 
 ## Sistema de RPG e fichas
 
@@ -137,13 +125,20 @@ Use `mestre` no lugar de `convite-1` para revogar ou reemitir o código de mestr
 
 3. Emita os códigos de jogador para `campanha-antiga`. O registro aponta para os arquivos `mesa.json` e `imagens/` já existentes na raiz do volume. A operação não copia nem regrava esses arquivos e só pode ser feita uma vez por volume. As antigas senhas e o `credenciais.env` deixaram de ser usados; o arquivo que estiver no host pode ficar onde está.
 
-### Desenvolver com Compose Watch
+### Desenvolver com atualizações ao salvar
+
+Com o volume `mesa-rpg-dados` criado, rode uma vez ao começar a trabalhar:
 
 ```bash
-docker compose up --watch
+docker compose -f compose.yaml -f compose.dev.yaml up --build --watch
 ```
 
-O Watch recompila a imagem e recria o contêiner quando você salva mudanças no Go, no frontend ou em arquivos do build. Cada recriação reinicia o servidor e expira as sessões; o volume mantém as mesas e o registro dos acessos. Documentação Markdown e os caminhos de `.dockerignore`, como `dados/`, `frontend/dist/` e `frontend/node_modules/`, ficam fora do monitoramento. Para aplicar alterações em `compose.yaml`, encerre e execute o comando novamente.
+- O `--build` inicial inclui alterações feitas com o Watch desligado. Depois disso, basta salvar os arquivos com o comando rodando.
+- Abra [http://localhost:5173](http://localhost:5173) para desenvolver. O Vite atualiza a interface ao salvar e encaminha a API e os WebSockets ao Go. Editar Svelte, TypeScript ou CSS não reinicia o servidor nem encerra o login.
+- [http://localhost:8081](http://localhost:8081) mostra o frontend compilado na última construção da imagem. As duas portas usam o mesmo backend e os mesmos dados.
+- Ao salvar código Go, `go.mod`, `go.sum` ou arquivos do build Docker, o Compose recompila a imagem e reinicia o Go automaticamente. Esse reinício encerra as sessões; as mesas, os modelos e os códigos continuam no volume.
+
+Use uma versão do Docker Compose com suporte a `develop.watch.include` e à ação `restart`. Se mudar um dos arquivos `compose*.yaml`, encerre e execute o comando novamente. O `docker compose up -d --build` da instalação publicada continua usando só o `compose.yaml`.
 
 ## Rodar localmente sem Docker
 
@@ -237,6 +232,8 @@ Para medir a Mesa 3D, abra `/tests/board3d-benchmark.html` pelo mesmo Vite. O te
 Para medir fluidez na máquina em que ocorre o travamento, grave em [Performance no DevTools](https://developer.chrome.com/docs/devtools/performance) enquanto voa e alterna entre Mesa e Mesa 3D, com os mesmos modelos. Compare os quadros perdidos e as tarefas longas na faixa **Main**. Se o problema aparecer depois de várias idas e voltas, compare também os gráficos de memória e veja se eles voltam ao patamar inicial. O benchmark sintético não substitui essa captura no navegador e GPU que exibem o problema.
 
 ponytail: um registro JSON local lido a cada requisição autenticada; a leitura cresce com o número de acessos; reavalie se começar a atrasar o polling.
+
+ponytail: o Watch reaproveita o build Docker da mesa quando o Go muda; isso reinicia o processo e invalida os logins; reavalie se recompilar ou entrar novamente começar a atrapalhar o desenvolvimento do backend.
 
 ponytail: um JSON local com o histórico público por mesa; cada escrita regrava seu arquivo; reavalie se o histórico ou a frequência de gravação começar a afetar o jogo.
 
