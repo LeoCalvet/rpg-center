@@ -1,0 +1,22 @@
+{
+  "name": "Barricada de Sucata",
+  "folder": "Recomeço · Construção",
+  "size": [3, 2, 1],
+  "res": 12,
+  "description": "Barricada defensiva 3x2x1 com cobertura de peito/cabeça humana feita de sacos de areia, chapas metálicas enferrujadas e estacas.",
+  "ops": [
+    { "box": [0, 0, 2, 35, 5, 9], "color": "#a89472", "altColor": "#948060", "pattern": "stripeX", "period": 6, "jitter": 0.03 },
+    { "box": [1, 6, 3, 34, 10, 8], "color": "#9e8a68", "altColor": "#b09c79", "pattern": "stripeX", "period": 6, "jitter": 0.03 },
+
+    { "box": [1, 4, 7, 16, 16, 8], "color": "#6e4332", "altColor": "#593729", "pattern": "stripeY", "period": 2, "jitter": 0.03 },
+    { "box": [18, 3, 7, 34, 17, 8], "color": "#555e6b", "altColor": "#6e4634", "pattern": "stripeX", "period": 4, "jitter": 0.03 },
+
+    { "tube": [[4, 0, 2], [4, 23, 11]], "r": 1.1, "color": "#5c3b24", "jitter": 0.025 },
+    { "tube": [[13, 0, 3], [14, 22, 11]], "r": 1.1, "color": "#5c3b24", "jitter": 0.025 },
+    { "tube": [[22, 0, 2], [21, 23, 11]], "r": 1.1, "color": "#5c3b24", "jitter": 0.025 },
+    { "tube": [[31, 0, 3], [31, 22, 11]], "r": 1.1, "color": "#5c3b24", "jitter": 0.025 },
+
+    { "box": [2, 18, 9, 33, 18, 9], "color": "#878f9c" },
+    { "box": [3, 21, 10, 32, 21, 10], "color": "#878f9c" }
+  ]
+}

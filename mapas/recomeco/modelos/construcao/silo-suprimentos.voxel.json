@@ -1,0 +1,29 @@
+{
+  "name": "Silo de Suprimentos",
+  "folder": "Recomeço · Construção",
+  "size": [4, 6, 4],
+  "res": 8,
+  "description": "Silo cilíndrico 4x6x4 (3x a altura humana) de metal corrugado com porta real de 2 blocos, escada lateral e telhado cônico.",
+  "ops": [
+    { "ellipsoid": [15.5, 1.5, 15.5, 15.0, 2.0, 15.0], "color": "#5c626e", "jitter": 0.025 },
+    { "tube": [[15.5, 2, 15.5], [15.5, 34, 15.5]], "r": 13.5, "color": "#8c95a3", "altColor": "#798290", "pattern": "stripeY", "period": 3, "jitter": 0.025 },
+    { "tube": [[15.5, 8, 15.5], [15.5, 9, 15.5]], "r": 14.0, "color": "#4b515c" },
+    { "tube": [[15.5, 17, 15.5], [15.5, 18, 15.5]], "r": 14.0, "color": "#4b515c" },
+    { "tube": [[15.5, 26, 15.5], [15.5, 27, 15.5]], "r": 14.0, "color": "#4b515c" },
+    { "tube": [[15.5, 33, 15.5], [15.5, 34, 15.5]], "r": 14.0, "color": "#4b515c" },
+
+    { "box": [11, 2, 27, 20, 19, 29], "color": "#593822", "jitter": 0.025 },
+    { "box": [12, 3, 28, 19, 18, 29], "color": "#875938", "altColor": "#784e30", "pattern": "stripeX", "period": 2 },
+    { "box": [18, 9, 29, 19, 11, 30], "color": "#d4a438" },
+
+    { "box": [29, 2, 14, 30, 34, 14], "color": "#383d45" },
+    { "box": [29, 2, 17, 30, 34, 17], "color": "#383d45" },
+    { "box": [29, 5, 14, 30, 33, 17], "color": "#4f5661", "altColor": "#798290", "pattern": "stripeY", "period": 4 },
+
+    { "tube": [[15.5, 34, 15.5], [15.5, 45, 15.5]], "r": 14.8, "rEnd": 2.0, "color": "#7c4234", "altColor": "#63352a", "pattern": "stripeY", "period": 2, "jitter": 0.03 },
+    { "box": [14, 45, 14, 17, 47, 17], "color": "#454b54" },
+
+    { "ellipsoid": [6.5, 3.5, 26.5, 3.5, 3.5, 2.8], "color": "#b89f72", "jitter": 0.03 },
+    { "ellipsoid": [25.0, 3.2, 26.5, 3.2, 3.2, 2.6], "color": "#a89065", "jitter": 0.03 }
+  ]
+}

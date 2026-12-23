@@ -1,0 +1,29 @@
+{
+  "name": "Poste de Rádio e Propaganda",
+  "folder": "Recomeço · Mobília",
+  "size": [2, 4, 2],
+  "res": 12,
+  "description": "Poste alto 2x4x2 (2x a altura humana) com console de rádio pré-Colapso e 4 alto-falantes de propaganda do Culto do Ponteiro.",
+  "ops": [
+    { "box": [3, 0, 3, 20, 3, 20], "color": "#5c626e", "jitter": 0.025 },
+    { "box": [4, 3, 5, 19, 16, 18], "color": "#4a4642", "jitter": 0.025 },
+    { "box": [6, 5, 18, 17, 10, 18], "color": "#2f2c29", "altColor": "#635c56", "pattern": "stripeY", "period": 2 },
+    { "box": [6, 12, 18, 17, 14, 18], "color": "#f0c248" },
+    { "box": [7, 11, 19, 8, 11, 19], "color": "#242220" },
+    { "box": [15, 11, 19, 16, 11, 19], "color": "#242220" },
+
+    { "box": [10, 16, 10, 13, 46, 13], "color": "#58606b", "jitter": 0.02 },
+    { "box": [9, 25, 9, 14, 29, 14], "color": "#78202c" },
+    { "box": [10, 26, 14, 13, 28, 14], "color": "#d4a438" },
+
+    { "tube": [[12, 42, 13], [12, 43, 21]], "r": 1.4, "rEnd": 3.0, "color": "#6e7682", "jitter": 0.02 },
+    { "tube": [[12, 42, 10], [12, 43, 2]], "r": 1.4, "rEnd": 3.0, "color": "#6e7682", "jitter": 0.02 },
+    { "tube": [[13, 39, 12], [21, 40, 12]], "r": 1.4, "rEnd": 3.0, "color": "#6e7682", "jitter": 0.02 },
+    { "tube": [[10, 39, 12], [2, 40, 12]], "r": 1.4, "rEnd": 3.0, "color": "#6e7682", "jitter": 0.02 },
+
+    { "box": [10, 41, 22, 14, 45, 22], "color": "#2b2e33" },
+    { "box": [10, 41, 1, 14, 45, 1], "color": "#2b2e33" },
+    { "box": [22, 38, 10, 22, 42, 14], "color": "#2b2e33" },
+    { "box": [1, 38, 10, 1, 42, 14], "color": "#2b2e33" }
+  ]
+}

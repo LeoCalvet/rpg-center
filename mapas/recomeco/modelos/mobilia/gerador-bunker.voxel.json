@@ -1,0 +1,26 @@
+{
+  "name": "Gerador Pré-Colapso",
+  "folder": "Recomeço · Mobília",
+  "size": [3, 3, 2],
+  "res": 10,
+  "description": "Gerador elétrico industrial pesado 3x3x2 (1,5x a altura humana) do Abrigo Meia-Noite e do Refúgio das 6 Horas com tanque e faíscas.",
+  "ops": [
+    { "box": [0, 0, 2, 29, 3, 17], "color": "#333840", "jitter": 0.02 },
+    { "box": [2, 3, 4, 20, 18, 15], "color": "#4f5866", "altColor": "#424a57", "pattern": "stripeX", "period": 3, "jitter": 0.03 },
+    { "box": [20, 3, 4, 28, 19, 15], "color": "#66707d", "jitter": 0.025 },
+    { "box": [21, 6, 16, 27, 16, 16], "color": "#383d45" },
+    { "box": [21, 15, 16, 27, 16, 16], "color": "#d9b036", "altColor": "#26282e", "pattern": "stripeX", "period": 2 },
+    { "box": [22, 11, 16, 23, 12, 16], "color": "#e84a38" },
+    { "box": [25, 11, 16, 26, 12, 16], "color": "#5ad675" },
+
+    { "tube": [[4, 21, 9.5], [19, 21, 9.5]], "r": 3.4, "color": "#8c3b2b", "jitter": 0.03 },
+    { "box": [10, 24, 9, 13, 25, 10], "color": "#383c42" },
+
+    { "tube": [[5, 18, 5], [5, 29, 5]], "r": 1.4, "color": "#525861", "jitter": 0.025 },
+    { "box": [3, 28, 3, 7, 29, 7], "color": "#26292e" },
+
+    { "tube": [[25, 5, 16], [27, 3, 18], [29, 1, 19]], "r": 0.9, "color": "#1e2026" },
+    { "box": [28, 2, 18, 29, 3, 19], "color": "#6ee6ff" },
+    { "voxel": [27, 4, 18], "color": "#ffe770" }
+  ]
+}

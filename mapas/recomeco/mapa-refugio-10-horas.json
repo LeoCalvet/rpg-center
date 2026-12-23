@@ -1,0 +1,1428 @@
+{
+  "ops": [
+    {
+      "op": "fill",
+      "from": [
+        -35,
+        -1,
+        -31
+      ],
+      "to": [
+        35,
+        -1,
+        29
+      ],
+      "color": "#3b473a"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -35,
+        0,
+        -31
+      ],
+      "to": [
+        35,
+        0,
+        29
+      ],
+      "modelId": "ia-natureza-agua-corrente"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -32,
+        0,
+        -30
+      ],
+      "to": [
+        32,
+        0,
+        0
+      ],
+      "color": "#4d4233"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -31,
+        1,
+        -29
+      ],
+      "to": [
+        31,
+        1,
+        -1
+      ],
+      "color": "#4b7a3d"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -24,
+        1,
+        0
+      ],
+      "to": [
+        24,
+        1,
+        0
+      ],
+      "color": "#548244"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -32,
+        1,
+        -22
+      ],
+      "to": [
+        -32,
+        1,
+        -8
+      ],
+      "color": "#548244"
+    },
+    {
+      "op": "fill",
+      "from": [
+        32,
+        1,
+        -22
+      ],
+      "to": [
+        32,
+        1,
+        -8
+      ],
+      "color": "#548244"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -22,
+        0,
+        5
+      ],
+      "to": [
+        -19,
+        0,
+        7
+      ],
+      "color": "#3b6b38"
+    },
+    {
+      "op": "fill",
+      "from": [
+        18,
+        0,
+        6
+      ],
+      "to": [
+        21,
+        0,
+        8
+      ],
+      "color": "#3b6b38"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -1,
+        1,
+        1
+      ],
+      "to": [
+        1,
+        1,
+        4
+      ],
+      "modelId": "ia-construcao-ponte-madeira",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -1,
+        1,
+        10
+      ],
+      "to": [
+        1,
+        1,
+        13
+      ],
+      "modelId": "ia-construcao-ponte-madeira",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        4,
+        1,
+        1
+      ],
+      "modelId": "ia-recomeco-veiculos-canoa-mangue",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -5,
+        1,
+        8
+      ],
+      "modelId": "ia-recomeco-veiculos-canoa-mangue",
+      "rotation": [
+        0,
+        4,
+        0
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -30,
+        0,
+        15
+      ],
+      "to": [
+        -16,
+        0,
+        27
+      ],
+      "color": "#5c636e"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -9,
+        0,
+        15
+      ],
+      "to": [
+        9,
+        0,
+        27
+      ],
+      "color": "#5c636e"
+    },
+    {
+      "op": "fill",
+      "from": [
+        16,
+        0,
+        15
+      ],
+      "to": [
+        30,
+        0,
+        27
+      ],
+      "color": "#5c636e"
+    },
+    {
+      "op": "walls",
+      "from": [
+        -29,
+        1,
+        16
+      ],
+      "to": [
+        -17,
+        8,
+        26
+      ],
+      "color": "#6b727d"
+    },
+    {
+      "op": "clear",
+      "from": [
+        -26,
+        5,
+        16
+      ],
+      "to": [
+        -19,
+        8,
+        19
+      ]
+    },
+    {
+      "op": "clear",
+      "from": [
+        -24,
+        1,
+        16
+      ],
+      "to": [
+        -21,
+        4,
+        16
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -29,
+        4,
+        21
+      ],
+      "modelId": "vazado",
+      "rotation": [
+        0,
+        0,
+        2
+      ],
+      "color": "#454a54"
+    },
+    {
+      "op": "set",
+      "at": [
+        -26,
+        1,
+        21
+      ],
+      "modelId": "ia-recomeco-natureza-fungo-subterraneo"
+    },
+    {
+      "op": "set",
+      "at": [
+        -21,
+        1,
+        23
+      ],
+      "modelId": "ia-recomeco-natureza-fungo-subterraneo"
+    },
+    {
+      "op": "walls",
+      "from": [
+        -8,
+        1,
+        16
+      ],
+      "to": [
+        8,
+        5,
+        26
+      ],
+      "color": "#6e7580"
+    },
+    {
+      "op": "clear",
+      "from": [
+        -3,
+        1,
+        16
+      ],
+      "to": [
+        3,
+        4,
+        16
+      ]
+    },
+    {
+      "op": "clear",
+      "from": [
+        -3,
+        1,
+        26
+      ],
+      "to": [
+        3,
+        4,
+        26
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -8,
+        6,
+        17
+      ],
+      "to": [
+        8,
+        6,
+        25
+      ],
+      "color": "#555c66"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -8,
+        7,
+        17
+      ],
+      "to": [
+        -5,
+        7,
+        18
+      ],
+      "color": "#426e3d"
+    },
+    {
+      "op": "set",
+      "at": [
+        -2,
+        7,
+        19
+      ],
+      "modelId": "ia-recomeco-criaturas-harpia-acu",
+      "rotation": [
+        0,
+        4,
+        0
+      ]
+    },
+    {
+      "op": "walls",
+      "from": [
+        17,
+        1,
+        17
+      ],
+      "to": [
+        29,
+        6,
+        26
+      ],
+      "color": "#636a75"
+    },
+    {
+      "op": "clear",
+      "from": [
+        20,
+        4,
+        17
+      ],
+      "to": [
+        29,
+        6,
+        20
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        21,
+        1,
+        22
+      ],
+      "modelId": "ia-recomeco-natureza-fungo-subterraneo"
+    },
+    {
+      "op": "set",
+      "at": [
+        -29,
+        2,
+        -27
+      ],
+      "modelId": "ia-recomeco-natureza-arvore-rocha",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        21,
+        2,
+        -27
+      ],
+      "modelId": "ia-recomeco-natureza-arvore-rocha",
+      "rotation": [
+        0,
+        2,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -29,
+        2,
+        -11
+      ],
+      "modelId": "ia-recomeco-natureza-arvore-rocha",
+      "rotation": [
+        0,
+        4,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        21,
+        2,
+        -11
+      ],
+      "modelId": "ia-recomeco-natureza-arvore-rocha",
+      "rotation": [
+        0,
+        6,
+        0
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -21,
+        2,
+        -24
+      ],
+      "to": [
+        -21,
+        8,
+        -24
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -13,
+        2,
+        -24
+      ],
+      "to": [
+        -13,
+        8,
+        -24
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -21,
+        2,
+        -17
+      ],
+      "to": [
+        -21,
+        8,
+        -17
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -13,
+        2,
+        -17
+      ],
+      "to": [
+        -13,
+        8,
+        -17
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -21,
+        9,
+        -24
+      ],
+      "to": [
+        -13,
+        9,
+        -17
+      ],
+      "modelId": "ia-construcao-tabua-madeira"
+    },
+    {
+      "op": "walls",
+      "from": [
+        -21,
+        10,
+        -24
+      ],
+      "to": [
+        -13,
+        13,
+        -17
+      ],
+      "color": "#8f6138"
+    },
+    {
+      "op": "clear",
+      "from": [
+        -13,
+        10,
+        -21
+      ],
+      "to": [
+        -13,
+        12,
+        -20
+      ]
+    },
+    {
+      "op": "clear",
+      "from": [
+        -19,
+        10,
+        -17
+      ],
+      "to": [
+        -18,
+        12,
+        -17
+      ]
+    },
+    {
+      "op": "clear",
+      "from": [
+        -15,
+        10,
+        -17
+      ],
+      "to": [
+        -14,
+        12,
+        -17
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -15,
+        2,
+        -9
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "set",
+      "at": [
+        -15,
+        3,
+        -10
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "set",
+      "at": [
+        -15,
+        4,
+        -11
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "set",
+      "at": [
+        -15,
+        5,
+        -12
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "set",
+      "at": [
+        -15,
+        6,
+        -13
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "set",
+      "at": [
+        -15,
+        7,
+        -14
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "set",
+      "at": [
+        -15,
+        8,
+        -15
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "set",
+      "at": [
+        -15,
+        9,
+        -16
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -15,
+        2,
+        -16
+      ],
+      "to": [
+        -15,
+        8,
+        -16
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        12,
+        2,
+        -24
+      ],
+      "to": [
+        12,
+        8,
+        -24
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        20,
+        2,
+        -24
+      ],
+      "to": [
+        20,
+        8,
+        -24
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        12,
+        2,
+        -16
+      ],
+      "to": [
+        12,
+        8,
+        -16
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        20,
+        2,
+        -16
+      ],
+      "to": [
+        20,
+        8,
+        -16
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        12,
+        9,
+        -24
+      ],
+      "to": [
+        20,
+        9,
+        -16
+      ],
+      "modelId": "ia-construcao-chao-taco"
+    },
+    {
+      "op": "walls",
+      "from": [
+        12,
+        10,
+        -24
+      ],
+      "to": [
+        20,
+        13,
+        -16
+      ],
+      "modelId": "ia-construcao-tabua-madeira"
+    },
+    {
+      "op": "clear",
+      "from": [
+        12,
+        10,
+        -21
+      ],
+      "to": [
+        12,
+        12,
+        -20
+      ]
+    },
+    {
+      "op": "clear",
+      "from": [
+        14,
+        10,
+        -16
+      ],
+      "to": [
+        15,
+        12,
+        -16
+      ]
+    },
+    {
+      "op": "clear",
+      "from": [
+        17,
+        10,
+        -16
+      ],
+      "to": [
+        18,
+        12,
+        -16
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        18,
+        10,
+        -23
+      ],
+      "modelId": "ia-mobilia-estante-dostoievski",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        15,
+        10,
+        -23
+      ],
+      "modelId": "ia-mobilia-mesa-madeira",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        15,
+        2,
+        -8
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "set",
+      "at": [
+        15,
+        3,
+        -9
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "set",
+      "at": [
+        15,
+        4,
+        -10
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "set",
+      "at": [
+        15,
+        5,
+        -11
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "set",
+      "at": [
+        15,
+        6,
+        -12
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "set",
+      "at": [
+        15,
+        7,
+        -13
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "set",
+      "at": [
+        15,
+        8,
+        -14
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "set",
+      "at": [
+        15,
+        9,
+        -15
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        4,
+        0
+      ],
+      "color": "#784e2d"
+    },
+    {
+      "op": "fill",
+      "from": [
+        15,
+        2,
+        -15
+      ],
+      "to": [
+        15,
+        8,
+        -15
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -12,
+        9,
+        -21
+      ],
+      "to": [
+        11,
+        9,
+        -21
+      ],
+      "modelId": "ia-recomeco-construcao-ponte-corda",
+      "rotation": [
+        0,
+        2,
+        0
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -19,
+        9,
+        -16
+      ],
+      "to": [
+        -19,
+        9,
+        -12
+      ],
+      "modelId": "ia-recomeco-construcao-ponte-corda",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -21,
+        9,
+        -11
+      ],
+      "to": [
+        -17,
+        9,
+        -7
+      ],
+      "modelId": "ia-construcao-tabua-madeira"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -21,
+        2,
+        -11
+      ],
+      "to": [
+        -21,
+        8,
+        -11
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -17,
+        2,
+        -7
+      ],
+      "to": [
+        -17,
+        8,
+        -7
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        17,
+        9,
+        -15
+      ],
+      "to": [
+        17,
+        9,
+        -11
+      ],
+      "modelId": "ia-recomeco-construcao-ponte-corda",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        16,
+        9,
+        -10
+      ],
+      "to": [
+        20,
+        9,
+        -6
+      ],
+      "modelId": "ia-construcao-tabua-madeira"
+    },
+    {
+      "op": "fill",
+      "from": [
+        20,
+        2,
+        -10
+      ],
+      "to": [
+        20,
+        8,
+        -10
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        16,
+        2,
+        -6
+      ],
+      "to": [
+        16,
+        8,
+        -6
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -1,
+        1,
+        -20
+      ],
+      "to": [
+        1,
+        1,
+        0
+      ],
+      "color": "#947853"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -11,
+        1,
+        -11
+      ],
+      "to": [
+        -4,
+        1,
+        -4
+      ],
+      "color": "#5c422c"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -11,
+        2,
+        -11
+      ],
+      "to": [
+        -4,
+        2,
+        -11
+      ],
+      "modelId": "laje",
+      "color": "#458c3b"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -11,
+        2,
+        -8
+      ],
+      "to": [
+        -4,
+        2,
+        -8
+      ],
+      "modelId": "laje",
+      "color": "#58a346"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -11,
+        2,
+        -5
+      ],
+      "to": [
+        -4,
+        2,
+        -5
+      ],
+      "modelId": "laje",
+      "color": "#458c3b"
+    },
+    {
+      "op": "fill",
+      "from": [
+        4,
+        1,
+        -11
+      ],
+      "to": [
+        11,
+        1,
+        -4
+      ],
+      "color": "#5c422c"
+    },
+    {
+      "op": "fill",
+      "from": [
+        4,
+        2,
+        -11
+      ],
+      "to": [
+        11,
+        2,
+        -11
+      ],
+      "modelId": "laje",
+      "color": "#58a346"
+    },
+    {
+      "op": "fill",
+      "from": [
+        4,
+        2,
+        -8
+      ],
+      "to": [
+        11,
+        2,
+        -8
+      ],
+      "modelId": "laje",
+      "color": "#458c3b"
+    },
+    {
+      "op": "fill",
+      "from": [
+        4,
+        2,
+        -5
+      ],
+      "to": [
+        11,
+        2,
+        -5
+      ],
+      "modelId": "laje",
+      "color": "#58a346"
+    },
+    {
+      "op": "set",
+      "at": [
+        -11,
+        2,
+        -28
+      ],
+      "modelId": "ia-recomeco-construcao-silo-suprimentos"
+    },
+    {
+      "op": "set",
+      "at": [
+        7,
+        2,
+        -28
+      ],
+      "modelId": "ia-recomeco-construcao-silo-suprimentos"
+    },
+    {
+      "op": "set",
+      "at": [
+        -10,
+        2,
+        -18
+      ],
+      "modelId": "ia-recomeco-construcao-silo-suprimentos"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -4,
+        1,
+        -29
+      ],
+      "to": [
+        4,
+        1,
+        -23
+      ],
+      "color": "#785130"
+    },
+    {
+      "op": "walls",
+      "from": [
+        -4,
+        2,
+        -29
+      ],
+      "to": [
+        4,
+        6,
+        -23
+      ],
+      "modelId": "ia-construcao-tabua-madeira"
+    },
+    {
+      "op": "clear",
+      "from": [
+        -1,
+        2,
+        -23
+      ],
+      "to": [
+        1,
+        4,
+        -23
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -1,
+        2,
+        -28
+      ],
+      "modelId": "ia-recomeco-mobilia-ampulheta-templo"
+    },
+    {
+      "op": "set",
+      "at": [
+        2,
+        2,
+        -26
+      ],
+      "modelId": "ia-recomeco-criaturas-sacerdote-ponteiro",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -3,
+        2,
+        -28
+      ],
+      "modelId": "ia-mobilia-estante-dostoievski",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        5,
+        2,
+        -16
+      ],
+      "modelId": "ia-plantas-planta-vaso-quebrado"
+    },
+    {
+      "op": "set",
+      "at": [
+        -4,
+        2,
+        -1
+      ],
+      "modelId": "ia-recomeco-criaturas-relojoeiro",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    }
+  ]
+}

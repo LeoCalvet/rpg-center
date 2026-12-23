@@ -1,0 +1,37 @@
+{
+  "name": "Cãomaleão",
+  "folder": "Recomeço · Criaturas",
+  "size": [2, 2, 3],
+  "res": 10,
+  "description": "Cão de guarda assimilado com camaleão de 2x2x3 blocos, porte intimidador frente a humanos, escamas camufladas, crista e cauda espiral.",
+  "ops": [
+    { "tube": [[6, 0, 9], [5.5, 5, 8], [6.5, 9.5, 10]], "r": 1.6, "rEnd": 2.0, "color": "#556e3b", "jitter": 0.03, "mirrorX": true },
+    { "tube": [[6, 0, 20], [5.5, 5, 20], [6.5, 10, 19]], "r": 1.55, "rEnd": 1.95, "color": "#556e3b", "jitter": 0.03, "mirrorX": true },
+    { "box": [4, 0, 8, 7, 1, 11], "color": "#2c3323", "mirrorX": true },
+    { "box": [4, 0, 19, 7, 1, 22], "color": "#2c3323", "mirrorX": true },
+
+    { "ellipsoid": [9.5, 11.0, 14.5, 4.3, 3.8, 7.6], "color": "#5f7a42", "altColor": "#7a7d44", "pattern": "stripeZ", "period": 3, "jitter": 0.03 },
+    { "ellipsoid": [9.5, 8.6, 14.5, 3.2, 2.0, 6.2], "color": "#9ca868", "jitter": 0.025 },
+
+    { "box": [9, 14, 9, 10, 16, 10], "color": "#8c6d3b" },
+    { "box": [9, 14, 12, 10, 17, 13], "color": "#8c6d3b" },
+    { "box": [9, 14, 15, 10, 17, 16], "color": "#8c6d3b" },
+    { "box": [9, 14, 18, 10, 16, 19], "color": "#8c6d3b" },
+
+    { "tube": [[9.5, 10.5, 7], [9.5, 9, 3], [9.5, 5, 0.5], [9.5, 2.5, 3], [9.5, 5, 5.5]], "r": 1.6, "rEnd": 0.8, "color": "#4c6334", "jitter": 0.03 },
+
+    { "tube": [[9.5, 12, 20], [9.5, 14, 23]], "r": 3.0, "rEnd": 2.5, "color": "#5b753f", "jitter": 0.03 },
+    { "ellipsoid": [9.5, 14.8, 24.5, 2.9, 2.9, 3.2], "color": "#566e3c", "jitter": 0.03 },
+    { "tube": [[9.5, 16.5, 24], [9.5, 19.5, 21.5]], "r": 1.6, "rEnd": 0.85, "color": "#7b6538", "jitter": 0.025 },
+    { "ellipsoid": [9.5, 13.5, 27.5, 2.0, 1.7, 2.2], "color": "#647d45", "jitter": 0.03 },
+    { "box": [8, 12, 27, 11, 12, 29], "color": "#78202c" },
+    { "voxel": [8, 13, 29], "color": "#f2eee2" },
+    { "voxel": [11, 13, 29], "color": "#f2eee2" },
+
+    { "ellipsoid": [6.3, 15.2, 25.0, 1.4, 1.4, 1.4], "color": "#889948", "mirrorX": true },
+    { "voxel": [5, 15, 25], "color": "#f2c12e", "mirrorX": true },
+    { "voxel": [5, 16, 25], "color": "#1e1b18", "mirrorX": true },
+
+    { "tube": [[9.5, 12.2, 28], [9.5, 11.2, 29.5]], "r": 0.8, "color": "#c94b5b" }
+  ]
+}

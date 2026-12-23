@@ -1,0 +1,31 @@
+{
+  "name": "Sacerdote do Ponteiro",
+  "folder": "Recomeço · Criaturas",
+  "size": [1, 2, 1],
+  "res": 16,
+  "description": "Sacerdote da Revelação em túnica bordô e estola dourada segurando um cajado cerimonial com relógio.",
+  "ops": [
+    { "box": [4, 0, 5, 11, 13, 10], "color": "#691d2b", "altColor": "#571622", "pattern": "stripeX", "period": 3, "jitter": 0.025 },
+    { "box": [4, 0, 10, 11, 1, 10], "color": "#d4a438" },
+
+    { "box": [4, 13, 5, 11, 23, 10], "color": "#73202f", "jitter": 0.025 },
+    { "box": [6, 2, 10, 9, 22, 10], "color": "#d9aa3d", "jitter": 0.02 },
+    { "box": [7, 4, 10, 8, 20, 10], "color": "#591622" },
+    { "box": [4, 21, 4, 11, 23, 10], "color": "#2e2429", "jitter": 0.02 },
+
+    { "box": [2, 14, 6, 4, 22, 9], "color": "#691d2b", "jitter": 0.02, "mirrorX": true },
+    { "box": [2, 14, 9, 4, 16, 11], "color": "#d4b098", "mirrorX": true },
+
+    { "box": [5, 24, 5, 10, 30, 10], "color": "#c9a68e", "jitter": 0.02 },
+    { "box": [4, 24, 4, 11, 31, 9], "color": "#571622", "jitter": 0.025 },
+    { "box": [5, 31, 5, 10, 31, 10], "color": "#d4a438" },
+    { "voxel": [6, 27, 10], "color": "#261d1c" },
+    { "voxel": [9, 27, 10], "color": "#261d1c" },
+
+    { "box": [12, 0, 11, 13, 26, 12], "color": "#5c3b22", "jitter": 0.02 },
+    { "box": [11, 26, 10, 14, 30, 13], "color": "#d9a838", "jitter": 0.015 },
+    { "box": [12, 27, 11, 13, 29, 13], "color": "#f0e6cc" },
+    { "voxel": [12, 28, 13], "color": "#241d1c" },
+    { "voxel": [13, 29, 13], "color": "#241d1c" }
+  ]
+}

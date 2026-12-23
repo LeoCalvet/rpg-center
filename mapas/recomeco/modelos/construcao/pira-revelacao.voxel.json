@@ -1,0 +1,30 @@
+{
+  "name": "Pira da Revelação",
+  "folder": "Recomeço · Construção",
+  "size": [3, 4, 3],
+  "res": 10,
+  "description": "Grande pira cerimonial 3x4x3 de ferro forjado e pedra escura com lenha e chamas altas (2x a altura humana) da Praça Solar.",
+  "ops": [
+    { "box": [1, 0, 1, 28, 3, 28], "color": "#4c515c", "jitter": 0.03 },
+    { "box": [3, 4, 3, 26, 9, 26], "color": "#3d414a", "altColor": "#535863", "pattern": "checker", "jitter": 0.03 },
+    { "box": [5, 9, 5, 24, 11, 24], "color": "#262324" },
+
+    { "box": [3, 9, 3, 6, 20, 6], "color": "#2e3138", "mirrorX": true },
+    { "box": [3, 9, 23, 6, 20, 26], "color": "#2e3138", "mirrorX": true },
+    { "box": [5, 17, 4, 24, 19, 6], "color": "#3b3f47" },
+    { "box": [5, 17, 23, 24, 19, 25], "color": "#3b3f47" },
+    { "box": [4, 17, 5, 6, 19, 24], "color": "#3b3f47", "mirrorX": true },
+
+    { "tube": [[7, 12, 8], [22, 17, 21]], "r": 1.8, "color": "#3b261d", "jitter": 0.03 },
+    { "tube": [[22, 12, 8], [7, 17, 21]], "r": 1.8, "color": "#332018", "jitter": 0.03 },
+    { "tube": [[8, 12, 15], [21, 16, 15]], "r": 1.7, "color": "#472e22", "jitter": 0.03 },
+    { "ellipsoid": [14.5, 14.0, 14.5, 7.5, 3.2, 7.5], "color": "#8f2718", "jitter": 0.04 },
+
+    { "ellipsoid": [14.5, 21.0, 14.5, 7.0, 8.2, 7.0], "color": "#d9461a", "jitter": 0.04 },
+    { "ellipsoid": [12.0, 26.0, 15.5, 4.8, 7.5, 4.8], "color": "#f07b1d", "jitter": 0.035 },
+    { "ellipsoid": [17.0, 27.5, 13.5, 4.4, 7.0, 4.4], "color": "#f59e24", "jitter": 0.035 },
+    { "tube": [[14.5, 22, 14.5], [14, 33, 15], [15, 39, 14]], "r": 3.2, "rEnd": 1.0, "color": "#ffd447", "jitter": 0.02 },
+    { "voxel": [10, 33, 11], "color": "#ff9d2e" },
+    { "voxel": [19, 35, 17], "color": "#ffe169" }
+  ]
+}

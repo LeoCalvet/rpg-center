@@ -1,0 +1,49 @@
+{
+  "name": "Polvoréia Anfíbio",
+  "folder": "Recomeço · Criaturas",
+  "size": [5, 4, 5],
+  "res": 8,
+  "description": "Chefe assimilado (polvo e moreia) colossal de 5x4x5 blocos sobre ninho viscoso de adipocere com 8 tentáculos e mandíbula dupla.",
+  "ops": [
+    { "ellipsoid": [19.5, 2.0, 18.0, 16.5, 2.8, 15.0], "color": "#c9bd97", "jitter": 0.035 },
+    { "ellipsoid": [12, 3.2, 13, 5.5, 2.2, 5.0], "color": "#dbd1ae", "jitter": 0.03 },
+    { "ellipsoid": [27, 3.0, 23, 5.0, 2.0, 5.0], "color": "#b8ab84", "jitter": 0.03 },
+    { "ellipsoid": [11, 4.8, 14, 2.0, 1.8, 2.0], "color": "#879c63", "jitter": 0.025 },
+    { "ellipsoid": [28, 4.6, 21, 1.9, 1.8, 1.9], "color": "#879c63", "jitter": 0.025 },
+    { "ellipsoid": [16, 4.4, 27, 1.8, 1.6, 1.8], "color": "#94ab6b", "jitter": 0.025 },
+
+    { "tube": [[16, 3, 15], [10, 5, 10], [4, 3, 5], [1, 5, 1]], "r": 2.6, "rEnd": 1.0, "color": "#2f574b", "jitter": 0.03, "mirrorX": true },
+    { "tube": [[15, 3, 19], [8, 6, 20], [3, 3, 22], [0.5, 6, 25]], "r": 2.7, "rEnd": 1.05, "color": "#284d43", "jitter": 0.03, "mirrorX": true },
+    { "tube": [[16, 4, 23], [10, 7, 29], [6, 4, 35], [4, 7, 39]], "r": 2.5, "rEnd": 1.0, "color": "#346153", "jitter": 0.03, "mirrorX": true },
+    { "tube": [[17, 3, 12], [13, 6, 6], [11, 3, 1]], "r": 2.3, "rEnd": 0.95, "color": "#2b5046", "jitter": 0.03, "mirrorX": true },
+
+    { "voxel": [8, 2, 8], "color": "#cfa095", "mirrorX": true },
+    { "voxel": [5, 1, 6], "color": "#cfa095", "mirrorX": true },
+    { "voxel": [7, 3, 21], "color": "#cfa095", "mirrorX": true },
+    { "voxel": [3, 2, 23], "color": "#cfa095", "mirrorX": true },
+    { "voxel": [9, 4, 30], "color": "#cfa095", "mirrorX": true },
+    { "voxel": [5, 3, 36], "color": "#cfa095", "mirrorX": true },
+
+    { "tube": [[19.5, 3, 14], [19.5, 10, 12], [19.5, 18, 15], [19.5, 24, 22], [19.5, 25, 30]], "r": 5.5, "rEnd": 3.6, "color": "#2c594b", "jitter": 0.03 },
+    { "tube": [[19.5, 6, 17], [19.5, 14, 18], [19.5, 21, 24]], "r": 3.4, "rEnd": 2.4, "color": "#7b9c84", "jitter": 0.025 },
+    { "tube": [[19.5, 8, 9], [19.5, 17, 10], [19.5, 26, 16], [19.5, 30, 25]], "r": 1.6, "rEnd": 1.1, "color": "#6f8f3f", "jitter": 0.03 },
+    { "ellipsoid": [19.5, 12, 14, 6.2, 6.8, 5.8], "color": "#336353", "jitter": 0.03 },
+
+    { "ellipsoid": [19.5, 26.5, 30, 4.0, 3.0, 5.5], "color": "#2e5c4d", "jitter": 0.03 },
+    { "box": [16, 25, 31, 23, 28, 39], "color": "#356656", "jitter": 0.025 },
+    { "box": [17, 20, 30, 22, 22, 38], "color": "#284d42", "jitter": 0.025 },
+    { "box": [17, 22, 30, 22, 25, 37], "color": "#781d2b", "jitter": 0.02 },
+    { "clear": [17, 23, 32, 22, 24, 39] },
+
+    { "voxel": [17, 25, 38], "color": "#f4f0e4" },
+    { "voxel": [22, 25, 38], "color": "#f4f0e4" },
+    { "voxel": [17, 25, 35], "color": "#f4f0e4" },
+    { "voxel": [22, 25, 35], "color": "#f4f0e4" },
+    { "voxel": [18, 22, 37], "color": "#f4f0e4" },
+    { "voxel": [21, 22, 37], "color": "#f4f0e4" },
+    { "voxel": [18, 22, 34], "color": "#f4f0e4" },
+    { "voxel": [21, 22, 34], "color": "#f4f0e4" },
+    { "box": [15, 27, 32, 16, 28, 33], "color": "#f5c633", "mirrorX": true },
+    { "voxel": [15, 29, 31], "color": "#261a14", "mirrorX": true }
+  ]
+}

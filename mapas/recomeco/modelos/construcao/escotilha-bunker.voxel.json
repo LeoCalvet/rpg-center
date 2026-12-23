@@ -1,0 +1,28 @@
+{
+  "name": "Escotilha do Bunker",
+  "folder": "Recomeço · Construção",
+  "size": [3, 2, 3],
+  "res": 10,
+  "description": "Escotilha pesada 3x2x3 sobre aro de concreto rachado, roda de travamento e duto de ventilação ligando o Abrigo Meia-Noite à superfície.",
+  "ops": [
+    { "box": [0, 0, 0, 29, 5, 29], "color": "#616773", "altColor": "#525863", "pattern": "checker", "jitter": 0.03 },
+    { "clear": [0, 4, 0, 3, 5, 3] },
+    { "clear": [26, 4, 26, 29, 5, 29] },
+    { "box": [1, 6, 2, 6, 6, 7], "color": "#456e39", "jitter": 0.03 },
+    { "box": [23, 6, 22, 28, 6, 27], "color": "#456e39", "jitter": 0.03 },
+
+    { "ellipsoid": [14.5, 7.5, 14.5, 11.8, 3.0, 11.8], "color": "#4a4f57", "jitter": 0.03 },
+    { "ellipsoid": [14.5, 9.2, 14.5, 10.2, 2.0, 10.2], "color": "#6e4736", "altColor": "#535861", "pattern": "checker", "jitter": 0.035 },
+    { "box": [11, 6, 1, 18, 10, 4], "color": "#383c42" },
+    { "box": [12, 7, 25, 17, 10, 28], "color": "#7d452e" },
+
+    { "box": [14, 10, 14, 15, 13, 15], "color": "#383c42" },
+    { "ellipsoid": [14.5, 14.0, 14.5, 5.2, 1.0, 5.2], "color": "#8a4a30", "jitter": 0.025 },
+    { "clearEllipsoid": [14.5, 14.0, 14.5, 3.4, 1.5, 3.4] },
+    { "box": [14, 13, 10, 15, 14, 19], "color": "#6e3d28" },
+    { "box": [10, 13, 14, 19, 14, 15], "color": "#6e3d28" },
+
+    { "tube": [[4, 5, 4], [4, 18, 4], [4, 18, 8]], "r": 1.8, "color": "#4f5661", "jitter": 0.025 },
+    { "box": [3, 17, 8, 5, 19, 9], "color": "#26292e" }
+  ]
+}

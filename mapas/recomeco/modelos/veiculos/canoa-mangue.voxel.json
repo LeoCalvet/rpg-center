@@ -1,0 +1,22 @@
+{
+  "name": "Canoa do Lago Serravista",
+  "folder": "Recomeço · Veículos",
+  "size": [2, 1, 5],
+  "res": 10,
+  "description": "Canoa de madeira real para dois ocupantes 2x1x5 usada na travessia do Lago Serravista até o Refúgio das 10 Horas.",
+  "ops": [
+    { "ellipsoid": [9.5, 4.0, 24.5, 8.2, 4.8, 24.5], "color": "#69452a", "altColor": "#573822", "pattern": "stripeZ", "period": 3, "jitter": 0.025 },
+    { "clear": [0, 8, 0, 19, 9, 49] },
+    { "clearEllipsoid": [9.5, 6.2, 24.5, 6.2, 4.2, 19.5] },
+
+    { "box": [4, 5, 13, 15, 6, 16], "color": "#94643b", "jitter": 0.02 },
+    { "box": [3, 5, 24, 16, 6, 27], "color": "#94643b", "jitter": 0.02 },
+    { "box": [4, 5, 34, 15, 6, 37], "color": "#94643b", "jitter": 0.02 },
+
+    { "tube": [[5, 7, 12], [13, 7, 33]], "r": 0.65, "color": "#b8844c" },
+    { "box": [12, 7, 33, 15, 7, 39], "color": "#a8743e" },
+    { "tube": [[14, 7, 14], [6, 7, 31]], "r": 0.6, "color": "#a8743e" },
+
+    { "ellipsoid": [9.5, 5.5, 42.5, 2.2, 1.2, 2.2], "color": "#cfb37a", "jitter": 0.02 }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "name": "Casa de Barco Emborcado",
+  "folder": "Recomeço · Veículos",
+  "size": [5, 4, 9],
+  "res": 8,
+  "description": "Casco de barco encalhado e emborcado 5x4x9 (com porta de 2 blocos e pé-direito habitável) do Refúgio das 3 Horas.",
+  "ops": [
+    { "ellipsoid": [19.5, 1.0, 35.5, 18.8, 25.0, 35.5], "color": "#455d73", "altColor": "#394d61", "pattern": "stripeZ", "period": 4, "jitter": 0.03 },
+    { "box": [6, 18, 6, 33, 26, 64], "color": "#873c2e", "altColor": "#703025", "pattern": "stripeZ", "period": 3, "jitter": 0.03 },
+    { "clear": [0, 26, 0, 39, 31, 71] },
+    { "ellipsoid": [19.5, 1.0, 35.5, 18.8, 25.0, 35.5], "color": "#455d73", "jitter": 0.025 },
+    { "ellipsoid": [19.5, 14.0, 35.5, 15.8, 12.2, 31.0], "color": "#873c2e", "altColor": "#703025", "pattern": "stripeZ", "period": 3, "jitter": 0.03 },
+    { "box": [18, 24, 4, 21, 27, 66], "color": "#592820", "jitter": 0.025 },
+
+    { "box": [33, 0, 26, 39, 18, 39], "color": "#6e462a", "jitter": 0.025 },
+    { "box": [35, 1, 28, 39, 16, 37], "color": "#3d2618" },
+    { "box": [37, 1, 28, 39, 16, 37], "color": "#94613b", "altColor": "#7d5131", "pattern": "stripeZ", "period": 2 },
+    { "box": [39, 8, 35, 39, 10, 36], "color": "#d4a438" },
+
+    { "box": [35, 8, 45, 38, 12, 49], "color": "#e8cf7d" },
+    { "box": [35, 8, 16, 38, 12, 20], "color": "#e8cf7d" },
+    { "box": [1, 8, 30, 4, 12, 35], "color": "#e8cf7d" },
+
+    { "box": [3, 5, 16, 6, 11, 24], "color": "#9c6d40", "jitter": 0.03 },
+    { "box": [29, 21, 18, 32, 31, 21], "color": "#4a4f57", "jitter": 0.02 },
+    { "box": [29, 30, 18, 32, 31, 21], "color": "#2e3138" },
+    { "ellipsoid": [36.5, 3.5, 22.0, 2.5, 3.5, 2.5], "color": "#5c3c24", "jitter": 0.02 }
+  ]
+}

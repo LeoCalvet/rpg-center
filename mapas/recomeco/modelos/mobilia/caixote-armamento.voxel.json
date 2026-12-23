@@ -1,0 +1,30 @@
+{
+  "name": "Caixotes de Armamento",
+  "folder": "Recomeço · Mobília",
+  "size": [2, 2, 2],
+  "res": 12,
+  "description": "Palete militar 2x2x2 (altura humana) com caixotes pesados de armas, munição, latas e fuzis do Refúgio das 6 Horas.",
+  "ops": [
+    { "box": [0, 0, 0, 23, 2, 23], "color": "#6e4c2e", "altColor": "#593d24", "pattern": "stripeX", "period": 4, "jitter": 0.025 },
+
+    { "box": [1, 2, 2, 13, 13, 21], "color": "#4c5c3e", "altColor": "#414f35", "pattern": "stripeY", "period": 3, "jitter": 0.025 },
+    { "box": [1, 2, 2, 2, 13, 3], "color": "#2e3338" },
+    { "box": [12, 2, 2, 13, 13, 3], "color": "#2e3338" },
+    { "box": [1, 2, 20, 2, 13, 21], "color": "#2e3338" },
+    { "box": [12, 2, 20, 13, 13, 21], "color": "#2e3338" },
+    { "box": [4, 7, 21, 10, 8, 21], "color": "#d9b43b" },
+
+    { "box": [14, 2, 4, 22, 11, 20], "color": "#556345", "altColor": "#475439", "pattern": "stripeY", "period": 3, "jitter": 0.025 },
+    { "box": [16, 6, 20, 20, 7, 20], "color": "#d9b43b" },
+
+    { "box": [3, 14, 5, 13, 22, 17], "color": "#3d4a35", "jitter": 0.025 },
+    { "box": [4, 22, 6, 12, 23, 16], "color": "#2b3036" },
+    { "box": [6, 18, 17, 10, 19, 17], "color": "#d4a438" },
+
+    { "tube": [[18, 12, 12], [18, 20, 12]], "r": 3.4, "color": "#7a362b", "jitter": 0.025 },
+    { "box": [16, 20, 10, 20, 21, 14], "color": "#454a54" },
+
+    { "tube": [[15, 12, 3], [19, 13, 21]], "r": 0.9, "color": "#3b4047" },
+    { "box": [14, 12, 3, 16, 13, 8], "color": "#694328" }
+  ]
+}

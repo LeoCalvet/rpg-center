@@ -1,0 +1,1128 @@
+{
+  "ops": [
+    {
+      "op": "fill",
+      "from": [
+        -31,
+        0,
+        -27
+      ],
+      "to": [
+        31,
+        0,
+        27
+      ],
+      "color": "#6e573f"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -31,
+        1,
+        -27
+      ],
+      "to": [
+        31,
+        1,
+        27
+      ],
+      "color": "#879444"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -28,
+        1,
+        -25
+      ],
+      "to": [
+        28,
+        1,
+        7
+      ],
+      "color": "#6b7078"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -4,
+        1,
+        7
+      ],
+      "to": [
+        4,
+        1,
+        27
+      ],
+      "color": "#535861"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        1,
+        10
+      ],
+      "to": [
+        0,
+        1,
+        11
+      ],
+      "color": "#c9b459"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        1,
+        14
+      ],
+      "to": [
+        0,
+        1,
+        15
+      ],
+      "color": "#c9b459"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        1,
+        18
+      ],
+      "to": [
+        0,
+        1,
+        19
+      ],
+      "color": "#c9b459"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        1,
+        22
+      ],
+      "to": [
+        0,
+        1,
+        23
+      ],
+      "color": "#c9b459"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        1,
+        26
+      ],
+      "to": [
+        0,
+        1,
+        27
+      ],
+      "color": "#c9b459"
+    },
+    {
+      "op": "walls",
+      "from": [
+        -29,
+        2,
+        -26
+      ],
+      "to": [
+        29,
+        7,
+        8
+      ],
+      "color": "#5d636e"
+    },
+    {
+      "op": "clear",
+      "from": [
+        -4,
+        2,
+        8
+      ],
+      "to": [
+        4,
+        5,
+        8
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -5,
+        2,
+        8
+      ],
+      "to": [
+        -5,
+        8,
+        8
+      ],
+      "color": "#454a54"
+    },
+    {
+      "op": "fill",
+      "from": [
+        5,
+        2,
+        8
+      ],
+      "to": [
+        5,
+        8,
+        8
+      ],
+      "color": "#454a54"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -5,
+        6,
+        8
+      ],
+      "to": [
+        5,
+        7,
+        8
+      ],
+      "color": "#3b4047"
+    },
+    {
+      "op": "set",
+      "at": [
+        -9,
+        2,
+        10
+      ],
+      "modelId": "ia-recomeco-construcao-barricada-sucata",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        7,
+        2,
+        10
+      ],
+      "modelId": "ia-recomeco-construcao-barricada-sucata",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -5,
+        2,
+        5
+      ],
+      "modelId": "ia-recomeco-criaturas-relojoeiro",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        5,
+        2,
+        5
+      ],
+      "modelId": "ia-recomeco-criaturas-relojoeiro",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        15,
+        2,
+        4
+      ],
+      "to": [
+        15,
+        10,
+        4
+      ],
+      "color": "#474f47"
+    },
+    {
+      "op": "fill",
+      "from": [
+        21,
+        2,
+        4
+      ],
+      "to": [
+        21,
+        10,
+        4
+      ],
+      "color": "#474f47"
+    },
+    {
+      "op": "fill",
+      "from": [
+        15,
+        2,
+        10
+      ],
+      "to": [
+        15,
+        10,
+        10
+      ],
+      "color": "#474f47"
+    },
+    {
+      "op": "fill",
+      "from": [
+        21,
+        2,
+        10
+      ],
+      "to": [
+        21,
+        10,
+        10
+      ],
+      "color": "#474f47"
+    },
+    {
+      "op": "fill",
+      "from": [
+        15,
+        10,
+        4
+      ],
+      "to": [
+        21,
+        10,
+        10
+      ],
+      "color": "#6b472b"
+    },
+    {
+      "op": "walls",
+      "from": [
+        15,
+        11,
+        4
+      ],
+      "to": [
+        21,
+        11,
+        10
+      ],
+      "modelId": "parede-lateral",
+      "color": "#474f47"
+    },
+    {
+      "op": "clear",
+      "from": [
+        17,
+        11,
+        10
+      ],
+      "to": [
+        19,
+        11,
+        10
+      ]
+    },
+    {
+      "op": "clear",
+      "from": [
+        15,
+        11,
+        5
+      ],
+      "to": [
+        15,
+        11,
+        6
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        14,
+        2,
+        -4
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "set",
+      "at": [
+        14,
+        3,
+        -3
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "set",
+      "at": [
+        14,
+        4,
+        -2
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "set",
+      "at": [
+        14,
+        5,
+        -1
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "set",
+      "at": [
+        14,
+        6,
+        0
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "set",
+      "at": [
+        14,
+        7,
+        1
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "set",
+      "at": [
+        14,
+        8,
+        2
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "set",
+      "at": [
+        14,
+        9,
+        3
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "set",
+      "at": [
+        14,
+        10,
+        4
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#5c3c24"
+    },
+    {
+      "op": "fill",
+      "from": [
+        14,
+        2,
+        5
+      ],
+      "to": [
+        14,
+        10,
+        5
+      ],
+      "color": "#474f47"
+    },
+    {
+      "op": "set",
+      "at": [
+        17,
+        11,
+        8
+      ],
+      "modelId": "ia-recomeco-construcao-holofote-vigia",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        16,
+        11,
+        5
+      ],
+      "modelId": "ia-recomeco-criaturas-relojoeiro",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -26,
+        1,
+        -23
+      ],
+      "to": [
+        -6,
+        1,
+        -5
+      ],
+      "color": "#585e66"
+    },
+    {
+      "op": "walls",
+      "from": [
+        -27,
+        2,
+        -24
+      ],
+      "to": [
+        -5,
+        8,
+        -4
+      ],
+      "color": "#4d5948"
+    },
+    {
+      "op": "clear",
+      "from": [
+        -21,
+        2,
+        -4
+      ],
+      "to": [
+        -11,
+        6,
+        -4
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -27,
+        8,
+        -20
+      ],
+      "to": [
+        -5,
+        8,
+        -20
+      ],
+      "color": "#3b4047"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -27,
+        8,
+        -13
+      ],
+      "to": [
+        -5,
+        8,
+        -13
+      ],
+      "color": "#3b4047"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -27,
+        8,
+        -7
+      ],
+      "to": [
+        -5,
+        8,
+        -7
+      ],
+      "color": "#3b4047"
+    },
+    {
+      "op": "set",
+      "at": [
+        -23,
+        2,
+        -16
+      ],
+      "modelId": "ia-recomeco-veiculos-veiculo-militar",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -13,
+        2,
+        -16
+      ],
+      "modelId": "ia-recomeco-veiculos-veiculo-militar",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -25,
+        2,
+        -22
+      ],
+      "modelId": "ia-recomeco-mobilia-caixote-armamento"
+    },
+    {
+      "op": "set",
+      "at": [
+        -22,
+        2,
+        -22
+      ],
+      "modelId": "ia-recomeco-mobilia-caixote-armamento"
+    },
+    {
+      "op": "set",
+      "at": [
+        -17,
+        2,
+        -22
+      ],
+      "modelId": "ia-recomeco-mobilia-gerador-bunker",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -11,
+        2,
+        -22
+      ],
+      "modelId": "ia-mobilia-mesa-madeira",
+      "rotation": [
+        0,
+        2,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -8,
+        2,
+        -22
+      ],
+      "modelId": "ia-recomeco-mobilia-caixote-armamento"
+    },
+    {
+      "op": "set",
+      "at": [
+        -26,
+        2,
+        -7
+      ],
+      "modelId": "ia-mobilia-estante-dostoievski",
+      "rotation": [
+        0,
+        2,
+        0
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        5,
+        1,
+        -23
+      ],
+      "to": [
+        26,
+        1,
+        -15
+      ],
+      "modelId": "ia-construcao-chao-taco"
+    },
+    {
+      "op": "walls",
+      "from": [
+        4,
+        2,
+        -24
+      ],
+      "to": [
+        27,
+        6,
+        -14
+      ],
+      "color": "#7a808a"
+    },
+    {
+      "op": "clear",
+      "from": [
+        14,
+        2,
+        -14
+      ],
+      "to": [
+        17,
+        4,
+        -14
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        9,
+        4,
+        -14
+      ],
+      "modelId": "vazado",
+      "rotation": [
+        2,
+        0,
+        0
+      ],
+      "color": "#3b4047"
+    },
+    {
+      "op": "set",
+      "at": [
+        22,
+        4,
+        -14
+      ],
+      "modelId": "vazado",
+      "rotation": [
+        2,
+        0,
+        0
+      ],
+      "color": "#3b4047"
+    },
+    {
+      "op": "set",
+      "at": [
+        8,
+        2,
+        -21
+      ],
+      "modelId": "ia-mobilia-mesa-cadeiras",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        18,
+        2,
+        -21
+      ],
+      "modelId": "ia-mobilia-mesa-cadeiras",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        25,
+        2,
+        -23
+      ],
+      "modelId": "ia-mobilia-estante-dostoievski",
+      "rotation": [
+        0,
+        6,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        7,
+        2,
+        -3
+      ],
+      "modelId": "ia-recomeco-construcao-barricada-sucata",
+      "rotation": [
+        0,
+        4,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        16,
+        2,
+        -3
+      ],
+      "modelId": "ia-recomeco-construcao-barricada-sucata",
+      "rotation": [
+        0,
+        4,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        23,
+        2,
+        -3
+      ],
+      "modelId": "ia-recomeco-construcao-barricada-sucata",
+      "rotation": [
+        0,
+        4,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        8,
+        2,
+        -10
+      ],
+      "color": "#6b472b"
+    },
+    {
+      "op": "set",
+      "at": [
+        8,
+        3,
+        -10
+      ],
+      "color": "#b83b32"
+    },
+    {
+      "op": "set",
+      "at": [
+        8,
+        4,
+        -10
+      ],
+      "color": "#ebe6dc"
+    },
+    {
+      "op": "set",
+      "at": [
+        17,
+        2,
+        -10
+      ],
+      "color": "#6b472b"
+    },
+    {
+      "op": "set",
+      "at": [
+        17,
+        3,
+        -10
+      ],
+      "color": "#b83b32"
+    },
+    {
+      "op": "set",
+      "at": [
+        17,
+        4,
+        -10
+      ],
+      "color": "#ebe6dc"
+    },
+    {
+      "op": "set",
+      "at": [
+        24,
+        2,
+        -10
+      ],
+      "color": "#6b472b"
+    },
+    {
+      "op": "set",
+      "at": [
+        24,
+        3,
+        -10
+      ],
+      "color": "#b83b32"
+    },
+    {
+      "op": "set",
+      "at": [
+        24,
+        4,
+        -10
+      ],
+      "color": "#ebe6dc"
+    },
+    {
+      "op": "set",
+      "at": [
+        0,
+        2,
+        -9
+      ],
+      "modelId": "ia-recomeco-mobilia-radio-propaganda",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        11,
+        2,
+        0
+      ],
+      "modelId": "ia-recomeco-criaturas-relojoeiro",
+      "rotation": [
+        0,
+        4,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        19,
+        2,
+        -1
+      ],
+      "modelId": "ia-recomeco-criaturas-caomaleao",
+      "rotation": [
+        0,
+        6,
+        0
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -7,
+        2,
+        18
+      ],
+      "to": [
+        -6,
+        6,
+        20
+      ],
+      "color": "#787e8a"
+    },
+    {
+      "op": "fill",
+      "from": [
+        6,
+        2,
+        18
+      ],
+      "to": [
+        7,
+        6,
+        20
+      ],
+      "color": "#787e8a"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -8,
+        7,
+        17
+      ],
+      "to": [
+        8,
+        7,
+        21
+      ],
+      "modelId": "laje",
+      "color": "#8f4034"
+    },
+    {
+      "op": "set",
+      "at": [
+        -15,
+        2,
+        14
+      ],
+      "modelId": "ia-recomeco-criaturas-caomaleao",
+      "rotation": [
+        0,
+        2,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        12,
+        2,
+        18
+      ],
+      "modelId": "ia-recomeco-criaturas-caomaleao",
+      "rotation": [
+        0,
+        6,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -28,
+        2,
+        13
+      ],
+      "modelId": "ia-recomeco-natureza-arvore-cerrado",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -22,
+        2,
+        21
+      ],
+      "modelId": "ia-recomeco-natureza-arvore-cerrado",
+      "rotation": [
+        0,
+        2,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        20,
+        2,
+        13
+      ],
+      "modelId": "ia-recomeco-natureza-arvore-cerrado",
+      "rotation": [
+        0,
+        4,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        23,
+        2,
+        21
+      ],
+      "modelId": "ia-recomeco-natureza-arvore-cerrado",
+      "rotation": [
+        0,
+        6,
+        0
+      ]
+    }
+  ]
+}

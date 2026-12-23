@@ -1,0 +1,24 @@
+{
+  "name": "Ampulheta do Templo",
+  "folder": "Recomeço · Mobília",
+  "size": [2, 4, 2],
+  "res": 12,
+  "description": "Ampulheta cerimonial monumental 2x4x2 (2x a altura humana) de madeira escura, latão e areia dourada do templo A Ampulheta.",
+  "ops": [
+    { "box": [2, 0, 2, 21, 4, 21], "color": "#4f311d", "jitter": 0.02 },
+    { "box": [4, 5, 4, 19, 7, 19], "color": "#b88c38", "jitter": 0.02 },
+    { "box": [2, 43, 2, 21, 47, 21], "color": "#4f311d", "jitter": 0.02 },
+    { "box": [4, 40, 4, 19, 42, 19], "color": "#b88c38", "jitter": 0.02 },
+
+    { "box": [4, 6, 4, 6, 41, 6], "color": "#9e772f", "mirrorX": true },
+    { "box": [4, 6, 17, 6, 41, 19], "color": "#9e772f", "mirrorX": true },
+
+    { "ellipsoid": [11.5, 14.5, 11.5, 6.8, 8.2, 6.8], "color": "#b5d4de", "jitter": 0.015 },
+    { "ellipsoid": [11.5, 33.0, 11.5, 6.8, 8.2, 6.8], "color": "#b5d4de", "jitter": 0.015 },
+    { "box": [9, 22, 9, 14, 25, 14], "color": "#d4a438" },
+
+    { "ellipsoid": [11.5, 10.5, 11.5, 5.8, 4.2, 5.8], "color": "#e6bc55", "jitter": 0.02 },
+    { "ellipsoid": [11.5, 30.5, 11.5, 4.8, 3.2, 4.8], "color": "#e6bc55", "jitter": 0.02 },
+    { "box": [11, 13, 11, 12, 30, 12], "color": "#f2cf68" }
+  ]
+}

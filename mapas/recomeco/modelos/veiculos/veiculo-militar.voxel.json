@@ -1,0 +1,37 @@
+{
+  "name": "Veículo Militar Pré-Colapso",
+  "folder": "Recomeço · Veículos",
+  "size": [3, 3, 6],
+  "res": 8,
+  "description": "Utilitário blindado militar pré-Colapso 3x3x6 (1,5x a altura humana) do Refúgio das 6 Horas com pintura verde-oliva, cabine protegida e carga.",
+  "ops": [
+    { "box": [1, 0, 8, 5, 7, 15], "color": "#1f2226", "jitter": 0.02, "mirrorX": true },
+    { "box": [1, 2, 10, 1, 5, 13], "color": "#636b75", "mirrorX": true },
+    { "box": [1, 0, 32, 5, 7, 39], "color": "#1f2226", "jitter": 0.02, "mirrorX": true },
+    { "box": [1, 2, 34, 1, 5, 37], "color": "#636b75", "mirrorX": true },
+
+    { "box": [4, 4, 2, 19, 7, 46], "color": "#343b30", "jitter": 0.02 },
+    { "box": [2, 7, 2, 21, 13, 46], "color": "#4b593c", "altColor": "#424f35", "pattern": "checker", "jitter": 0.03 },
+    { "box": [2, 7, 45, 21, 10, 47], "color": "#2b2f36" },
+    { "box": [5, 9, 46, 18, 12, 46], "color": "#25292e", "altColor": "#4f565e", "pattern": "stripeX", "period": 2 },
+    { "box": [3, 10, 46, 5, 12, 46], "color": "#f5df7a", "mirrorX": true },
+
+    { "box": [3, 13, 33, 20, 15, 45], "color": "#526142", "jitter": 0.03 },
+    { "box": [5, 14, 37, 10, 15, 41], "color": "#75462f", "jitter": 0.03 },
+
+    { "box": [3, 13, 17, 20, 22, 33], "color": "#49573b", "jitter": 0.025 },
+    { "box": [5, 16, 32, 18, 20, 33], "color": "#202b36" },
+    { "box": [11, 16, 33, 12, 20, 33], "color": "#49573b" },
+    { "box": [3, 16, 20, 3, 20, 29], "color": "#202b36", "mirrorX": true },
+    { "box": [4, 22, 18, 19, 23, 32], "color": "#556345", "jitter": 0.02 },
+    { "box": [9, 23, 22, 14, 23, 27], "color": "#384231" },
+
+    { "box": [3, 13, 3, 20, 16, 16], "color": "#3d4732", "jitter": 0.025 },
+    { "clear": [5, 13, 5, 18, 16, 16] },
+    { "box": [6, 13, 6, 13, 17, 13], "color": "#6e5c3e", "jitter": 0.025 },
+    { "box": [14, 13, 7, 18, 16, 14], "color": "#8a3c2e", "jitter": 0.02 },
+
+    { "box": [8, 8, 1, 15, 14, 2], "color": "#202328" },
+    { "box": [11, 10, 1, 12, 12, 1], "color": "#616873" }
+  ]
+}

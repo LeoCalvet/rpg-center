@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-23T03:58:24.040Z",
+  "updatedAt": "2026-12-23T13:04:33.375Z",
   "models": [
     {
       "modelId": "ia-construcao-chao-taco",
@@ -168,6 +168,370 @@
       "description": "Planta alaranjada de 2 blocos de altura em vaso de terracota rachado com cacos na base.",
       "file": "modelos-ia/plantas/planta-vaso-quebrado.glb",
       "bytes": 22828
+    },
+    {
+      "modelId": "ia-recomeco-construcao-barricada-sucata",
+      "name": "Barricada de Sucata",
+      "folder": "Recomeço · Construção",
+      "size": [
+        3,
+        2,
+        1
+      ],
+      "pixelArt": true,
+      "description": "Barricada defensiva 3x2x1 com cobertura de peito/cabeça humana feita de sacos de areia, chapas metálicas enferrujadas e estacas.",
+      "file": "mapas/recomeco/modelos/construcao/barricada-sucata.glb",
+      "bytes": 419676
+    },
+    {
+      "modelId": "ia-recomeco-construcao-escotilha-bunker",
+      "name": "Escotilha do Bunker",
+      "folder": "Recomeço · Construção",
+      "size": [
+        3,
+        2,
+        3
+      ],
+      "pixelArt": true,
+      "description": "Escotilha pesada 3x2x3 sobre aro de concreto rachado, roda de travamento e duto de ventilação ligando o Abrigo Meia-Noite à superfície.",
+      "file": "mapas/recomeco/modelos/construcao/escotilha-bunker.glb",
+      "bytes": 639072
+    },
+    {
+      "modelId": "ia-recomeco-construcao-estatua-alexandre",
+      "name": "Estátua de Alexandre Ramos",
+      "folder": "Recomeço · Construção",
+      "size": [
+        3,
+        7,
+        3
+      ],
+      "pixelArt": true,
+      "description": "Monumento imponente 3x7x3 (3,5x a altura humana) de bronze patinado e pedra do fundador Alexandre Ramos no marco dos 32 minutos.",
+      "file": "mapas/recomeco/modelos/construcao/estatua-alexandre.glb",
+      "bytes": 729464
+    },
+    {
+      "modelId": "ia-recomeco-construcao-holofote-vigia",
+      "name": "Holofote de Vigia",
+      "folder": "Recomeço · Construção",
+      "size": [
+        2,
+        3,
+        2
+      ],
+      "pixelArt": true,
+      "description": "Canhão de luz militar pesado 2x3x2 com tripé industrial, alças de mira e bateria das torres do Refúgio das 6 Horas.",
+      "file": "mapas/recomeco/modelos/construcao/holofote-vigia.glb",
+      "bytes": 515484
+    },
+    {
+      "modelId": "ia-recomeco-construcao-mostrador-relogio",
+      "name": "Mostrador da Torre do Relógio (11h11)",
+      "folder": "Recomeço · Construção",
+      "size": [
+        5,
+        5,
+        1
+      ],
+      "pixelArt": true,
+      "description": "Mostrador monumental 5x5x1 de bronze e latão da Torre do Relógio com ponteiros fixos na Hora da Revelação (11h11).",
+      "file": "mapas/recomeco/modelos/construcao/mostrador-relogio.glb",
+      "bytes": 1179024
+    },
+    {
+      "modelId": "ia-recomeco-construcao-pira-revelacao",
+      "name": "Pira da Revelação",
+      "folder": "Recomeço · Construção",
+      "size": [
+        3,
+        4,
+        3
+      ],
+      "pixelArt": true,
+      "description": "Grande pira cerimonial 3x4x3 de ferro forjado e pedra escura com lenha e chamas altas (2x a altura humana) da Praça Solar.",
+      "file": "mapas/recomeco/modelos/construcao/pira-revelacao.glb",
+      "bytes": 943212
+    },
+    {
+      "modelId": "ia-recomeco-construcao-ponte-corda",
+      "name": "Ponte Suspensa de Corda",
+      "folder": "Recomeço · Construção",
+      "size": [
+        2,
+        2,
+        1
+      ],
+      "pixelArt": true,
+      "description": "Módulo largo 2x2x1 de ponte suspensa de corda e tábuas irregulares (guarda-corpo na altura do peito humano) do Refúgio das 10 Horas.",
+      "file": "mapas/recomeco/modelos/construcao/ponte-corda.glb",
+      "bytes": 294004
+    },
+    {
+      "modelId": "ia-recomeco-construcao-silo-suprimentos",
+      "name": "Silo de Suprimentos",
+      "folder": "Recomeço · Construção",
+      "size": [
+        4,
+        6,
+        4
+      ],
+      "pixelArt": true,
+      "description": "Silo cilíndrico 4x6x4 (3x a altura humana) de metal corrugado com porta real de 2 blocos, escada lateral e telhado cônico.",
+      "file": "mapas/recomeco/modelos/construcao/silo-suprimentos.glb",
+      "bytes": 1200872
+    },
+    {
+      "modelId": "ia-recomeco-criaturas-caomaleao",
+      "name": "Cãomaleão",
+      "folder": "Recomeço · Criaturas",
+      "size": [
+        2,
+        2,
+        3
+      ],
+      "pixelArt": true,
+      "description": "Cão de guarda assimilado com camaleão de 2x2x3 blocos, porte intimidador frente a humanos, escamas camufladas, crista e cauda espiral.",
+      "file": "mapas/recomeco/modelos/criaturas/caomaleao.glb",
+      "bytes": 293348
+    },
+    {
+      "modelId": "ia-recomeco-criaturas-bararrato",
+      "name": "Enxame de Bararratos",
+      "folder": "Recomeço · Criaturas",
+      "size": [
+        2,
+        1,
+        2
+      ],
+      "pixelArt": true,
+      "description": "Enxame 2x1x2 de bararratos (barata e rato) rastejando sobre concreto rachado dos túneis do Abrigo Meia-Noite.",
+      "file": "mapas/recomeco/modelos/criaturas/bararrato.glb",
+      "bytes": 368932
+    },
+    {
+      "modelId": "ia-recomeco-criaturas-harpia-acu",
+      "name": "Harpia-Açu",
+      "folder": "Recomeço · Criaturas",
+      "size": [
+        5,
+        5,
+        5
+      ],
+      "pixelArt": true,
+      "description": "Predador ápice assimilado (harpia e jacaré-açu) de 5x5x5 blocos com asas abertas de 4,5m, couraça reptiliana e mandíbula de jacaré.",
+      "file": "mapas/recomeco/modelos/criaturas/harpia-acu.glb",
+      "bytes": 867552
+    },
+    {
+      "modelId": "ia-recomeco-criaturas-polvoreia",
+      "name": "Polvoréia Anfíbio",
+      "folder": "Recomeço · Criaturas",
+      "size": [
+        5,
+        4,
+        5
+      ],
+      "pixelArt": true,
+      "description": "Chefe assimilado (polvo e moreia) colossal de 5x4x5 blocos sobre ninho viscoso de adipocere com 8 tentáculos e mandíbula dupla.",
+      "file": "mapas/recomeco/modelos/criaturas/polvoreia.glb",
+      "bytes": 939124
+    },
+    {
+      "modelId": "ia-recomeco-criaturas-relojoeiro",
+      "name": "Relojoeiro do Culto",
+      "folder": "Recomeço · Criaturas",
+      "size": [
+        1,
+        2,
+        1
+      ],
+      "pixelArt": true,
+      "description": "Guarda armado do Culto do Ponteiro com manto grafite, capuz, emblema dourado de relógio no peito e fuzil.",
+      "file": "mapas/recomeco/modelos/criaturas/relojoeiro.glb",
+      "bytes": 239564
+    },
+    {
+      "modelId": "ia-recomeco-criaturas-sacerdote-ponteiro",
+      "name": "Sacerdote do Ponteiro",
+      "folder": "Recomeço · Criaturas",
+      "size": [
+        1,
+        2,
+        1
+      ],
+      "pixelArt": true,
+      "description": "Sacerdote da Revelação em túnica bordô e estola dourada segurando um cajado cerimonial com relógio.",
+      "file": "mapas/recomeco/modelos/criaturas/sacerdote-ponteiro.glb",
+      "bytes": 243600
+    },
+    {
+      "modelId": "ia-recomeco-mobilia-ampulheta-templo",
+      "name": "Ampulheta do Templo",
+      "folder": "Recomeço · Mobília",
+      "size": [
+        2,
+        4,
+        2
+      ],
+      "pixelArt": true,
+      "description": "Ampulheta cerimonial monumental 2x4x2 (2x a altura humana) de madeira escura, latão e areia dourada do templo A Ampulheta.",
+      "file": "mapas/recomeco/modelos/mobilia/ampulheta-templo.glb",
+      "bytes": 995628
+    },
+    {
+      "modelId": "ia-recomeco-mobilia-balcao-torna-hora",
+      "name": "Balcão do Bar Torna Hora",
+      "folder": "Recomeço · Mobília",
+      "size": [
+        4,
+        2,
+        2
+      ],
+      "pixelArt": true,
+      "description": "Balcão completo 4x2x2 do bar Torna Hora (fachada da Cronos) com bancos, garrafas, caderno secreto e pórtico com relógio quebrado.",
+      "file": "mapas/recomeco/modelos/mobilia/balcao-torna-hora.glb",
+      "bytes": 634376
+    },
+    {
+      "modelId": "ia-recomeco-mobilia-bancada-relojoeiro",
+      "name": "Bancada de Relojoeiro",
+      "folder": "Recomeço · Mobília",
+      "size": [
+        3,
+        2,
+        2
+      ],
+      "pixelArt": true,
+      "description": "Estação de oficina 3x2x2 do Abrigo Meia-Noite com tampo largo, painel de relógios, ferramentas, lupa, luminária e banqueta.",
+      "file": "mapas/recomeco/modelos/mobilia/bancada-relojoeiro.glb",
+      "bytes": 536252
+    },
+    {
+      "modelId": "ia-recomeco-mobilia-caixote-armamento",
+      "name": "Caixotes de Armamento",
+      "folder": "Recomeço · Mobília",
+      "size": [
+        2,
+        2,
+        2
+      ],
+      "pixelArt": true,
+      "description": "Palete militar 2x2x2 (altura humana) com caixotes pesados de armas, munição, latas e fuzis do Refúgio das 6 Horas.",
+      "file": "mapas/recomeco/modelos/mobilia/caixote-armamento.glb",
+      "bytes": 531880
+    },
+    {
+      "modelId": "ia-recomeco-mobilia-gerador-bunker",
+      "name": "Gerador Pré-Colapso",
+      "folder": "Recomeço · Mobília",
+      "size": [
+        3,
+        3,
+        2
+      ],
+      "pixelArt": true,
+      "description": "Gerador elétrico industrial pesado 3x3x2 (1,5x a altura humana) do Abrigo Meia-Noite e do Refúgio das 6 Horas com tanque e faíscas.",
+      "file": "mapas/recomeco/modelos/mobilia/gerador-bunker.glb",
+      "bytes": 524492
+    },
+    {
+      "modelId": "ia-recomeco-mobilia-radio-propaganda",
+      "name": "Poste de Rádio e Propaganda",
+      "folder": "Recomeço · Mobília",
+      "size": [
+        2,
+        4,
+        2
+      ],
+      "pixelArt": true,
+      "description": "Poste alto 2x4x2 (2x a altura humana) com console de rádio pré-Colapso e 4 alto-falantes de propaganda do Culto do Ponteiro.",
+      "file": "mapas/recomeco/modelos/mobilia/radio-propaganda.glb",
+      "bytes": 537272
+    },
+    {
+      "modelId": "ia-recomeco-natureza-arvore-cerrado",
+      "name": "Árvore do Cerrado",
+      "folder": "Recomeço · Natureza",
+      "size": [
+        5,
+        6,
+        5
+      ],
+      "pixelArt": true,
+      "description": "Árvore retorcida de 5x6x5 blocos típica do cerrado do Berço Relógio com tronco sinuoso, galhos abertos e copa seca.",
+      "file": "mapas/recomeco/modelos/natureza/arvore-cerrado.glb",
+      "bytes": 1095364
+    },
+    {
+      "modelId": "ia-recomeco-natureza-arvore-rocha",
+      "name": "Árvore-Rocha",
+      "folder": "Recomeço · Natureza",
+      "size": [
+        8,
+        13,
+        8
+      ],
+      "pixelArt": true,
+      "description": "Árvore gigante mineralizada do Refúgio das 10 Horas (8x13x8 blocos, 6,5x a altura humana) com tronco de rocha, raízes e copa pantanosa.",
+      "file": "mapas/recomeco/modelos/natureza/arvore-rocha.glb",
+      "bytes": 5015144
+    },
+    {
+      "modelId": "ia-recomeco-natureza-fungo-subterraneo",
+      "name": "Cultivo de Fungos",
+      "folder": "Recomeço · Natureza",
+      "size": [
+        2,
+        2,
+        2
+      ],
+      "pixelArt": true,
+      "description": "Canteiro 2x2x2 de cogumelos e fungos subterrâneos cultivados no Abrigo Meia-Noite e presentes nas ruínas alagadas.",
+      "file": "mapas/recomeco/modelos/natureza/fungo-subterraneo.glb",
+      "bytes": 528200
+    },
+    {
+      "modelId": "ia-recomeco-veiculos-canoa-mangue",
+      "name": "Canoa do Lago Serravista",
+      "folder": "Recomeço · Veículos",
+      "size": [
+        2,
+        1,
+        5
+      ],
+      "pixelArt": true,
+      "description": "Canoa de madeira real para dois ocupantes 2x1x5 usada na travessia do Lago Serravista até o Refúgio das 10 Horas.",
+      "file": "mapas/recomeco/modelos/veiculos/canoa-mangue.glb",
+      "bytes": 491936
+    },
+    {
+      "modelId": "ia-recomeco-veiculos-casco-barco-casa",
+      "name": "Casa de Barco Emborcado",
+      "folder": "Recomeço · Veículos",
+      "size": [
+        5,
+        4,
+        9
+      ],
+      "pixelArt": true,
+      "description": "Casco de barco encalhado e emborcado 5x4x9 (com porta de 2 blocos e pé-direito habitável) do Refúgio das 3 Horas.",
+      "file": "mapas/recomeco/modelos/veiculos/casco-barco-casa.glb",
+      "bytes": 1765016
+    },
+    {
+      "modelId": "ia-recomeco-veiculos-veiculo-militar",
+      "name": "Veículo Militar Pré-Colapso",
+      "folder": "Recomeço · Veículos",
+      "size": [
+        3,
+        3,
+        6
+      ],
+      "pixelArt": true,
+      "description": "Utilitário blindado militar pré-Colapso 3x3x6 (1,5x a altura humana) do Refúgio das 6 Horas com pintura verde-oliva, cabine protegida e carga.",
+      "file": "mapas/recomeco/modelos/veiculos/veiculo-militar.glb",
+      "bytes": 822868
     }
   ]
 }

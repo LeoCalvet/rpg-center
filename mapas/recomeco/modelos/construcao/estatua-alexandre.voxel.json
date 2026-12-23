@@ -1,0 +1,29 @@
+{
+  "name": "Estátua de Alexandre Ramos",
+  "folder": "Recomeço · Construção",
+  "size": [3, 7, 3],
+  "res": 8,
+  "description": "Monumento imponente 3x7x3 (3,5x a altura humana) de bronze patinado e pedra do fundador Alexandre Ramos no marco dos 32 minutos.",
+  "ops": [
+    { "box": [1, 0, 1, 22, 4, 22], "color": "#7b808a", "jitter": 0.025 },
+    { "box": [3, 5, 3, 20, 16, 20], "color": "#8c929e", "altColor": "#7d838f", "pattern": "stripeY", "period": 3, "jitter": 0.025 },
+    { "box": [2, 17, 2, 21, 19, 21], "color": "#6e747f", "jitter": 0.02 },
+    { "box": [7, 9, 20, 16, 14, 21], "color": "#b88c3b", "jitter": 0.02 },
+    { "box": [8, 10, 21, 15, 13, 21], "color": "#785a26" },
+
+    { "box": [6, 20, 7, 17, 32, 16], "color": "#586e68", "altColor": "#4c5e59", "pattern": "stripeX", "period": 3, "jitter": 0.03 },
+    { "box": [7, 32, 8, 16, 42, 15], "color": "#5f7871", "jitter": 0.03 },
+    { "box": [6, 40, 7, 17, 42, 16], "color": "#4f635d", "jitter": 0.025 },
+
+    { "tube": [[7, 40, 11], [4, 34, 13], [6, 31, 16]], "r": 1.8, "rEnd": 1.3, "color": "#566b65", "jitter": 0.025 },
+    { "box": [5, 29, 16, 9, 34, 18], "color": "#4a5c56" },
+
+    { "tube": [[16, 41, 11], [19, 46, 13], [18, 49, 14]], "r": 1.8, "rEnd": 1.4, "color": "#566b65", "jitter": 0.025 },
+    { "ellipsoid": [18, 52.0, 14.5, 3.6, 3.6, 1.5], "color": "#d4a438", "jitter": 0.02 },
+    { "ellipsoid": [18, 52.0, 15.3, 2.3, 2.3, 0.8], "color": "#ede2c5" },
+    { "box": [17, 51, 15, 18, 54, 16], "color": "#2b2623" },
+
+    { "ellipsoid": [11.5, 46.5, 11.5, 2.9, 3.6, 3.1], "color": "#5e756e", "jitter": 0.025 },
+    { "box": [10, 44, 14, 13, 45, 15], "color": "#4d615b" }
+  ]
+}

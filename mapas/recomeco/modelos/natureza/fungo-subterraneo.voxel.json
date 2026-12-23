@@ -1,0 +1,32 @@
+{
+  "name": "Cultivo de Fungos",
+  "folder": "Recomeço · Natureza",
+  "size": [2, 2, 2],
+  "res": 12,
+  "description": "Canteiro 2x2x2 de cogumelos e fungos subterrâneos cultivados no Abrigo Meia-Noite e presentes nas ruínas alagadas.",
+  "ops": [
+    { "box": [0, 0, 0, 23, 2, 23], "color": "#453930", "altColor": "#3b4d37", "pattern": "checker", "jitter": 0.03 },
+    { "ellipsoid": [11.5, 3, 11.5, 9.5, 2.0, 9.5], "color": "#3d332b", "jitter": 0.03 },
+
+    { "tube": [[12, 3, 12], [12, 16, 12]], "r": 2.1, "rEnd": 1.5, "color": "#dfd3bc", "jitter": 0.02 },
+    { "ellipsoid": [12, 18.5, 12, 6.8, 3.8, 6.8], "color": "#b88a56", "jitter": 0.03 },
+    { "clear": [5, 13, 5, 19, 15, 19] },
+    { "tube": [[12, 3, 12], [12, 16, 12]], "r": 1.9, "rEnd": 1.4, "color": "#dfd3bc", "jitter": 0.02 },
+    { "box": [9, 21, 10, 10, 22, 11], "color": "#e8dfc8" },
+    { "box": [14, 21, 13, 15, 22, 14], "color": "#e8dfc8" },
+
+    { "tube": [[5, 3, 7], [4.5, 10.5, 6.5]], "r": 1.35, "rEnd": 1.0, "color": "#d6cab4", "jitter": 0.02 },
+    { "ellipsoid": [4.5, 12.0, 6.5, 3.8, 2.2, 3.8], "color": "#7b6c85", "jitter": 0.03 },
+    { "voxel": [3, 14, 6], "color": "#9be0a8" },
+
+    { "tube": [[19, 3, 16], [19.5, 11.5, 17]], "r": 1.4, "rEnd": 1.0, "color": "#d6cab4", "jitter": 0.02 },
+    { "ellipsoid": [19.5, 13.0, 17, 4.0, 2.4, 4.0], "color": "#c99b63", "jitter": 0.03 },
+
+    { "tube": [[6, 3, 18], [5.5, 8.5, 19]], "r": 1.1, "rEnd": 0.85, "color": "#dfd3bc" },
+    { "ellipsoid": [5.5, 9.8, 19, 3.0, 1.8, 3.0], "color": "#6f8266", "jitter": 0.03 },
+    { "voxel": [5, 11, 19], "color": "#a8eba8" },
+
+    { "tube": [[18, 3, 5], [18.5, 9, 4.5]], "r": 1.1, "rEnd": 0.85, "color": "#dfd3bc" },
+    { "ellipsoid": [18.5, 10.2, 4.5, 3.2, 1.9, 3.2], "color": "#877691", "jitter": 0.03 }
+  ]
+}

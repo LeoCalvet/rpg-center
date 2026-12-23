@@ -1,0 +1,39 @@
+{
+  "name": "Bancada de Relojoeiro",
+  "folder": "Recomeço · Mobília",
+  "size": [3, 2, 2],
+  "res": 10,
+  "description": "Estação de oficina 3x2x2 do Abrigo Meia-Noite com tampo largo, painel de relógios, ferramentas, lupa, luminária e banqueta.",
+  "ops": [
+    { "box": [1, 0, 2, 3, 9, 4], "color": "#543622", "mirrorX": true },
+    { "box": [1, 0, 11, 3, 9, 13], "color": "#543622", "mirrorX": true },
+    { "box": [3, 2, 3, 26, 3, 12], "color": "#452c1b" },
+    { "box": [0, 9, 1, 29, 10, 14], "color": "#8f5d38", "altColor": "#7d5030", "pattern": "stripeZ", "period": 3, "jitter": 0.025 },
+    { "box": [0, 11, 1, 29, 19, 2], "color": "#613e26", "altColor": "#543622", "pattern": "stripeY", "period": 3, "jitter": 0.025 },
+
+    { "box": [10, 11, 6, 14, 11, 10], "color": "#d4a438" },
+    { "box": [11, 11, 7, 13, 11, 9], "color": "#ede3c7" },
+    { "box": [17, 11, 6, 20, 11, 9], "color": "#b88d3d" },
+    { "voxel": [15, 11, 11], "color": "#c7cdd6" },
+    { "voxel": [22, 11, 11], "color": "#d4a438" },
+    { "box": [7, 11, 10, 9, 11, 12], "color": "#454c57" },
+
+    { "box": [3, 11, 4, 6, 11, 7], "color": "#383d45" },
+    { "tube": [[4, 11, 5], [4, 17, 6], [7, 17, 8]], "r": 0.7, "color": "#474d57" },
+    { "box": [6, 16, 7, 8, 17, 9], "color": "#f5df78" },
+
+    { "box": [24, 11, 5, 26, 15, 7], "color": "#737b87" },
+    { "box": [22, 14, 6, 24, 15, 7], "color": "#a8d8e8" },
+
+    { "ellipsoid": [14.5, 15.5, 3.0, 2.5, 2.5, 0.8], "color": "#d4a438" },
+    { "ellipsoid": [14.5, 15.5, 3.4, 1.6, 1.6, 0.5], "color": "#ede3c7" },
+    { "box": [9, 14, 3, 10, 17, 3], "color": "#b8c0cc" },
+    { "box": [19, 14, 3, 20, 17, 3], "color": "#b8c0cc" },
+
+    { "box": [12, 0, 15, 13, 6, 16], "color": "#543622" },
+    { "box": [16, 0, 15, 17, 6, 16], "color": "#543622" },
+    { "box": [12, 0, 18, 13, 6, 19], "color": "#543622" },
+    { "box": [16, 0, 18, 17, 6, 19], "color": "#543622" },
+    { "box": [11, 6, 14, 18, 7, 19], "color": "#8f5d38" }
+  ]
+}

@@ -1,0 +1,1042 @@
+{
+  "ops": [
+    {
+      "op": "fill",
+      "from": [
+        -29,
+        0,
+        -23
+      ],
+      "to": [
+        29,
+        0,
+        23
+      ],
+      "color": "#383d45"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -29,
+        1,
+        -23
+      ],
+      "to": [
+        29,
+        1,
+        23
+      ],
+      "color": "#5e646e"
+    },
+    {
+      "op": "walls",
+      "from": [
+        -29,
+        2,
+        -23
+      ],
+      "to": [
+        29,
+        7,
+        23
+      ],
+      "color": "#474d57"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -28,
+        7,
+        -10
+      ],
+      "to": [
+        11,
+        7,
+        -10
+      ],
+      "color": "#3c414a"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -28,
+        7,
+        10
+      ],
+      "to": [
+        11,
+        7,
+        10
+      ],
+      "color": "#3c414a"
+    },
+    {
+      "op": "fill",
+      "from": [
+        11,
+        2,
+        -22
+      ],
+      "to": [
+        11,
+        7,
+        22
+      ],
+      "color": "#4a5059"
+    },
+    {
+      "op": "clear",
+      "from": [
+        11,
+        2,
+        -2
+      ],
+      "to": [
+        11,
+        4,
+        2
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -11,
+        2,
+        -10
+      ],
+      "to": [
+        -11,
+        7,
+        10
+      ],
+      "color": "#4a5059"
+    },
+    {
+      "op": "clear",
+      "from": [
+        -11,
+        2,
+        -1
+      ],
+      "to": [
+        -11,
+        4,
+        1
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -28,
+        2,
+        -10
+      ],
+      "to": [
+        10,
+        7,
+        -10
+      ],
+      "color": "#4a5059"
+    },
+    {
+      "op": "clear",
+      "from": [
+        -1,
+        2,
+        -10
+      ],
+      "to": [
+        1,
+        4,
+        -10
+      ]
+    },
+    {
+      "op": "clear",
+      "from": [
+        -20,
+        2,
+        -10
+      ],
+      "to": [
+        -18,
+        4,
+        -10
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -28,
+        2,
+        10
+      ],
+      "to": [
+        10,
+        7,
+        10
+      ],
+      "color": "#4a5059"
+    },
+    {
+      "op": "clear",
+      "from": [
+        -1,
+        2,
+        10
+      ],
+      "to": [
+        1,
+        4,
+        10
+      ]
+    },
+    {
+      "op": "clear",
+      "from": [
+        -19,
+        2,
+        10
+      ],
+      "to": [
+        -17,
+        4,
+        10
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -7,
+        1,
+        -6
+      ],
+      "to": [
+        7,
+        1,
+        6
+      ],
+      "color": "#4c4347"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -3,
+        1,
+        -3
+      ],
+      "to": [
+        3,
+        1,
+        3
+      ],
+      "color": "#6b232e"
+    },
+    {
+      "op": "set",
+      "at": [
+        -1,
+        2,
+        -7
+      ],
+      "modelId": "ia-recomeco-mobilia-ampulheta-templo",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        3,
+        2,
+        -6
+      ],
+      "modelId": "ia-recomeco-criaturas-sacerdote-ponteiro",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -8,
+        2,
+        -8
+      ],
+      "modelId": "ia-recomeco-mobilia-radio-propaganda",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -6,
+        2,
+        2
+      ],
+      "to": [
+        -2,
+        2,
+        2
+      ],
+      "modelId": "laje",
+      "color": "#5c412c"
+    },
+    {
+      "op": "fill",
+      "from": [
+        2,
+        2,
+        2
+      ],
+      "to": [
+        6,
+        2,
+        2
+      ],
+      "modelId": "laje",
+      "color": "#5c412c"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -6,
+        2,
+        5
+      ],
+      "to": [
+        -2,
+        2,
+        5
+      ],
+      "modelId": "laje",
+      "color": "#5c412c"
+    },
+    {
+      "op": "fill",
+      "from": [
+        2,
+        2,
+        5
+      ],
+      "to": [
+        6,
+        2,
+        5
+      ],
+      "modelId": "laje",
+      "color": "#5c412c"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -28,
+        1,
+        -9
+      ],
+      "to": [
+        -12,
+        1,
+        9
+      ],
+      "color": "#4f555e"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -28,
+        2,
+        -3
+      ],
+      "to": [
+        -19,
+        6,
+        -3
+      ],
+      "color": "#535963"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -28,
+        2,
+        3
+      ],
+      "to": [
+        -19,
+        6,
+        3
+      ],
+      "color": "#535963"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -19,
+        2,
+        -9
+      ],
+      "to": [
+        -19,
+        6,
+        9
+      ],
+      "modelId": "vazado",
+      "rotation": [
+        0,
+        0,
+        2
+      ],
+      "color": "#333840"
+    },
+    {
+      "op": "clear",
+      "from": [
+        -19,
+        2,
+        -6
+      ],
+      "to": [
+        -19,
+        4,
+        -5
+      ]
+    },
+    {
+      "op": "clear",
+      "from": [
+        -19,
+        2,
+        0
+      ],
+      "to": [
+        -19,
+        4,
+        1
+      ]
+    },
+    {
+      "op": "clear",
+      "from": [
+        -19,
+        2,
+        6
+      ],
+      "to": [
+        -19,
+        4,
+        7
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -27,
+        2,
+        -8
+      ],
+      "to": [
+        -24,
+        2,
+        -8
+      ],
+      "modelId": "laje",
+      "color": "#787e8a"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -27,
+        2,
+        -2
+      ],
+      "to": [
+        -24,
+        2,
+        -2
+      ],
+      "modelId": "laje",
+      "color": "#787e8a"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -27,
+        2,
+        7
+      ],
+      "to": [
+        -24,
+        2,
+        7
+      ],
+      "modelId": "laje",
+      "color": "#787e8a"
+    },
+    {
+      "op": "set",
+      "at": [
+        -15,
+        2,
+        -4
+      ],
+      "modelId": "ia-recomeco-criaturas-relojoeiro",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -15,
+        2,
+        4
+      ],
+      "modelId": "ia-recomeco-criaturas-relojoeiro",
+      "rotation": [
+        0,
+        4,
+        0
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -13,
+        2,
+        -22
+      ],
+      "to": [
+        -13,
+        7,
+        -11
+      ],
+      "color": "#4a5059"
+    },
+    {
+      "op": "clear",
+      "from": [
+        -13,
+        2,
+        -17
+      ],
+      "to": [
+        -13,
+        4,
+        -15
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -10,
+        2,
+        -21
+      ],
+      "modelId": "ia-recomeco-mobilia-bancada-relojoeiro",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -4,
+        2,
+        -21
+      ],
+      "modelId": "ia-recomeco-mobilia-bancada-relojoeiro",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        2,
+        2,
+        -21
+      ],
+      "modelId": "ia-recomeco-mobilia-bancada-relojoeiro",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        8,
+        2,
+        -21
+      ],
+      "modelId": "ia-mobilia-estante-dostoievski",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        9,
+        2,
+        -18
+      ],
+      "modelId": "ia-mobilia-estante-dostoievski",
+      "rotation": [
+        0,
+        6,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -10,
+        2,
+        -14
+      ],
+      "modelId": "ia-recomeco-mobilia-caixote-armamento"
+    },
+    {
+      "op": "set",
+      "at": [
+        7,
+        2,
+        -14
+      ],
+      "modelId": "ia-recomeco-mobilia-caixote-armamento"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -28,
+        1,
+        -22
+      ],
+      "to": [
+        -14,
+        1,
+        -11
+      ],
+      "color": "#454a54"
+    },
+    {
+      "op": "set",
+      "at": [
+        -26,
+        2,
+        -21
+      ],
+      "modelId": "ia-recomeco-mobilia-gerador-bunker",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -20,
+        2,
+        -21
+      ],
+      "modelId": "ia-recomeco-mobilia-gerador-bunker",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -26,
+        2,
+        -14
+      ],
+      "modelId": "ia-recomeco-mobilia-caixote-armamento"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -8,
+        2,
+        11
+      ],
+      "to": [
+        -8,
+        7,
+        22
+      ],
+      "color": "#4a5059"
+    },
+    {
+      "op": "clear",
+      "from": [
+        -8,
+        2,
+        15
+      ],
+      "to": [
+        -8,
+        4,
+        17
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -24,
+        2,
+        14
+      ],
+      "modelId": "ia-mobilia-mesa-cadeiras",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        -16,
+        2,
+        14
+      ],
+      "modelId": "ia-mobilia-mesa-cadeiras",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "fill",
+      "from": [
+        -6,
+        1,
+        12
+      ],
+      "to": [
+        9,
+        1,
+        21
+      ],
+      "color": "#3b332c"
+    },
+    {
+      "op": "set",
+      "at": [
+        -5,
+        2,
+        13
+      ],
+      "modelId": "ia-recomeco-natureza-fungo-subterraneo"
+    },
+    {
+      "op": "set",
+      "at": [
+        -1,
+        2,
+        13
+      ],
+      "modelId": "ia-recomeco-natureza-fungo-subterraneo"
+    },
+    {
+      "op": "set",
+      "at": [
+        3,
+        2,
+        13
+      ],
+      "modelId": "ia-recomeco-natureza-fungo-subterraneo"
+    },
+    {
+      "op": "set",
+      "at": [
+        7,
+        2,
+        13
+      ],
+      "modelId": "ia-recomeco-natureza-fungo-subterraneo"
+    },
+    {
+      "op": "set",
+      "at": [
+        -4,
+        2,
+        18
+      ],
+      "modelId": "ia-recomeco-natureza-fungo-subterraneo"
+    },
+    {
+      "op": "set",
+      "at": [
+        1,
+        2,
+        18
+      ],
+      "modelId": "ia-recomeco-natureza-fungo-subterraneo"
+    },
+    {
+      "op": "set",
+      "at": [
+        6,
+        2,
+        18
+      ],
+      "modelId": "ia-recomeco-natureza-fungo-subterraneo"
+    },
+    {
+      "op": "fill",
+      "from": [
+        12,
+        1,
+        -22
+      ],
+      "to": [
+        28,
+        1,
+        22
+      ],
+      "color": "#4d4843"
+    },
+    {
+      "op": "fill",
+      "from": [
+        21,
+        2,
+        6
+      ],
+      "to": [
+        28,
+        5,
+        22
+      ],
+      "color": "#534d47"
+    },
+    {
+      "op": "fill",
+      "from": [
+        12,
+        2,
+        14
+      ],
+      "to": [
+        20,
+        4,
+        22
+      ],
+      "color": "#5d5750"
+    },
+    {
+      "op": "fill",
+      "from": [
+        12,
+        2,
+        -13
+      ],
+      "to": [
+        19,
+        5,
+        -7
+      ],
+      "color": "#534d47"
+    },
+    {
+      "op": "fill",
+      "from": [
+        21,
+        2,
+        -5
+      ],
+      "to": [
+        28,
+        4,
+        2
+      ],
+      "color": "#5d5750"
+    },
+    {
+      "op": "set",
+      "at": [
+        13,
+        2,
+        5
+      ],
+      "modelId": "ia-recomeco-construcao-barricada-sucata",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        14,
+        2,
+        -3
+      ],
+      "modelId": "ia-recomeco-criaturas-bararrato",
+      "rotation": [
+        0,
+        6,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        17,
+        2,
+        1
+      ],
+      "modelId": "ia-recomeco-criaturas-bararrato",
+      "rotation": [
+        0,
+        4,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        22,
+        2,
+        -10
+      ],
+      "modelId": "ia-recomeco-criaturas-bararrato",
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        15,
+        2,
+        -17
+      ],
+      "modelId": "ia-recomeco-criaturas-bararrato",
+      "rotation": [
+        0,
+        2,
+        0
+      ]
+    },
+    {
+      "op": "set",
+      "at": [
+        13,
+        2,
+        9
+      ],
+      "modelId": "ia-recomeco-natureza-fungo-subterraneo"
+    },
+    {
+      "op": "fill",
+      "from": [
+        22,
+        2,
+        -21
+      ],
+      "to": [
+        27,
+        4,
+        -16
+      ],
+      "color": "#5c626e"
+    },
+    {
+      "op": "fill",
+      "from": [
+        19,
+        2,
+        -20
+      ],
+      "to": [
+        19,
+        2,
+        -18
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        2,
+        0
+      ],
+      "color": "#6b727d"
+    },
+    {
+      "op": "fill",
+      "from": [
+        20,
+        3,
+        -20
+      ],
+      "to": [
+        20,
+        3,
+        -18
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        2,
+        0
+      ],
+      "color": "#6b727d"
+    },
+    {
+      "op": "fill",
+      "from": [
+        21,
+        4,
+        -20
+      ],
+      "to": [
+        21,
+        4,
+        -18
+      ],
+      "modelId": "escada",
+      "rotation": [
+        0,
+        2,
+        0
+      ],
+      "color": "#6b727d"
+    },
+    {
+      "op": "set",
+      "at": [
+        23,
+        5,
+        -20
+      ],
+      "modelId": "ia-recomeco-construcao-escotilha-bunker"
+    }
+  ]
+}
