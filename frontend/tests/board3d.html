@@ -34,7 +34,7 @@
 
   try {
     const { applyBoard3DEdit, board3DInteractionReach, createBoard3DBlocks } = await import('../src/board3d-blocks.ts')
-    const { board3DPanStep, createBoard3DScene } = await import('../src/board3d-scene.ts')
+    const { board3DFlightStep, createBoard3DScene } = await import('../src/board3d-scene.ts')
     const { createBoard3DModels, createBoard3DShape } = await import('../src/board3d-models.ts')
     const { projectRotationGizmo, rotationRingAngle } = await import('../src/board3d-rotation-gizmo.ts')
 
@@ -110,14 +110,18 @@
       if (blocks.outline.visible) throw new Error('O bloco está fora do alcance do editor.')
     })
 
-    test('WASD e setas movem o ponto focal e Shift dobra a velocidade', () => {
-      if (board3DPanStep(new Set(['KeyW']), 1)?.forward !== 10) throw new Error('W deveria mover para frente a 10 unidades/s.')
-      if (board3DPanStep(new Set(['ArrowLeft']), 1)?.right !== -10) throw new Error('Seta esquerda deveria mover para a esquerda.')
+    test('WASD voa na horizontal, E/Espaço sobem, Q/C descem e Ctrl não move', () => {
+      if (board3DFlightStep(new Set(['KeyW']), 1)?.forward !== 7) throw new Error('W deveria mover para frente a 7 unidades/s.')
+      if (board3DFlightStep(new Set(['KeyE']), 1)?.up !== 7) throw new Error('E deveria subir a 7 unidades/s.')
+      if (board3DFlightStep(new Set(['Space']), 1)?.up !== 7) throw new Error('Espaço deveria subir a 7 unidades/s.')
+      if (board3DFlightStep(new Set(['KeyQ']), 1)?.up !== -7) throw new Error('Q deveria descer a 7 unidades/s.')
+      if (board3DFlightStep(new Set(['KeyC']), 1)?.up !== -7) throw new Error('C deveria descer a 7 unidades/s.')
+      if (board3DFlightStep(new Set(['ControlLeft']), 1)) throw new Error('Control não deve mover a câmera.')
       for (const shift of ['ShiftLeft', 'ShiftRight']) {
-        if (board3DPanStep(new Set([shift]), 1)) throw new Error(`${shift} sozinho não deve mover a câmera.`)
-        const sprint = board3DPanStep(new Set([shift, 'KeyW', 'KeyD']), 1)
-        if (!sprint || Math.abs(Math.hypot(sprint.forward, sprint.right) - 20) > 1e-10) {
-          throw new Error(`${shift} deveria dobrar a velocidade horizontal.`)
+        if (board3DFlightStep(new Set([shift]), 1)) throw new Error(`${shift} sozinho não deve mover a câmera.`)
+        const sprint = board3DFlightStep(new Set([shift, 'KeyW', 'KeyE']), 1)
+        if (!sprint || Math.abs(Math.hypot(sprint.forward, sprint.right, sprint.up) - 15.4) > 1e-6) {
+          throw new Error(`${shift} deveria acelerar o voo.`)
         }
       }
     })
@@ -197,7 +201,7 @@
       }
     })
 
-    test('pré-rotação envia rotation no add, modo Girar gira em 1 clique e G abre os anéis', () => {
+    test('1 clique coloca 1 bloco sem spam no arraste, R gira, Shift+Clique apaga e G abre os anéis', () => {
       const viewport = document.createElement('div')
       viewport.style.cssText = 'position:relative; width:320px; height:240px'
       document.body.append(viewport)
@@ -232,30 +236,27 @@
         }
         canvas.dispatchEvent(new PointerEvent('pointermove', center))
         canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 0 }))
-        const placed = edits.at(-1)
-        if (placed?.action !== 'add' || placed.modelId !== 'parede' || JSON.stringify(placed.rotation) !== JSON.stringify({ x: 0, y: 3, z: 0 })) {
-          throw new Error(`Add deveria usar a pré-rotação atual: ${JSON.stringify(placed)}`)
+        // Mover o mouse enquanto segura botão esquerdo NÃO deve disparar novos blocos.
+        canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: center.clientX + 4, clientY: center.clientY + 4 }))
+        canvas.dispatchEvent(new PointerEvent('pointerup', { ...center, button: 0 }))
+        if (edits.length !== 1) {
+          throw new Error(`1 clique deveria gerar exatamente 1 edição, gerou ${edits.length}`)
+        }
+        const placed = edits[0]
+        if ((placed?.action !== 'add' && placed?.action !== 'place') || placed.modelId !== 'parede' || JSON.stringify(placed.rotation) !== JSON.stringify({ x: 0, y: 3, z: 0 })) {
+          throw new Error(`Colocação deveria usar a pré-rotação atual: ${JSON.stringify(placed)}`)
         }
 
-        // Em modo Girar, um clique gira a peça apontada em 90° imediatamente.
-        scene.setCells([{ ...origin, modelId: 'escada' }])
-        cells = [{ ...origin, modelId: 'escada' }]
-        // A célula (0, 0, 0) é âncora; colocamos uma escada acima dela e ajustamos o alvo para testar 1 clique.
-        cells = [origin, { x: -1, y: 1, z: -1, modelId: 'escada' }]
+        // Sem modelo selecionado, R gira a peça apontada diretamente e G abre os anéis 3D.
+        scene.setSelectedModel('')
+        cells = [origin, { x: -1, y: 1, z: 1, modelId: 'escada' }]
         scene.setCells(cells)
-        key('Digit2')
-        if (state.tool !== 'rotate') throw new Error('Tecla 2 deveria ativar modo Girar.')
+        scene.focusAt({ x: -1, y: 1, z: 1 })
         canvas.dispatchEvent(new PointerEvent('pointermove', center))
-        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 0 }))
+        key('KeyR')
         if (edits.at(-1)?.action !== 'rotate' || JSON.stringify(edits.at(-1)?.rotation) !== JSON.stringify({ x: 0, y: 2, z: 0 })) {
-          throw new Error(`Clique no modo Girar deveria girar 90° em Y: ${JSON.stringify(edits.at(-1))}`)
+          throw new Error(`R sobre peça deveria girar 90° em Y: ${JSON.stringify(edits.at(-1))}`)
         }
-        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 0, shiftKey: true }))
-        if (JSON.stringify(edits.at(-1)?.rotation) !== JSON.stringify({ x: 0, y: 3, z: 0 })) {
-          throw new Error(`Shift+Clique deveria somar 45° em Y: ${JSON.stringify(edits.at(-1))}`)
-        }
-
-        // Tecla G abre o gizmo de 3 anéis na peça apontada sem pointer lock.
         key('KeyG')
         if (state.gizmo?.rings.map(ring => ring.axis).join('') !== 'xyz') {
           throw new Error('G deveria abrir os três anéis na peça apontada.')
@@ -263,16 +264,15 @@
         key('KeyX')
         key('ArrowRight')
         key('Enter')
-        if (JSON.stringify(edits.at(-1)?.rotation) !== JSON.stringify({ x: 1, y: 3, z: 0 })) {
+        if (JSON.stringify(edits.at(-1)?.rotation) !== JSON.stringify({ x: 1, y: 2, z: 0 })) {
           throw new Error(`Gizmo deveria confirmar rotação acumulada: ${JSON.stringify(edits.at(-1))}`)
         }
-        // Atalhos de andar Y, recorte de teto (H) e projeção ortográfica (V).
-        key('BracketRight')
-        if (state.buildY !== 1) throw new Error(`] deveria subir o andar Y para 1: ${state.buildY}`)
-        key('KeyH')
-        if (!state.cutAbove) throw new Error('H deveria ativar o recorte acima do andar atual.')
-        key('KeyV')
-        if (state.projection !== 'orthographic') throw new Error('V deveria alternar para projeção ortográfica.')
+
+        // Shift + clique apaga o bloco apontado.
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...center, button: 0, shiftKey: true }))
+        if (edits.at(-1)?.action !== 'remove') {
+          throw new Error(`Shift+Clique deveria remover o bloco: ${JSON.stringify(edits.at(-1))}`)
+        }
       } finally {
         scene.dispose()
         viewport.remove()

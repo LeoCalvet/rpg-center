@@ -24,7 +24,7 @@
 
     async function setup() {
       try {
-        const [{ GridHelper, MathUtils, PerspectiveCamera, Scene, Vector3, WebGLRenderer }, { board3DPanStep }] = await Promise.all([
+        const [{ GridHelper, MathUtils, PerspectiveCamera, Scene, Vector3, WebGLRenderer }, { board3DFlightStep }] = await Promise.all([
           import('three'),
           import('./board3d-scene'),
         ])
@@ -39,20 +39,17 @@
         viewport.append(canvas)
 
         const scene = new Scene()
-        const camera = new PerspectiveCamera(46, 1, 0.1, 180)
-        const target = new Vector3(0, 0, 0)
-        let azimuth = -Math.PI * 0.72
-        let elevation = 0.62
-        let distance = 15
+        const camera = new PerspectiveCamera(50, 1, 0.08, 220)
+        camera.rotation.order = 'YXZ'
+        let yaw = 0
+        let pitch = 0
 
-        function updateCamera() {
-          const cosEl = Math.cos(elevation)
-          camera.position.set(
-            target.x + Math.sin(azimuth) * cosEl * distance,
-            target.y + Math.sin(elevation) * distance,
-            target.z + Math.cos(azimuth) * cosEl * distance,
-          )
-          camera.lookAt(target)
+        function resetView() {
+          camera.position.set(-10, 9.5, 11)
+          camera.lookAt(0, 0, 0)
+          yaw = camera.rotation.y
+          pitch = MathUtils.clamp(camera.rotation.x, -Math.PI * 0.48, Math.PI * 0.48)
+          camera.rotation.set(pitch, yaw, 0, 'YXZ')
         }
 
         // ponytail: palco 3D do jogador renderiza só a grade com câmera própria; não exibe blocos do mestre; reavaliar ao sincronizar o cenário 3D para jogadores.
@@ -81,7 +78,9 @@
         const pressed = new Set<string>()
         const rightVec = new Vector3()
         const forwardVec = new Vector3()
-        let drag: { mode: 'orbit' | 'pan'; id: number; x: number; y: number } | undefined
+        const upVec = new Vector3()
+        const lookVec = new Vector3()
+        let drag: { mode: 'look' | 'pan'; id: number; x: number; y: number } | undefined
         let frame = 0
         let lastFrame: number | undefined
         let needsRender = true
@@ -97,14 +96,18 @@
         function animate(now: number) {
           frame = 0
           const elapsed = Math.min((now - (lastFrame ?? now)) / 1000, 0.05)
-          const step = !blocked ? board3DPanStep(pressed, 1) : undefined
+          const step = !blocked ? board3DFlightStep(pressed, 1) : undefined
           lastFrame = step ? now : undefined
           if (step) {
-            forwardVec.set(-Math.sin(azimuth), 0, -Math.cos(azimuth)).normalize()
-            rightVec.set(Math.cos(azimuth), 0, -Math.sin(azimuth)).normalize()
-            target.addScaledVector(forwardVec, step.forward * elapsed)
-            target.addScaledVector(rightVec, step.right * elapsed)
-            updateCamera()
+            camera.updateMatrix()
+            rightVec.setFromMatrixColumn(camera.matrix, 0)
+            camera.getWorldDirection(forwardVec)
+            forwardVec.y = 0
+            if (forwardVec.lengthSq() > 1e-6) forwardVec.normalize()
+            else forwardVec.crossVectors(camera.up, rightVec).normalize()
+            camera.position.addScaledVector(forwardVec, step.forward * elapsed)
+            camera.position.addScaledVector(rightVec, step.right * elapsed)
+            camera.position.y += step.up * elapsed
             needsRender = true
             scheduleFrame()
           }
@@ -118,8 +121,7 @@
           if (event.button !== 2 && event.button !== 1) return
           event.preventDefault()
           canvas.focus({ preventScroll: true })
-          const mode = event.button === 1 || event.shiftKey ? 'pan' : 'orbit'
-          drag = { mode, id: event.pointerId, x: event.clientX, y: event.clientY }
+          drag = { mode: event.button === 2 ? 'look' : 'pan', id: event.pointerId, x: event.clientX, y: event.clientY }
           canvas.setPointerCapture?.(event.pointerId)
           canvas.style.cursor = 'grabbing'
         }, opts)
@@ -130,17 +132,17 @@
           const dy = event.clientY - drag.y
           drag.x = event.clientX
           drag.y = event.clientY
-          if (drag.mode === 'orbit') {
-            azimuth -= dx * 0.0065
-            elevation = MathUtils.clamp(elevation + dy * 0.0065, 0.08, Math.PI * 0.485)
+          if (drag.mode === 'look') {
+            yaw -= dx * 0.0048
+            pitch = MathUtils.clamp(pitch - dy * 0.0048, -Math.PI * 0.48, Math.PI * 0.48)
+            camera.rotation.set(pitch, yaw, 0, 'YXZ')
           } else {
-            const scale = distance * 0.0017
-            forwardVec.set(-Math.sin(azimuth), 0, -Math.cos(azimuth)).normalize()
-            rightVec.set(Math.cos(azimuth), 0, -Math.sin(azimuth)).normalize()
-            target.addScaledVector(rightVec, -dx * scale)
-            target.addScaledVector(forwardVec, dy * scale)
+            camera.updateMatrix()
+            rightVec.setFromMatrixColumn(camera.matrix, 0)
+            upVec.setFromMatrixColumn(camera.matrix, 1)
+            camera.position.addScaledVector(rightVec, -dx * 0.018)
+            camera.position.addScaledVector(upVec, dy * 0.018)
           }
-          updateCamera()
           requestRender()
         }, opts)
 
@@ -155,8 +157,9 @@
         canvas.addEventListener('wheel', (event) => {
           if (blocked) return
           event.preventDefault()
-          distance = MathUtils.clamp(distance * (event.deltaY > 0 ? 1.12 : 1 / 1.12), 2.4, 80)
-          updateCamera()
+          camera.getWorldDirection(lookVec)
+          const step = (event.shiftKey ? 2.4 : 1.15) * Math.max(0.35, Math.min(Math.abs(event.deltaY), 120) / 100)
+          camera.position.addScaledVector(lookVec, event.deltaY < 0 ? step : -step)
           requestRender()
         }, { ...opts, passive: false })
         viewport.addEventListener('contextmenu', event => event.preventDefault(), opts)
@@ -166,15 +169,12 @@
           if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
           if (event.code === 'KeyF' || event.code === 'Home') {
             event.preventDefault()
-            target.set(0, 0, 0)
-            azimuth = -Math.PI * 0.72
-            elevation = 0.62
-            distance = 15
-            updateCamera()
+            resetView()
             requestRender()
             return
           }
-          if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].includes(event.code)) return
+          if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyE', 'KeyQ', 'KeyC', 'Space', 'ShiftLeft', 'ShiftRight'].includes(event.code)) return
+          if (event.code === 'Space' && event.target instanceof Element && event.target.closest('button, a, summary')) return
           event.preventDefault()
           pressed.add(event.code)
           scheduleFrame()
@@ -191,7 +191,7 @@
           requestRender()
         })
         resize.observe(viewport)
-        updateCamera()
+        resetView()
         buildGrid()
         refresh = buildGrid
         ready = true
@@ -230,7 +230,7 @@
   <div class="stage-status">
     <p class="pill">
       {#if ready}
-        Mesa 3D · Botão direito: orbitar · Meio ou Shift+Direito: mover · Roda: zoom · F: centralizar
+        Mesa 3D · Botão direito: olhar · Meio: mover/subir · Roda: aproximar · WASD + E/Q (ou Espaço/C): voar · F: centralizar
       {:else}
         Mesa 3D · Use os controles no topo para abrir Dados, Ficha e Chamada
       {/if}

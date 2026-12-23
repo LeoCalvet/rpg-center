@@ -141,19 +141,17 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
   object.add(outline)
 
   const occupied = new Map<string, Board3DBlock>()
-  let allCells: Board3DBlock[] = []
-  let cutMaxY: number | null = null
   let cubes: string[] = []
   let mesh: InstancedMesh | undefined
 
-  function rebuild() {
+  function setCells(next: Board3DBlock[]) {
     occupied.clear()
     const nextCubes: Board3DBlock[] = []
     const keys: string[] = []
-    for (const block of allCells) {
+    for (const block of next) {
       const key = board3DCellKey(block)
       occupied.set(key, block)
-      if (!block.modelId && (cutMaxY === null || block.y <= cutMaxY)) {
+      if (!block.modelId) {
         nextCubes.push(block)
         keys.push(key)
       }
@@ -174,17 +172,6 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
     }
     mesh.instanceMatrix.needsUpdate = true
     object.add(mesh)
-  }
-
-  function setCells(next: Board3DBlock[]) {
-    allCells = next
-    rebuild()
-  }
-
-  function setCutHeight(maxY: number | null) {
-    if (cutMaxY === maxY) return
-    cutMaxY = maxY
-    rebuild()
   }
 
   function pick(camera: Board3DCamera, pointer?: Board3DPointer, reach = board3DInteractionReach) {
@@ -223,7 +210,6 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
           faceChosen = true
         }
       }
-      if (cutMaxY !== null && cell.y > cutMaxY) continue
       const block = occupied.get(board3DCellKey(cell))
       if (block && distance >= minDistance) return { block, normal }
     }
@@ -283,5 +269,5 @@ export function createBoard3DBlocks(cells: Board3DBlock[]) {
   }
 
   setCells(cells)
-  return { object, material, outline, aimedEdit, pick, pickPlane, hasCell, getCell, setCells, setCutHeight, hover, dispose }
+  return { object, material, outline, aimedEdit, pick, pickPlane, hasCell, getCell, setCells, hover, dispose }
 }

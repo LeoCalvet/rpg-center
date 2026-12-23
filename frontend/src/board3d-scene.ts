@@ -1,10 +1,9 @@
 import {
-  DirectionalLight, GridHelper, HemisphereLight, MathUtils, OrthographicCamera,
+  DirectionalLight, GridHelper, HemisphereLight, MathUtils,
   PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
 } from 'three'
-import type { OrthographicCamera as OrthoCam, PerspectiveCamera as PerspCam } from 'three'
 import {
-  board3DCellKey, createBoard3DBlocks, hasBoard3DRotation, normalizeBoard3DRotation, sameBoard3DCell,
+  createBoard3DBlocks, hasBoard3DRotation, normalizeBoard3DRotation, sameBoard3DCell,
 } from './board3d-blocks'
 import type {
   Board3D, Board3DBlock, Board3DCell, Board3DEdit, Board3DPointer, Board3DRotation,
@@ -14,34 +13,28 @@ import type { Board3DModelMeta } from './board3d-models'
 import { projectRotationGizmo } from './board3d-rotation-gizmo'
 import type { Board3DAxis, RotationGizmo } from './board3d-rotation-gizmo'
 
-const panSpeed = 10
+const flightSpeed = 7
 const maxFramePixels = 1920 * 1080
+const lookSensitivity = 0.0048
 const orbitSensitivity = 0.0065
-const minElevation = 0.08
-const maxElevation = Math.PI * 0.485
-const minDistance = 2.4
-const maxDistance = 90
+const maxPitch = Math.PI * 0.48
 const noRotation: Board3DRotation = { x: 0, y: 0, z: 0 }
 const rotationKeys = new Map<string, Board3DAxis>([
   ['KeyX', 'x'], ['KeyY', 'y'], ['KeyZ', 'z'],
 ])
-const panKeys = new Set([
+const flightKeys = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+  'KeyE', 'KeyQ', 'KeyC', 'Space',
   'ShiftLeft', 'ShiftRight',
 ])
 
-export type Board3DTool = 'build' | 'rotate' | 'remove'
-export type Board3DProjection = 'perspective' | 'orthographic'
+export type Board3DTool = 'build' | 'remove'
 export type Board3DEditorState = {
   tool: Board3DTool
   axis: Board3DAxis
   rotation: Board3DRotation
-  buildY: number
-  cutAbove: boolean
-  projection: Board3DProjection
   gizmo: RotationGizmo | null
-  gizmoMode: boolean
 }
 export type Board3DScene = ReturnType<typeof createBoard3DScene>
 
@@ -52,16 +45,18 @@ type GizmoSession = {
   angles: Board3DRotation
 }
 
-export function board3DPanStep(pressed: ReadonlySet<string>, elapsed: number) {
+export function board3DFlightStep(pressed: ReadonlySet<string>, elapsed: number) {
   const forward = Number(pressed.has('KeyW') || pressed.has('ArrowUp')) -
     Number(pressed.has('KeyS') || pressed.has('ArrowDown'))
   const right = Number(pressed.has('KeyD') || pressed.has('ArrowRight')) -
     Number(pressed.has('KeyA') || pressed.has('ArrowLeft'))
-  const length = Math.hypot(forward, right)
+  const up = Number(pressed.has('KeyE') || pressed.has('Space')) -
+    Number(pressed.has('KeyQ') || pressed.has('KeyC'))
+  const length = Math.hypot(forward, right, up)
   if (!length || !elapsed) return
   const sprint = pressed.has('ShiftLeft') || pressed.has('ShiftRight')
-  const distance = panSpeed * (sprint ? 2 : 1) * elapsed / length
-  return { forward: forward * distance, right: right * distance }
+  const distance = flightSpeed * (sprint ? 2.2 : 1) * elapsed / length
+  return { forward: forward * distance, right: right * distance, up: up * distance }
 }
 
 function isEditableTarget(target: EventTarget | null) {
@@ -101,12 +96,12 @@ export function createBoard3DScene(
   const sun = new DirectionalLight('#ffffff', 1.45)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  sun.shadow.camera.left = -22
-  sun.shadow.camera.right = 22
-  sun.shadow.camera.top = 22
-  sun.shadow.camera.bottom = -22
+  sun.shadow.camera.left = -24
+  sun.shadow.camera.right = 24
+  sun.shadow.camera.top = 24
+  sun.shadow.camera.bottom = -24
   sun.shadow.camera.near = 1
-  sun.shadow.camera.far = 90
+  sun.shadow.camera.far = 100
   sun.shadow.bias = -0.0006
   const rim = new DirectionalLight('#a5c8ff', 0.35)
   rim.position.set(16, 12, -18)
@@ -141,10 +136,10 @@ export function createBoard3DScene(
     const materials = Array.isArray(grid.material) ? grid.material : [grid.material]
     for (const mat of materials) {
       mat.transparent = true
-      mat.opacity = 0.52
+      mat.opacity = 0.45
     }
     scene.add(grid)
-    syncGridPosition()
+    syncLightAndGrid()
   }
 
   function refreshColors() {
@@ -159,45 +154,45 @@ export function createBoard3DScene(
     sun.color.set(lightColor)
     blocks.material.color.set(blockColor)
     models.ghostMaterial.color.set(highlightColor)
-    blocks.outline.material.color.set(tool === 'remove' ? dangerColor : highlightColor)
+    blocks.outline.material.color.set(isEraseActive() ? dangerColor : highlightColor)
     rebuildGrid()
     requestRender()
   }
 
-  // Câmera dupla (Perspectiva e Ortográfica isométrica) orbitando um ponto focal (target).
-  const perspectiveCam = new PerspectiveCamera(46, 1, 0.1, 220)
-  const orthoCam = new OrthographicCamera(-8, 8, 8, -8, -100, 220)
-  let projection: Board3DProjection = 'perspective'
-  let activeCamera: PerspCam | OrthoCam = perspectiveCam
-
-  const target = new Vector3(board.anchor.x, board.anchor.y, board.anchor.z)
-  let azimuth = -Math.PI * 0.72
-  let elevation = 0.62
-  let distance = 15
+  // Câmera híbrida (estilo Unity / Unreal / Godot / The RPG Engine):
+  // - Botão direito: olhar livre 360° (com WASD + E/Espaço sobe + Q/C desce + Shift acelera)
+  // - Botão do meio: pan livre em X/Y no plano da tela (sobe/desce/move só com o mouse)
+  // - Alt + Botão esquerdo: orbita em volta de um ponto de interesse
+  // - Roda do mouse: aproxima/afasta suavemente
+  const camera = new PerspectiveCamera(50, 1, 0.08, 240)
+  camera.rotation.order = 'YXZ'
+  let yaw = 0
+  let pitch = 0
 
   const pressed = new Set<string>()
   const events = new AbortController()
   const options = { signal: events.signal }
   const rightVec = new Vector3()
+  const upVec = new Vector3()
   const forwardVec = new Vector3()
+  const lookVec = new Vector3()
+  const pivotVec = new Vector3()
+  const offsetVec = new Vector3()
 
   let tool: Board3DTool = 'build'
+  let shiftHeld = false
   let selectedModel = ''
   let selectedAxis: Board3DAxis = 'y'
   let placementRotation: Board3DRotation = { ...noRotation }
-  let buildY = board.anchor.y
-  let cutAbove = false
-  let gizmoMode = false
   let gizmoSession: GizmoSession | undefined
   let pointer: Board3DPointer | undefined
-  let spacePanning = false
   let drag: {
-    mode: 'orbit' | 'pan' | 'paint' | 'erase'
+    mode: 'look' | 'pan' | 'orbit'
     pointerId: number
     lastX: number
     lastY: number
     moved: boolean
-    visited: Set<string>
+    pivot?: Vector3
   } | undefined
   let lastRightClickAt = 0
   let hoverDirty = true
@@ -209,38 +204,38 @@ export function createBoard3DScene(
   let lastFrame: number | undefined
   let frame = 0
 
-  function syncGridPosition() {
-    if (!grid) return
-    // Alinha as linhas da grade às fronteiras inteiras dos blocos (±0.5) e ao piso do nível buildY.
-    grid.position.set(Math.round(target.x) + 0.5, buildY - 0.502, Math.round(target.z) + 0.5)
+  function isEraseActive() {
+    return tool === 'remove' || (tool === 'build' && shiftHeld)
   }
 
-  function updateCamera() {
-    const cosEl = Math.cos(elevation)
-    const offsetX = Math.sin(azimuth) * cosEl * distance
-    const offsetY = Math.sin(elevation) * distance
-    const offsetZ = Math.cos(azimuth) * cosEl * distance
-
-    perspectiveCam.position.set(target.x + offsetX, target.y + offsetY, target.z + offsetZ)
-    perspectiveCam.lookAt(target)
-
-    orthoCam.position.copy(perspectiveCam.position)
-    orthoCam.lookAt(target)
-    if (size && size.height > 0) {
-      const aspect = size.width / size.height
-      const frustumH = distance * 0.72
-      orthoCam.left = (-frustumH * aspect) / 2
-      orthoCam.right = (frustumH * aspect) / 2
-      orthoCam.top = frustumH / 2
-      orthoCam.bottom = -frustumH / 2
-      orthoCam.updateProjectionMatrix()
+  function syncLightAndGrid() {
+    camera.getWorldDirection(lookVec)
+    const focusX = camera.position.x + lookVec.x * 10
+    const focusZ = camera.position.z + lookVec.z * 10
+    if (grid) {
+      grid.position.set(Math.round(focusX) + 0.5, board.anchor.y - 0.502, Math.round(focusZ) + 0.5)
     }
-
-    activeCamera = projection === 'orthographic' ? orthoCam : perspectiveCam
-    sun.position.set(target.x - 16, target.y + 28, target.z + 14)
-    sun.target.position.copy(target)
+    sun.target.position.set(focusX, board.anchor.y, focusZ)
     sun.target.updateMatrixWorld()
-    syncGridPosition()
+    sun.position.set(focusX - 16, board.anchor.y + 30, focusZ + 14)
+  }
+
+  function resetCameraTo(focus?: Board3DCell) {
+    const target = focus ?? board.anchor
+    if (focus) {
+      camera.getWorldDirection(lookVec)
+      camera.position.set(target.x - lookVec.x * 8, Math.max(target.y + 3.5, target.y - lookVec.y * 8), target.z - lookVec.z * 8)
+    } else {
+      camera.position.set(target.x - 10, target.y + 9.5, target.z + 11)
+    }
+    camera.lookAt(target.x, target.y, target.z)
+    yaw = camera.rotation.y
+    pitch = MathUtils.clamp(camera.rotation.x, -maxPitch, maxPitch)
+    camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    syncLightAndGrid()
+    hoverDirty = true
+    if (gizmoSession) emitState()
+    requestRender()
   }
 
   function scheduleFrame() {
@@ -255,29 +250,25 @@ export function createBoard3DScene(
   function emitState() {
     const activeRotation = gizmoSession ? gizmoSession.angles : placementRotation
     const gizmo = gizmoSession && size
-      ? projectRotationGizmo(activeCamera, gizmoSession.origin, gizmoSession.angles, selectedAxis, size.width, size.height)
+      ? projectRotationGizmo(camera, gizmoSession.origin, gizmoSession.angles, selectedAxis, size.width, size.height)
       : null
     onState({
       tool,
       axis: selectedAxis,
       rotation: { ...activeRotation },
-      buildY,
-      cutAbove,
-      projection,
       gizmo,
-      gizmoMode,
     })
   }
 
   function resolveBuildTarget(ptr: Board3DPointer): { edit: Board3DEdit; targetCell: Board3DCell; highlightCell: Board3DCell } | undefined {
-    const hit = blocks.pick(activeCamera, ptr)
+    const hit = blocks.pick(camera, ptr)
     if (hit) {
       const dest: Board3DCell = {
         x: hit.block.x + hit.normal.x,
         y: hit.block.y + hit.normal.y,
         z: hit.block.z + hit.normal.z,
       }
-      if (!blocks.hasCell(dest) && (!cutAbove || dest.y <= buildY)) {
+      if (!blocks.hasCell(dest)) {
         const edit: Board3DEdit = {
           action: 'add',
           origin: { x: hit.block.x, y: hit.block.y, z: hit.block.z },
@@ -290,10 +281,11 @@ export function createBoard3DScene(
         return { edit, targetCell: dest, highlightCell: hit.block }
       }
     }
-    const planeCell = blocks.pickPlane(activeCamera, ptr, buildY, {
-      x: Math.round(target.x),
-      y: buildY,
-      z: Math.round(target.z),
+    camera.getWorldDirection(lookVec)
+    const planeCell = blocks.pickPlane(camera, ptr, board.anchor.y, {
+      x: Math.round(camera.position.x + lookVec.x * 10),
+      y: board.anchor.y,
+      z: Math.round(camera.position.z + lookVec.z * 10),
     })
     if (!planeCell || blocks.hasCell(planeCell)) return
     const edit: Board3DEdit = { action: 'place', origin: planeCell }
@@ -313,43 +305,33 @@ export function createBoard3DScene(
       blocks.outline.visible = true
       return
     }
-    if (!pointer || (drag && (drag.mode === 'orbit' || drag.mode === 'pan'))) {
+    if (!pointer || drag) {
       blocks.outline.visible = false
       models.setGhost()
       return
     }
-    if (tool === 'build') {
-      const resolved = resolveBuildTarget(pointer)
-      if (!resolved) {
-        blocks.outline.visible = false
-        models.setGhost()
-        return
-      }
-      blocks.outline.position.set(resolved.highlightCell.x, resolved.highlightCell.y, resolved.highlightCell.z)
-      blocks.outline.material.color.set(highlightColor)
-      blocks.outline.visible = true
-      models.setGhost(resolved.targetCell, selectedModel, placementRotation)
-      return
-    }
-    models.setGhost()
-    const hit = blocks.pick(activeCamera, pointer)
-    if (!hit || sameBoard3DCell(hit.block, board.anchor)) {
-      blocks.outline.visible = false
-      return
-    }
-    if (tool === 'rotate') {
-      if (!hit.block.modelId) {
+    if (isEraseActive()) {
+      models.setGhost()
+      const hit = blocks.pick(camera, pointer)
+      if (!hit || sameBoard3DCell(hit.block, board.anchor)) {
         blocks.outline.visible = false
         return
       }
       blocks.outline.position.set(hit.block.x, hit.block.y, hit.block.z)
-      blocks.outline.material.color.set(highlightColor)
+      blocks.outline.material.color.set(dangerColor)
       blocks.outline.visible = true
       return
     }
-    blocks.outline.position.set(hit.block.x, hit.block.y, hit.block.z)
-    blocks.outline.material.color.set(dangerColor)
+    const resolved = resolveBuildTarget(pointer)
+    if (!resolved) {
+      blocks.outline.visible = false
+      models.setGhost()
+      return
+    }
+    blocks.outline.position.set(resolved.highlightCell.x, resolved.highlightCell.y, resolved.highlightCell.z)
+    blocks.outline.material.color.set(highlightColor)
     blocks.outline.visible = true
+    models.setGhost(resolved.targetCell, selectedModel, placementRotation)
   }
 
   function markHoverDirty() {
@@ -360,15 +342,19 @@ export function createBoard3DScene(
   function animate(now: number) {
     frame = 0
     const elapsed = Math.min((now - (lastFrame ?? now)) / 1000, 0.05)
-    const step = canNavigate() ? board3DPanStep(pressed, 1) : undefined
+    const step = canNavigate() ? board3DFlightStep(pressed, 1) : undefined
     lastFrame = step ? now : undefined
     if (step) {
-      // Desliza o ponto focal horizontalmente na direção da câmera (estilo RTS / TaleSpire).
-      forwardVec.set(-Math.sin(azimuth), 0, -Math.cos(azimuth)).normalize()
-      rightVec.set(Math.cos(azimuth), 0, -Math.sin(azimuth)).normalize()
-      target.addScaledVector(forwardVec, step.forward * elapsed)
-      target.addScaledVector(rightVec, step.right * elapsed)
-      updateCamera()
+      camera.updateMatrix()
+      rightVec.setFromMatrixColumn(camera.matrix, 0)
+      camera.getWorldDirection(forwardVec)
+      forwardVec.y = 0
+      if (forwardVec.lengthSq() > 1e-6) forwardVec.normalize()
+      else forwardVec.crossVectors(camera.up, rightVec).normalize()
+      camera.position.addScaledVector(forwardVec, step.forward * elapsed)
+      camera.position.addScaledVector(rightVec, step.right * elapsed)
+      camera.position.y += step.up * elapsed
+      syncLightAndGrid()
       hoverDirty = true
       needsRender = true
       if (gizmoSession) emitState()
@@ -378,16 +364,15 @@ export function createBoard3DScene(
       const { width, height } = size
       const ratio = Math.min(window.devicePixelRatio, 1.5, Math.sqrt(maxFramePixels / (width * height)), 4096 / width, 4096 / height)
       renderer.setDrawingBufferSize(width, height, ratio)
-      perspectiveCam.aspect = width / height
-      perspectiveCam.updateProjectionMatrix()
+      camera.aspect = width / height
+      camera.updateProjectionMatrix()
       pendingSize = false
-      updateCamera()
       if (gizmoSession) emitState()
     }
     if (!needsRender || !size) return
     if (hoverDirty) updateHoverVisuals()
     needsRender = false
-    renderer.render(scene, activeCamera)
+    renderer.render(scene, camera)
   }
 
   function updatePointer(event: MouseEvent | PointerEvent | WheelEvent) {
@@ -458,8 +443,9 @@ export function createBoard3DScene(
       requestRender()
       return
     }
-    if ((tool === 'rotate' || (tool === 'build' && !selectedModel)) && pointer) {
-      const hit = blocks.pick(activeCamera, pointer)
+    // Se não há modelo selecionado para colocar e o cursor mira um modelo existente, gira esse modelo na hora.
+    if (!selectedModel && pointer) {
+      const hit = blocks.pick(camera, pointer)
       if (hit?.block.modelId) {
         rotateBlockBy(hit.block, axis, steps)
         return
@@ -472,6 +458,29 @@ export function createBoard3DScene(
     hoverDirty = true
     emitState()
     requestRender()
+  }
+
+  function rotateHoveredOrPlacement(steps: number) {
+    if (gizmoSession) {
+      turnRotation(steps)
+      return
+    }
+    if (selectedModel) {
+      placementRotation = normalizeBoard3DRotation({
+        ...placementRotation,
+        [selectedAxis]: placementRotation[selectedAxis] + steps,
+      })
+      hoverDirty = true
+      emitState()
+      requestRender()
+      return
+    }
+    if (pointer) {
+      const hit = blocks.pick(camera, pointer)
+      if (hit?.block.modelId) {
+        rotateBlockBy(hit.block, selectedAxis, steps)
+      }
+    }
   }
 
   function resetRotation() {
@@ -497,73 +506,16 @@ export function createBoard3DScene(
     requestRender()
   }
 
-  function setBuildY(nextY: number) {
-    const clamped = Math.max(-64, Math.min(64, Math.round(nextY)))
-    if (buildY === clamped) return
-    const delta = clamped - buildY
-    buildY = clamped
-    target.y += delta
-    if (cutAbove) {
-      blocks.setCutHeight(buildY)
-      models.setCutHeight(buildY)
-    }
-    updateCamera()
-    hoverDirty = true
-    emitState()
-    requestRender()
-  }
-
-  function toggleCutAbove() {
-    cutAbove = !cutAbove
-    const limit = cutAbove ? buildY : null
-    blocks.setCutHeight(limit)
-    models.setCutHeight(limit)
-    hoverDirty = true
-    emitState()
-    requestRender()
-  }
-
-  function toggleProjection() {
-    projection = projection === 'perspective' ? 'orthographic' : 'perspective'
-    updateCamera()
-    hoverDirty = true
-    emitState()
-    requestRender()
-  }
-
-  function focusAt(cell?: Board3DCell) {
-    const focus = cell ?? board.anchor
-    target.set(focus.x, focus.y, focus.z)
-    buildY = focus.y
-    if (cutAbove) {
-      blocks.setCutHeight(buildY)
-      models.setCutHeight(buildY)
-    }
-    if (!cell) {
-      azimuth = -Math.PI * 0.72
-      elevation = 0.62
-      distance = 15
-    }
-    updateCamera()
-    hoverDirty = true
-    emitState()
-    requestRender()
-  }
-
-  function toggleGizmoMode() {
+  function openGizmoAtHover() {
     if (gizmoSession) {
       finishRotation(true)
       return
     }
-    if (pointer) {
-      const hit = blocks.pick(activeCamera, pointer)
-      if (hit?.block.modelId && !sameBoard3DCell(hit.block, board.anchor)) {
-        openGizmoOn(hit.block)
-        return
-      }
+    if (!pointer) return
+    const hit = blocks.pick(camera, pointer)
+    if (hit?.block.modelId && !sameBoard3DCell(hit.block, board.anchor)) {
+      openGizmoOn(hit.block)
     }
-    gizmoMode = !gizmoMode
-    emitState()
   }
 
   function setSelectedModel(modelId: string) {
@@ -579,7 +531,7 @@ export function createBoard3DScene(
 
   function pause() {
     drag = undefined
-    spacePanning = false
+    shiftHeld = false
     canvas.style.cursor = ''
     pressed.clear()
     if (!disposed && gizmoSession) finishRotation(false)
@@ -590,26 +542,8 @@ export function createBoard3DScene(
 
   function removeHovered() {
     if (!pointer || !canEdit()) return
-    const hit = blocks.pick(activeCamera, pointer)
+    const hit = blocks.pick(camera, pointer)
     if (!hit || sameBoard3DCell(hit.block, board.anchor)) return
-    onEdit({ action: 'remove', origin: { x: hit.block.x, y: hit.block.y, z: hit.block.z } })
-  }
-
-  function applyPaintAt(ptr: Board3DPointer, visited: Set<string>) {
-    const resolved = resolveBuildTarget(ptr)
-    if (!resolved) return
-    const key = board3DCellKey(resolved.targetCell)
-    if (visited.has(key)) return
-    visited.add(key)
-    onEdit(resolved.edit)
-  }
-
-  function applyEraseAt(ptr: Board3DPointer, visited: Set<string>) {
-    const hit = blocks.pick(activeCamera, ptr)
-    if (!hit || sameBoard3DCell(hit.block, board.anchor)) return
-    const key = board3DCellKey(hit.block)
-    if (visited.has(key)) return
-    visited.add(key)
     onEdit({ action: 'remove', origin: { x: hit.block.x, y: hit.block.y, z: hit.block.z } })
   }
 
@@ -617,14 +551,14 @@ export function createBoard3DScene(
     if (!drag || drag.pointerId !== event.pointerId) return
     const finished = drag
     drag = undefined
-    canvas.style.cursor = spacePanning ? 'grab' : ''
-    // Duplo clique com botão direito (sem arrastar) foca no bloco apontado, estilo TaleSpire.
-    if (finished.mode === 'orbit' && !finished.moved) {
+    canvas.style.cursor = ''
+    // Duplo clique com botão direito (sem arrastar) foca no bloco apontado.
+    if (finished.mode === 'look' && !finished.moved) {
       const now = performance.now()
       if (now - lastRightClickAt < 340 && pointer) {
         lastRightClickAt = 0
-        const hit = blocks.pick(activeCamera, pointer)
-        if (hit) focusAt(hit.block)
+        const hit = blocks.pick(camera, pointer)
+        if (hit) resetCameraTo(hit.block)
       } else {
         lastRightClickAt = now
       }
@@ -636,67 +570,62 @@ export function createBoard3DScene(
     if (contextLost || !canNavigate()) return
     canvas.focus({ preventScroll: true })
     updatePointer(event)
-    // Pan com botão do meio, Shift+Botão direito ou Espaço+Botão esquerdo.
-    if (event.button === 1 || (event.button === 2 && event.shiftKey) || (event.button === 0 && spacePanning)) {
+
+    // Botão do meio: pan livre em X e Y no plano da câmera (sobe/desce/move só no mouse).
+    if (event.button === 1) {
       event.preventDefault()
-      drag = {
-        mode: 'pan',
-        pointerId: event.pointerId,
-        lastX: event.clientX,
-        lastY: event.clientY,
-        moved: false,
-        visited: new Set(),
-      }
+      drag = { mode: 'pan', pointerId: event.pointerId, lastX: event.clientX, lastY: event.clientY, moved: false }
       canvas.setPointerCapture?.(event.pointerId)
       canvas.style.cursor = 'grabbing'
       markHoverDirty()
       return
     }
-    // Orbit com botão direito (padrão MagicaVoxel / Blockbench).
+    // Botão direito: olhar livre 360° (Unity / Unreal / Godot / The RPG Engine).
     if (event.button === 2) {
       event.preventDefault()
-      drag = {
-        mode: 'orbit',
-        pointerId: event.pointerId,
-        lastX: event.clientX,
-        lastY: event.clientY,
-        moved: false,
-        visited: new Set(),
-      }
+      drag = { mode: 'look', pointerId: event.pointerId, lastX: event.clientX, lastY: event.clientY, moved: false }
       canvas.setPointerCapture?.(event.pointerId)
       canvas.style.cursor = 'grabbing'
       markHoverDirty()
       return
     }
     if (event.button !== 0 || !pointer) return
+    // Alt + botão esquerdo: orbitar em volta do bloco sob o cursor (inspecionar detalhes como livros/modelos).
+    if (event.altKey) {
+      event.preventDefault()
+      const hit = blocks.pick(camera, pointer)
+      if (hit) {
+        pivotVec.set(hit.block.x, hit.block.y, hit.block.z)
+      } else {
+        camera.getWorldDirection(lookVec)
+        pivotVec.copy(camera.position).addScaledVector(lookVec, 8)
+      }
+      drag = {
+        mode: 'orbit',
+        pointerId: event.pointerId,
+        lastX: event.clientX,
+        lastY: event.clientY,
+        moved: false,
+        pivot: pivotVec.clone(),
+      }
+      canvas.setPointerCapture?.(event.pointerId)
+      canvas.style.cursor = 'grabbing'
+      markHoverDirty()
+      return
+    }
     if (gizmoSession) {
       finishRotation(true)
       return
     }
     if (!canEdit()) return
 
-    if (event.altKey || tool === 'remove') {
-      const visited = new Set<string>()
-      applyEraseAt(pointer, visited)
-      drag = { mode: 'erase', pointerId: event.pointerId, lastX: event.clientX, lastY: event.clientY, moved: false, visited }
-      canvas.setPointerCapture?.(event.pointerId)
+    // 1 clique = exatamente 1 ação (nunca dispara blocos em cadeia ao segurar o botão!).
+    if (tool === 'remove' || event.shiftKey) {
+      removeHovered()
       return
     }
-    if (tool === 'rotate') {
-      const hit = blocks.pick(activeCamera, pointer)
-      if (!hit?.block.modelId || sameBoard3DCell(hit.block, board.anchor)) return
-      if (gizmoMode) openGizmoOn(hit.block)
-      else rotateBlockBy(hit.block, selectedAxis, event.shiftKey ? 1 : 2)
-      return
-    }
-
-    const visited = new Set<string>()
-    applyPaintAt(pointer, visited)
-    // Só habilita pintura contínua por arraste para blocos 1x1x1 (evita empilhar modelos grandes sem querer).
-    if (!selectedModel || !models.isMultiBlock(selectedModel)) {
-      drag = { mode: 'paint', pointerId: event.pointerId, lastX: event.clientX, lastY: event.clientY, moved: false, visited }
-      canvas.setPointerCapture?.(event.pointerId)
-    }
+    const resolved = resolveBuildTarget(pointer)
+    if (resolved) onEdit(resolved.edit)
   }, options)
 
   canvas.addEventListener('pointermove', (event) => {
@@ -708,33 +637,44 @@ export function createBoard3DScene(
       drag.lastX = event.clientX
       drag.lastY = event.clientY
 
-      if (drag.mode === 'orbit') {
-        azimuth -= dx * orbitSensitivity
-        elevation = MathUtils.clamp(elevation + dy * orbitSensitivity, minElevation, maxElevation)
-        updateCamera()
+      if (drag.mode === 'look') {
+        yaw -= dx * lookSensitivity
+        pitch = MathUtils.clamp(pitch - dy * lookSensitivity, -maxPitch, maxPitch)
+        camera.rotation.set(pitch, yaw, 0, 'YXZ')
+        syncLightAndGrid()
         if (gizmoSession) emitState()
         requestRender()
         return
       }
       if (drag.mode === 'pan') {
-        const panScale = distance * 0.0017
-        forwardVec.set(-Math.sin(azimuth), 0, -Math.cos(azimuth)).normalize()
-        rightVec.set(Math.cos(azimuth), 0, -Math.sin(azimuth)).normalize()
-        target.addScaledVector(rightVec, -dx * panScale)
-        target.addScaledVector(forwardVec, dy * panScale)
-        updateCamera()
+        camera.updateMatrix()
+        rightVec.setFromMatrixColumn(camera.matrix, 0)
+        upVec.setFromMatrixColumn(camera.matrix, 1)
+        const panScale = 0.018
+        camera.position.addScaledVector(rightVec, -dx * panScale)
+        camera.position.addScaledVector(upVec, dy * panScale)
+        syncLightAndGrid()
         if (gizmoSession) emitState()
         requestRender()
         return
       }
-      if (drag.mode === 'paint' && pointer && canEdit()) {
-        applyPaintAt(pointer, drag.visited)
-        markHoverDirty()
-        return
-      }
-      if (drag.mode === 'erase' && pointer && canEdit()) {
-        applyEraseAt(pointer, drag.visited)
-        markHoverDirty()
+      if (drag.mode === 'orbit' && drag.pivot) {
+        offsetVec.copy(camera.position).sub(drag.pivot)
+        const radius = Math.max(1.2, offsetVec.length())
+        let az = Math.atan2(offsetVec.x, offsetVec.z) - dx * orbitSensitivity
+        let el = MathUtils.clamp(Math.asin(MathUtils.clamp(offsetVec.y / radius, -0.99, 0.99)) + dy * orbitSensitivity, -maxPitch, maxPitch)
+        camera.position.set(
+          drag.pivot.x + Math.sin(az) * Math.cos(el) * radius,
+          drag.pivot.y + Math.sin(el) * radius,
+          drag.pivot.z + Math.cos(az) * Math.cos(el) * radius,
+        )
+        camera.lookAt(drag.pivot)
+        yaw = camera.rotation.y
+        pitch = MathUtils.clamp(camera.rotation.x, -maxPitch, maxPitch)
+        camera.rotation.set(pitch, yaw, 0, 'YXZ')
+        syncLightAndGrid()
+        if (gizmoSession) emitState()
+        requestRender()
         return
       }
     }
@@ -755,17 +695,14 @@ export function createBoard3DScene(
     updatePointer(event)
     if (event.altKey) {
       const stepSize = event.shiftKey ? 1 : 2
-      turnRotation(event.deltaY > 0 ? stepSize : -stepSize)
+      rotateHoveredOrPlacement(event.deltaY > 0 ? stepSize : -stepSize)
       return
     }
-    if (event.shiftKey) {
-      // Shift + Roda sobe/desce o andar de construção (padrão TaleSpire).
-      setBuildY(buildY + (event.deltaY < 0 ? 1 : -1))
-      return
-    }
-    const factor = event.deltaY > 0 ? 1.12 : 1 / 1.12
-    distance = MathUtils.clamp(distance * factor, minDistance, maxDistance)
-    updateCamera()
+    camera.getWorldDirection(lookVec)
+    const magnitude = Math.min(Math.abs(event.deltaY), 120) / 100
+    const step = (event.shiftKey ? 2.4 : 1.15) * Math.max(0.35, magnitude)
+    camera.position.addScaledVector(lookVec, event.deltaY < 0 ? step : -step)
+    syncLightAndGrid()
     if (gizmoSession) emitState()
     markHoverDirty()
   }, { ...options, passive: false })
@@ -777,6 +714,12 @@ export function createBoard3DScene(
   window.addEventListener('keydown', (event) => {
     if (contextLost || !canNavigate() || event.metaKey || event.ctrlKey) return
     if (isEditableTarget(event.target)) return
+    if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+      if (!shiftHeld) {
+        shiftHeld = true
+        markHoverDirty()
+      }
+    }
     if (event.code === 'Escape' && gizmoSession) {
       event.preventDefault()
       finishRotation(false)
@@ -788,32 +731,16 @@ export function createBoard3DScene(
       return
     }
     if (!event.altKey) {
-      if (event.code === 'Space' && !isButtonLikeTarget(event.target)) {
+      if (event.code === 'KeyG' && !event.repeat) { event.preventDefault(); openGizmoAtHover(); return }
+      if (event.code === 'KeyF' && !event.repeat) {
         event.preventDefault()
-        spacePanning = true
-        if (!drag) canvas.style.cursor = 'grab'
+        const hit = pointer ? blocks.pick(camera, pointer) : undefined
+        resetCameraTo(hit?.block)
         return
       }
-      if (event.code === 'Digit1') { event.preventDefault(); setTool('build'); return }
-      if (event.code === 'Digit2') { event.preventDefault(); setTool('rotate'); return }
-      if (event.code === 'Digit3') { event.preventDefault(); setTool('remove'); return }
-      if (event.code === 'KeyG' && !event.repeat) { event.preventDefault(); toggleGizmoMode(); return }
-      if (event.code === 'KeyH' && !event.repeat) { event.preventDefault(); toggleCutAbove(); return }
-      if (event.code === 'KeyV' && !event.repeat) { event.preventDefault(); toggleProjection(); return }
-      if ((event.code === 'KeyF' || event.code === 'Home') && !event.repeat) {
+      if (event.code === 'Home' && !event.repeat) {
         event.preventDefault()
-        const hit = pointer ? blocks.pick(activeCamera, pointer) : undefined
-        focusAt(event.code === 'KeyF' ? hit?.block : undefined)
-        return
-      }
-      if ((event.code === 'BracketRight' || event.code === 'PageUp') && !event.repeat) {
-        event.preventDefault()
-        setBuildY(buildY + 1)
-        return
-      }
-      if ((event.code === 'BracketLeft' || event.code === 'PageDown') && !event.repeat) {
-        event.preventDefault()
-        setBuildY(buildY - 1)
+        resetCameraTo()
         return
       }
       if ((event.code === 'Delete' || event.code === 'Backspace') && !event.repeat) {
@@ -826,26 +753,27 @@ export function createBoard3DScene(
         resetRotation()
         return
       }
-      const axis = rotationKeys.get(event.code)
-      if (axis) {
+      if (event.code === 'KeyR') {
         event.preventDefault()
-        chooseRotationAxis(axis)
+        if (!event.repeat) rotateHoveredOrPlacement(event.shiftKey ? 1 : 2)
         return
       }
-      if (event.code === 'KeyQ' || event.code === 'KeyE' || event.code === 'KeyR') {
-        event.preventDefault()
-        if (event.repeat) return
-        const stepSize = event.shiftKey ? 1 : 2
-        turnRotation(event.code === 'KeyQ' ? -stepSize : stepSize)
-        return
-      }
-      if (gizmoSession && (event.code === 'ArrowLeft' || event.code === 'ArrowRight')) {
-        event.preventDefault()
-        if (!event.repeat) turnRotation(event.code === 'ArrowLeft' ? -1 : 1)
-        return
+      if (gizmoSession) {
+        const axis = rotationKeys.get(event.code)
+        if (axis) {
+          event.preventDefault()
+          chooseRotationAxis(axis)
+          return
+        }
+        if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
+          event.preventDefault()
+          if (!event.repeat) turnRotation(event.code === 'ArrowLeft' ? -1 : 1)
+          return
+        }
       }
     }
-    if (!panKeys.has(event.code)) return
+    if (!flightKeys.has(event.code)) return
+    if (event.code === 'Space' && isButtonLikeTarget(event.target)) return
     event.preventDefault()
     if (!event.repeat) {
       pressed.add(event.code)
@@ -854,9 +782,9 @@ export function createBoard3DScene(
   }, options)
 
   window.addEventListener('keyup', (event) => {
-    if (event.code === 'Space') {
-      spacePanning = false
-      if (!drag) canvas.style.cursor = ''
+    if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+      shiftHeld = false
+      markHoverDirty()
     }
     pressed.delete(event.code)
   }, options)
@@ -921,7 +849,7 @@ export function createBoard3DScene(
     canvas.remove()
   }
 
-  updateCamera()
+  resetCameraTo()
   refreshColors()
   models.setCells(board.cells)
   resizeTo(viewport.clientWidth, viewport.clientHeight)
@@ -932,14 +860,12 @@ export function createBoard3DScene(
     setCatalog,
     setSelectedModel,
     setTool,
-    setBuildY,
-    toggleCutAbove,
-    toggleProjection,
-    focusAt,
+    focusAt: resetCameraTo,
     chooseRotationAxis,
     turnRotation,
+    rotateHoveredOrPlacement,
     resetRotation,
-    toggleGizmoMode,
+    openGizmoAtHover,
     finishRotation,
     refreshColors,
     dispose,

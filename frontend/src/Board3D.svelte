@@ -4,12 +4,15 @@
   import Board3DLibrary from './Board3DLibrary.svelte'
   import Board3DMapJSON from './Board3DMapJSON.svelte'
   import type Board3DRotationGizmo from './Board3DRotationGizmo.svelte'
-  import { applyBoard3DEdit, hasBoard3DRotation, sameBoard3DCell } from './board3d-blocks'
+  import { applyBoard3DEdit, board3DCellKey, hasBoard3DRotation, sameBoard3DCell } from './board3d-blocks'
   import type { Board3D, Board3DBlock, Board3DEdit } from './board3d-blocks'
-  import type { Board3DEditorState, Board3DScene, Board3DTool } from './board3d-scene'
+  import type { Board3DEditorState, Board3DScene } from './board3d-scene'
   import type { Board3DAxis } from './board3d-rotation-gizmo'
   import type { Board3DLibraryModel } from './board3d-blueprint'
   import type { System } from './types'
+
+  type HistoryEntry = { undo: Board3DEdit; redo: Board3DEdit }
+  const maxHistory = 100
 
   let {
     blocked = false,
@@ -33,36 +36,27 @@
   let saving = $state(false)
   let error = $state('')
   let graphicsStatus = $state('')
+  let canUndo = $state(false)
+  let canRedo = $state(false)
   let replaceBoard: ((board: Board3D) => void) | undefined
+  let undoAction: (() => void) | undefined
+  let redoAction: (() => void) | undefined
   let catalogModels = $state.raw<Board3DLibraryModel[]>([])
   let editor = $state.raw<Board3DEditorState>({
     tool: 'build',
     axis: 'y',
     rotation: { x: 0, y: 0, z: 0 },
-    buildY: 0,
-    cutAbove: false,
-    projection: 'perspective',
     gizmo: null,
-    gizmoMode: false,
   })
   let RotationControls = $state.raw<typeof Board3DRotationGizmo>()
 
   const axes: Board3DAxis[] = ['x', 'y', 'z']
-  const tools: { id: Board3DTool; label: string; key: string; icon: string }[] = [
-    { id: 'build', label: 'Construir', key: '1', icon: 'M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 9 8-4.5M12 12v9M12 12 4 7.5' },
-    { id: 'rotate', label: 'Girar', key: '2', icon: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5' },
-    { id: 'remove', label: 'Remover', key: '3', icon: 'M5 7h14M9 7V5h6v2m-8 0 1 12h8l1-12' },
-  ]
   const activeDegrees = $derived(editor.rotation[editor.axis] * 45)
   const hasRotation = $derived(hasBoard3DRotation(editor.rotation))
   const hint = $derived(
     editor.gizmo
-      ? 'Arraste um anel ou ←/→ · Botão direito: orbitar · Enter/✓: salvar · Esc/×: cancelar'
-      : editor.tool === 'rotate'
-        ? 'Clique: girar 90° · Shift+Clique: 45° · G: anéis 3D · Botão direito: orbitar · Roda: zoom'
-        : editor.tool === 'remove'
-          ? 'Clique ou arraste: remover · Botão direito: orbitar · Meio ou Shift+Direito: mover mapa'
-          : 'Clique/arraste: construir na grade ou faces · Botão direito: orbitar · Meio/Shift+Direito: mover · Shift+Roda: andar Y · Duplo clique direito: focar',
+      ? 'Arraste um anel ou ←/→ · Enter/✓: confirmar · Esc/×: cancelar'
+      : 'Clique: 1 bloco · Shift+Clique: apagar · Botão direito: olhar · Meio: mover/subir · WASD + E/Q (ou Espaço/C): voar · Alt+Esquerdo: orbitar · R: girar',
   )
 
   function syncCatalog(models: Board3DLibraryModel[]) {
@@ -78,19 +72,61 @@
     const activeMarker = marker
     let confirmedCells: Board3DBlock[] = []
     const pendingEdits: Board3DEdit[] = []
+    const undoStack: HistoryEntry[] = []
+    const redoStack: HistoryEntry[] = []
     let inFlight = false
     let boardRevision = 0
 
-    function renderOptimistic() {
+    function syncHistoryFlags() {
+      canUndo = undoStack.length > 0
+      canRedo = redoStack.length > 0
+    }
+
+    function currentOptimisticCells() {
       let cells = confirmedCells
       for (const edit of pendingEdits) cells = applyBoard3DEdit(cells, edit)
-      scene?.setCells(cells)
+      return cells
+    }
+
+    function renderOptimistic() {
+      scene?.setCells(currentOptimisticCells())
+    }
+
+    function inverseFor(cells: Board3DBlock[], edit: Board3DEdit): HistoryEntry | undefined {
+      if (edit.action === 'add') {
+        const dest = { x: edit.origin.x + edit.face.x, y: edit.origin.y + edit.face.y, z: edit.origin.z + edit.face.z }
+        const redo: Board3DEdit = { action: 'place', origin: dest, modelId: edit.modelId, rotation: edit.rotation }
+        return { undo: { action: 'remove', origin: dest }, redo }
+      }
+      if (edit.action === 'place') {
+        return { undo: { action: 'remove', origin: edit.origin }, redo: edit }
+      }
+      if (edit.action === 'remove') {
+        const existing = cells.find(cell => board3DCellKey(cell) === board3DCellKey(edit.origin))
+        if (!existing) return
+        const restore: Board3DEdit = {
+          action: 'place',
+          origin: { x: existing.x, y: existing.y, z: existing.z },
+          modelId: existing.modelId,
+          rotation: existing.rotation,
+        }
+        return { undo: restore, redo: edit }
+      }
+      if (edit.action === 'rotate') {
+        const existing = cells.find(cell => board3DCellKey(cell) === board3DCellKey(edit.origin))
+        if (!existing?.modelId) return
+        const before = existing.rotation ? { ...existing.rotation } : { x: 0, y: 0, z: 0 }
+        return { undo: { action: 'rotate', origin: edit.origin, rotation: before }, redo: edit }
+      }
     }
 
     replaceBoard = (nextBoard: Board3D) => {
       if (signal.aborted) return
       boardRevision++
       pendingEdits.length = 0
+      undoStack.length = 0
+      redoStack.length = 0
+      syncHistoryFlags()
       confirmedCells = nextBoard.cells
       error = ''
       scene?.setCells(confirmedCells)
@@ -125,8 +161,17 @@
       }
     }
 
-    function enqueueEdit(edit: Board3DEdit) {
+    function enqueueEdit(edit: Board3DEdit, recordHistory = true) {
       if (signal.aborted) return
+      if (recordHistory) {
+        const entry = inverseFor(currentOptimisticCells(), edit)
+        if (entry) {
+          undoStack.push(entry)
+          if (undoStack.length > maxHistory) undoStack.shift()
+          redoStack.length = 0
+          syncHistoryFlags()
+        }
+      }
       const tailIndex = pendingEdits.length - 1
       const minCoalesceIndex = inFlight ? 1 : 0
       if (edit.action === 'rotate' && tailIndex >= minCoalesceIndex) {
@@ -141,6 +186,34 @@
       renderOptimistic()
       void flushEdits()
     }
+
+    undoAction = () => {
+      const entry = undoStack.pop()
+      if (!entry) return
+      redoStack.push(entry)
+      syncHistoryFlags()
+      enqueueEdit(entry.undo, false)
+    }
+
+    redoAction = () => {
+      const entry = redoStack.pop()
+      if (!entry) return
+      undoStack.push(entry)
+      syncHistoryFlags()
+      enqueueEdit(entry.redo, false)
+    }
+
+    window.addEventListener('keydown', (event) => {
+      if (blocked || !(event.ctrlKey || event.metaKey) || event.altKey) return
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
+      if (event.code === 'KeyZ' && !event.shiftKey) {
+        event.preventDefault()
+        undoAction?.()
+      } else if (event.code === 'KeyY' || (event.code === 'KeyZ' && event.shiftKey)) {
+        event.preventDefault()
+        redoAction?.()
+      }
+    }, { signal })
 
     async function setup() {
       let board: Board3D
@@ -169,7 +242,7 @@
           scene = createBoard3DScene(viewport, board, activeMarker, {
             canNavigate: () => !blocked,
             canEdit: () => !signal.aborted && !blocked,
-            onEdit: enqueueEdit,
+            onEdit: (edit) => enqueueEdit(edit, true),
             onError: (message) => { error = message },
             onState: (next) => { editor = next },
             onGraphicsStatus: (message) => { graphicsStatus = message },
@@ -186,6 +259,8 @@
     void setup()
     return () => {
       replaceBoard = undefined
+      undoAction = undefined
+      redoAction = undefined
       lifecycle.abort()
       scene?.dispose()
     }
@@ -229,109 +304,96 @@
 
     <div class="hud-bottom">
       <div class="toolbar" role="toolbar" aria-label="Controles da Mesa 3D">
-        <div class="group" role="group" aria-label="Ferramenta">
-          {#each tools as item (item.id)}
+        <div class="group" role="group" aria-label="Modo do clique">
+          <button
+            type="button"
+            class="secondary"
+            aria-pressed={editor.tool === 'build'}
+            title="Clique esquerdo coloca 1 bloco (Shift+Clique apaga)"
+            onclick={() => scene?.setTool('build')}
+          >
+            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 9 8-4.5M12 12v9M12 12 4 7.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>Colocar</span>
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            class:danger={editor.tool === 'remove'}
+            aria-pressed={editor.tool === 'remove'}
+            title="Clique esquerdo apaga 1 bloco"
+            onclick={() => scene?.setTool('remove')}
+          >
+            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 7h14M9 7V5h6v2m-8 0 1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>Apagar</span>
+          </button>
+        </div>
+
+        <span class="divider" aria-hidden="true"></span>
+
+        <div class="group" role="group" aria-label="Rotação">
+          <button
+            type="button"
+            class="secondary"
+            title="Girar peça em +90° (R · Shift+R para 45°)"
+            onclick={() => scene?.rotateHoveredOrPlacement(2)}
+          >↻ Girar <kbd>R</kbd></button>
+          {#if hasRotation || editor.gizmo}
+            <span class="angle" aria-live="polite">{activeDegrees}°</span>
             <button
               type="button"
               class="secondary"
-              class:danger={item.id === 'remove' && editor.tool === 'remove'}
-              aria-pressed={editor.tool === item.id}
-              title={`${item.label} (${item.key})`}
-              onclick={() => scene?.setTool(item.id)}
-            >
-              <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d={item.icon} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              <span>{item.label}</span>
-              <kbd>{item.key}</kbd>
-            </button>
-          {/each}
-        </div>
-
-        <span class="divider" aria-hidden="true"></span>
-
-        <div class="group" role="group" aria-label="Plano de construção e câmera">
-          <span class="mini-label">Y</span>
-          <button
-            type="button"
-            class="secondary icon"
-            title="Descer andar de construção ([ ou Shift+Roda)"
-            aria-label="Descer andar"
-            onclick={() => scene?.setBuildY(editor.buildY - 1)}
-          >−</button>
-          <span class="level-value" title="Andar da grade de construção">{editor.buildY}</span>
-          <button
-            type="button"
-            class="secondary icon"
-            title="Subir andar de construção (] ou Shift+Roda)"
-            aria-label="Subir andar"
-            onclick={() => scene?.setBuildY(editor.buildY + 1)}
-          >+</button>
+              title="Zerar rotação (0)"
+              onclick={() => scene?.resetRotation()}
+            >0°</button>
+          {/if}
+          {#if editor.gizmo}
+            {#each axes as axis (axis)}
+              <button
+                type="button"
+                class={`secondary axis ${axis}`}
+                aria-pressed={editor.axis === axis}
+                onclick={() => scene?.chooseRotationAxis(axis)}
+              >{axis.toUpperCase()}</button>
+            {/each}
+          {/if}
           <button
             type="button"
             class="secondary"
-            aria-pressed={editor.cutAbove}
-            title="Ocultar blocos acima do andar atual (H)"
-            onclick={() => scene?.toggleCutAbove()}
-          >Cortar <kbd>H</kbd></button>
-          <button
-            type="button"
-            class="secondary"
-            aria-pressed={editor.projection === 'orthographic'}
-            title="Alternar câmera Perspectiva / Isométrica (V)"
-            onclick={() => scene?.toggleProjection()}
-          >{editor.projection === 'orthographic' ? 'Iso' : '3D'} <kbd>V</kbd></button>
-          <button
-            type="button"
-            class="secondary"
-            title="Centralizar câmera na origem (Home ou F no bloco)"
-            onclick={() => scene?.focusAt()}
-          >Focar <kbd>F</kbd></button>
-        </div>
-
-        <span class="divider" aria-hidden="true"></span>
-
-        <div class="group" role="group" aria-label="Eixo e rotação">
-          {#each axes as axis (axis)}
-            <button
-              type="button"
-              class={`secondary axis ${axis}`}
-              aria-pressed={editor.axis === axis}
-              title={`Eixo ${axis.toUpperCase()} (${axis.toUpperCase()})`}
-              onclick={() => scene?.chooseRotationAxis(axis)}
-            >
-              {axis.toUpperCase()}
-            </button>
-          {/each}
-          <button
-            type="button"
-            class="secondary icon"
-            title="Girar -90° (Q · Shift+Q para -45°)"
-            aria-label="Girar menos 90 graus"
-            onclick={() => scene?.turnRotation(-2)}
-          >↺</button>
-          <span class="angle" aria-live="polite">{activeDegrees}°</span>
-          <button
-            type="button"
-            class="secondary icon"
-            title="Girar +90° (R ou E · Shift para +45°)"
-            aria-label="Girar mais 90 graus"
-            onclick={() => scene?.turnRotation(2)}
-          >↻</button>
-          <button
-            type="button"
-            class="secondary"
-            disabled={!hasRotation}
-            title="Zerar rotação (0)"
-            onclick={() => scene?.resetRotation()}
-          >0°</button>
-          <button
-            type="button"
-            class="secondary"
-            aria-pressed={Boolean(editor.gizmo || editor.gizmoMode)}
-            title="Abrir anéis 3D na peça apontada (G)"
-            onclick={() => scene?.toggleGizmoMode()}
+            aria-pressed={Boolean(editor.gizmo)}
+            title="Abrir anéis 3D nos eixos X, Y e Z na peça apontada (G)"
+            onclick={() => scene?.openGizmoAtHover()}
           >Anéis <kbd>G</kbd></button>
+        </div>
+
+        <span class="divider" aria-hidden="true"></span>
+
+        <div class="group" role="group" aria-label="Histórico e câmera">
+          <button
+            type="button"
+            class="secondary icon"
+            disabled={!canUndo}
+            title="Desfazer (Ctrl+Z)"
+            aria-label="Desfazer"
+            onclick={() => undoAction?.()}
+          >↶</button>
+          <button
+            type="button"
+            class="secondary icon"
+            disabled={!canRedo}
+            title="Refazer (Ctrl+Y)"
+            aria-label="Refazer"
+            onclick={() => redoAction?.()}
+          >↷</button>
+          <button
+            type="button"
+            class="secondary"
+            title="Voltar câmera para o centro do mapa (Home · F foca no bloco apontado)"
+            onclick={() => scene?.focusAt()}
+          >Centralizar <kbd>F</kbd></button>
         </div>
       </div>
       <p class="hint">{hint}</p>
@@ -404,7 +466,7 @@
     align-items: center;
     justify-content: center;
     gap: .3rem;
-    padding: .3rem .4rem;
+    padding: .3rem .42rem;
     background: var(--hud-bg);
     backdrop-filter: blur(14px);
     border: 1px solid var(--hud-border);
@@ -414,29 +476,16 @@
   }
   .group { display: flex; align-items: center; gap: .22rem; }
   .divider { width: 1px; height: 1.4rem; background: var(--line); margin-inline: .1rem; }
-  .mini-label {
-    font-size: .74rem;
-    font-weight: 700;
-    color: var(--muted);
-    padding-inline: .2rem;
-  }
-  .level-value {
-    min-width: 1.7rem;
-    text-align: center;
-    font-size: .82rem;
-    font-weight: 700;
-    font-family: var(--font-mono);
-  }
   .tool-icon { width: .95rem; height: .95rem; flex: none; }
   .toolbar button {
-    min-height: 1.9rem;
-    padding: .18rem .5rem;
+    min-height: 1.95rem;
+    padding: .18rem .55rem;
     font-size: .8rem;
     display: inline-flex;
     align-items: center;
     gap: .28rem;
   }
-  .toolbar button.icon { padding: .18rem .46rem; font-size: .95rem; }
+  .toolbar button.icon { padding: .18rem .5rem; font-size: 1rem; }
   .toolbar button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .toolbar button.danger[aria-pressed="true"] { background: var(--danger); color: var(--on-accent); border-color: var(--danger); }
   .toolbar button.axis.x[aria-pressed="true"] { background: var(--board3d-axis-x); border-color: var(--board3d-axis-x); color: #fff; }
@@ -459,7 +508,7 @@
   }
   .hint {
     margin: 0;
-    padding: .18rem .6rem;
+    padding: .18rem .65rem;
     font-size: .74rem;
     color: var(--muted);
     background: var(--hud-bg);

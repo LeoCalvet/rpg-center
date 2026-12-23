@@ -197,7 +197,6 @@ export function createBoard3DModels(
   const matrix = new Matrix4()
   const center = new Vector3()
   let allCells: Board3DBlock[] = []
-  let cutMaxY: number | null = null
   let ghostKey: string | undefined
 
   function applyRotation(group: ModelPlacements, cell: Board3DBlock, index: number, rotation = cell.rotation) {
@@ -328,7 +327,6 @@ export function createBoard3DModels(
     for (const cell of allCells) {
       const { modelId } = cell
       if (!modelId) continue
-      if (cutMaxY !== null && cell.y > cutMaxY) continue
       const cells = byModel.get(modelId)
       if (cells) cells.push(cell)
       else byModel.set(modelId, [cell])
@@ -356,12 +354,6 @@ export function createBoard3DModels(
     rebuild()
   }
 
-  function setCutHeight(maxY: number | null) {
-    if (cutMaxY === maxY) return
-    cutMaxY = maxY
-    rebuild()
-  }
-
   function setCatalog(entries: Map<string, Board3DModelMeta>) {
     let changed = false
     for (const [id, meta] of entries) {
@@ -375,11 +367,6 @@ export function createBoard3DModels(
       rebuild()
       onUpdate()
     }
-  }
-
-  function isMultiBlock(modelId: string) {
-    const size = catalog.get(modelId)?.size
-    return Boolean(size && (size.x > 1 || size.y > 1 || size.z > 1))
   }
 
   function preview(cell: Board3DCell, modelId: string, rotation?: Board3DRotation) {
@@ -434,5 +421,5 @@ export function createBoard3DModels(
     placeholder.geometry.dispose()
   }
 
-  return { object, ghostMaterial, setCells, setCutHeight, setCatalog, isMultiBlock, preview, setGhost, dispose }
+  return { object, ghostMaterial, setCells, setCatalog, preview, setGhost, dispose }
 }
