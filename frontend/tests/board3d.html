@@ -110,6 +110,16 @@
       if (JSON.stringify(aiModelFacingPlayer) !== JSON.stringify({ x: 0, y: 4, z: 0 })) {
         throw new Error(`Modelo IA deveria virar a frente (+Z) para o jogador: ${JSON.stringify(aiModelFacingPlayer)}`)
       }
+      // Tecla T (eixo Z = 2) deita a escada de lado formando quina vertical em L vista de cima.
+      const cornerLStair = board3DAutoRotation('escada', { x: 0, z: 1 }, { x: 0, y: 1, z: 0 }, 0, 0, 0, 2)
+      if (JSON.stringify(cornerLStair) !== JSON.stringify({ x: 0, y: 0, z: 2 })) {
+        throw new Error(`Inclinação lateral T (z=2) inesperada: ${JSON.stringify(cornerLStair)}`)
+      }
+      // Tecla Q (eixo X = 2) inclina frontalmente o bloco vazado formando janela circular na parede.
+      const wallWindow = board3DAutoRotation('vazado', { x: 0, z: 1 }, { x: 0, y: 1, z: 0 }, 0, 0, 2, 0)
+      if (JSON.stringify(wallWindow) !== JSON.stringify({ x: 2, y: 0, z: 0 })) {
+        throw new Error(`Inclinação frontal Q (x=2) inesperada: ${JSON.stringify(wallWindow)}`)
+      }
     })
 
     test('voo estilo Minecraft: WASD anda, Espaço sobe, Shift desce, sprint acelera e Ctrl não move', () => {

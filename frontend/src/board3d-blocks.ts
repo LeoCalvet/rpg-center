@@ -87,14 +87,15 @@ export function normalizeBoard3DRotation(rotation: Board3DRotation): Board3DRota
   }
 }
 
-// Orientação automática estilo Minecraft baseada no olhar da câmera e na metade (topo/base) da face clicada.
+// Orientação automática estilo Minecraft baseada no olhar e metade (topo/base) da face, com ajustes opcionais nos 3 eixos.
 export function board3DAutoRotation(
   modelId: string,
   lookDir: { x: number; z: number },
   normal: Board3DCell,
   hitLocalY = 0,
   manualYawOffset = 0,
-  manualFlip = false,
+  manualPitchX = 0,
+  manualTiltZ = 0,
 ): Board3DRotation {
   if (!modelId) return { x: 0, y: 0, z: 0 }
   const horizLen = Math.hypot(lookDir.x, lookDir.z)
@@ -104,23 +105,23 @@ export function board3DAutoRotation(
   const yawAway = dir4 * 2 + manualYawOffset
   const yawToward = ((dir4 + 2) % 4) * 2 + manualYawOffset
 
-  // Teto (normal -Y) ou metade superior da lateral coloca escada invertida / laje no topo.
+  // Sem inclinação manual em X/Z, teto (-Y) ou metade superior da lateral coloca escada invertida / laje no topo.
   const upperHalf = normal.y < 0 || (normal.y === 0 && hitLocalY > 0)
-  const flipped = manualFlip ? !upperHalf : upperHalf
+  const autoZ = (manualPitchX === 0 && manualTiltZ === 0 && upperHalf) ? 4 : manualTiltZ
 
   switch (modelId) {
     case 'escada':
-      return normalizeBoard3DRotation({ x: 0, y: yawAway, z: flipped ? 4 : 0 })
+      return normalizeBoard3DRotation({ x: manualPitchX, y: yawAway, z: autoZ })
     case 'laje':
-      return normalizeBoard3DRotation({ x: 0, y: manualYawOffset, z: flipped ? 4 : 0 })
+      return normalizeBoard3DRotation({ x: manualPitchX, y: manualYawOffset, z: autoZ })
     case 'parede':
     case 'parede-lateral':
-      return normalizeBoard3DRotation({ x: 0, y: yawAway, z: 0 })
+      return normalizeBoard3DRotation({ x: manualPitchX, y: yawAway, z: manualTiltZ })
     case 'vazado':
-      return normalizeBoard3DRotation({ x: manualFlip ? 2 : 0, y: yawAway, z: 0 })
+      return normalizeBoard3DRotation({ x: manualPitchX, y: yawAway, z: manualTiltZ })
     default:
       // Modelos IA / GLB têm frente em +Z: ao colocar, ficam virados para quem está construindo.
-      return normalizeBoard3DRotation({ x: 0, y: yawToward, z: 0 })
+      return normalizeBoard3DRotation({ x: manualPitchX, y: yawToward, z: manualTiltZ })
   }
 }
 

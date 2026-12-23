@@ -60,7 +60,8 @@
     selectionMode: false,
     selection: null,
     manualYawOffset: 0,
-    manualFlip: false,
+    manualPitchX: 0,
+    manualTiltZ: 0,
     previewRotation: { x: 0, y: 0, z: 0 },
   })
 
@@ -70,9 +71,10 @@
   const rotationBadge = $derived.by(() => {
     if (!currentItem.modelId) return ''
     const parts: string[] = []
-    if (editor.manualYawOffset) parts.push(`+${editor.manualYawOffset * 45}°`)
-    if (editor.manualFlip) parts.push('invertido')
-    if (parts.length) return `Manual (${parts.join(', ')})`
+    if (editor.manualTiltZ) parts.push(editor.manualTiltZ === 2 || editor.manualTiltZ === 6 ? `Lado Z ${editor.manualTiltZ * 45}°` : `Z ${editor.manualTiltZ * 45}°`)
+    if (editor.manualPitchX) parts.push(`X ${editor.manualPitchX * 45}°`)
+    if (editor.manualYawOffset) parts.push(`Y +${editor.manualYawOffset * 45}°`)
+    if (parts.length) return parts.join(' · ')
     return editor.previewRotation.z === 4 ? 'Auto (topo)' : 'Auto'
   })
 
@@ -80,8 +82,8 @@
     editor.selectionMode
       ? 'Seleção de área (B): Esquerdo marca 1º/2º canto · Direito marca 2º canto · Enter: preencher · Delete: apagar · Esc: sair'
       : editor.pointerLocked
-        ? 'Esquerdo: colocar · Direito: quebrar · Meio: copiar bloco · Roda/1-9: hotbar · WASD (W 2x: correr) + Espaço/Shift · E: inventário · B: área · Esc: soltar mouse'
-        : 'Clique no cenário para construir (estilo Minecraft) · E: inventário e Mapa JSON · B: seleção de área · Ctrl+Z: desfazer',
+        ? 'Esquerdo: colocar · Direito: quebrar · Meio: copiar · R/T/Q: girar eixos (T faz quina L, 0: auto) · WASD (W 2x) + Espaço/Shift · E: inventário · B: área'
+        : 'Clique no cenário para construir · R/T/Q: girar eixos (0: auto) · E: inventário e Mapa JSON · B: seleção de área · Ctrl+Z: desfazer',
   )
 
   function syncCatalog(models: Board3DLibraryModel[]) {

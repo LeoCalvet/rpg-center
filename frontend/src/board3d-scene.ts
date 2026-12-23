@@ -42,7 +42,8 @@ export type Board3DEditorState = {
   selectionMode: boolean
   selection: Board3DSelection | null
   manualYawOffset: number
-  manualFlip: boolean
+  manualPitchX: number
+  manualTiltZ: number
   previewRotation: Board3DRotation
 }
 
@@ -238,7 +239,8 @@ export function createBoard3DScene(
   let selectedModel = ''
   let selectedColor = '#58a846'
   let manualYawOffset = 0
-  let manualFlip = false
+  let manualPitchX = 0
+  let manualTiltZ = 0
   let previewRotation: Board3DRotation = { ...noRotation }
   let selectionMode = false
   let selStart: Board3DCell | undefined
@@ -300,7 +302,8 @@ export function createBoard3DScene(
       selectionMode,
       selection: currentSelectionState(),
       manualYawOffset,
-      manualFlip,
+      manualPitchX,
+      manualTiltZ,
       previewRotation: { ...previewRotation },
     })
   }
@@ -341,7 +344,8 @@ export function createBoard3DScene(
           hit.normal,
           hit.localY,
           manualYawOffset,
-          manualFlip,
+          manualPitchX,
+          manualTiltZ,
         )
         const edit: Board3DEdit = {
           action: 'add',
@@ -368,7 +372,8 @@ export function createBoard3DScene(
       { x: 0, y: 1, z: 0 },
       0,
       manualYawOffset,
-      manualFlip,
+      manualPitchX,
+      manualTiltZ,
     )
     const edit: Board3DEdit = { action: 'place', origin: planeCell }
     if (selectedColor) edit.color = selectedColor
@@ -516,7 +521,8 @@ export function createBoard3DScene(
     selectedColor = color
     if (changedModel) {
       manualYawOffset = 0
-      manualFlip = false
+      manualPitchX = 0
+      manualTiltZ = 0
       emitState()
     }
     markHoverDirty()
@@ -568,7 +574,8 @@ export function createBoard3DScene(
       { x: 0, y: 1, z: 0 },
       0,
       manualYawOffset,
-      manualFlip,
+      manualPitchX,
+      manualTiltZ,
     )
     const items: Board3DBatchItem[] = []
     for (let x = bounds.minX; x <= bounds.maxX; x++) {
@@ -817,7 +824,8 @@ export function createBoard3DScene(
     if (event.code === 'Digit0' && !event.repeat) {
       event.preventDefault()
       manualYawOffset = 0
-      manualFlip = false
+      manualPitchX = 0
+      manualTiltZ = 0
       emitState()
       markHoverDirty()
       return
@@ -825,11 +833,25 @@ export function createBoard3DScene(
 
     if (event.code === 'KeyR' && !event.repeat) {
       event.preventDefault()
-      if (event.shiftKey) {
-        manualFlip = !manualFlip
-      } else {
-        manualYawOffset = (manualYawOffset + 2) % 8
-      }
+      manualYawOffset = (manualYawOffset + 2) % 8
+      emitState()
+      markHoverDirty()
+      return
+    }
+
+    // T tomba lateralmente no eixo Z (+90°): 1 toque transforma escada em quina vertical em L.
+    if (event.code === 'KeyT' && !event.repeat) {
+      event.preventDefault()
+      manualTiltZ = (manualTiltZ + 2) % 8
+      emitState()
+      markHoverDirty()
+      return
+    }
+
+    // Q inclina frontalmente no eixo X (+90°): útil para janelas no bloco vazado e peças de pé.
+    if (event.code === 'KeyQ' && !event.repeat) {
+      event.preventDefault()
+      manualPitchX = (manualPitchX + 2) % 8
       emitState()
       markHoverDirty()
       return

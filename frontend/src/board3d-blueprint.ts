@@ -13,7 +13,7 @@ export function formatBoard3DAIGuide(models: Board3DLibraryModel[]) {
   const builtinNotes: Record<string, string> = {
     parede: 'parede central (1x1x0.5 ao longo de X; rotation [0,2,0] alinha em Z)',
     'parede-lateral': 'parede rente a +Z ([0,4,0] em -Z, [0,2,0] em +X, [0,6,0] em -X)',
-    escada: 'sobe de -Z para +Z sem rotação ([0,4,0] sobe para -Z, [0,2,0] para +X, [0,6,0] para -X; z=4 vira escada de ponta cabeça)',
+    escada: 'sobe de -Z para +Z sem rotação ([0,4,0] sobe para -Z, [0,2,0] para +X, [0,6,0] para -X; z=4 vira escada de ponta cabeça; z=2 deita de lado como quina vertical em L)',
     laje: 'meio bloco na metade inferior da célula (1x0.5x1; rotation [0,0,4] coloca na metade superior)',
     vazado: 'bloco com furo circular em Y ([2,0,0] furo em Z, [0,0,2] furo em X)',
   }

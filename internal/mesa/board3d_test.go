@@ -215,6 +215,21 @@ func TestBoard3DSampleJSONFileCompiles(t *testing.T) {
 	if len(board.Cells) != 531 || board.blockIndex(Board3DCell{}) < 0 {
 		t.Fatalf("esperava 531 blocos com a origem preservada, obteve %d", len(board.Cells))
 	}
+
+	rawVillage, err := os.ReadFile(filepath.Join("..", "..", "exemplos", "vila-rio-floresta.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	village, err := store.ReplaceBoard3D(RoleMaster, rawVillage)
+	if err != nil {
+		t.Fatalf("exemplo vila-rio-floresta.json inválido: %v", err)
+	}
+	if len(village.Cells) < 2000 || village.blockIndex(Board3DCell{}) < 0 {
+		t.Fatalf("esperava cenário completo com origem preservada, obteve %d blocos", len(village.Cells))
+	}
+	if cornerIdx := village.blockIndex(Board3DCell{X: -16, Y: 2, Z: 4}); cornerIdx < 0 || village.Cells[cornerIdx].ModelID != "escada" {
+		t.Fatalf("quina em L da cerca deveria estar posicionada em (-16,2,4): %d", cornerIdx)
+	}
 }
 
 func TestBoard3DAIModelsExamplesAreValidGLBs(t *testing.T) {
