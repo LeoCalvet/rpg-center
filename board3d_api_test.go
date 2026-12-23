@@ -249,6 +249,46 @@ func TestBoard3DEditsArePrivateAndPersisted(t *testing.T) {
 	}
 }
 
+func TestBoard3DReplaceViaJSONIsMasterOnlyAndIsolated(t *testing.T) {
+	const path = "/api/mesa-3d"
+	registry := mesa.NewRegistry(t.TempDir())
+	masterCode := createTestTable(t, registry, "vale")
+	otherCode := createTestTable(t, registry, "porto")
+	playerCode := issueTestCode(t, registry, "vale", "jogador-1")
+	server := serveTestRegistry(t, registry)
+	master, other, player := testClient(t, server), testClient(t, server), testClient(t, server)
+	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
+	login(t, other, server.URL, otherCode, "", http.StatusNoContent)
+	login(t, player, server.URL, playerCode, "Nina", http.StatusNoContent)
+
+	const blueprint = `{"ops":[{"op":"fill","from":[-1,0,-1],"to":[1,0,1]},{"op":"set","at":[0,1,0],"modelId":"escada","rotation":[0,4,0]}]}`
+	request(t, player, server.URL, "PUT", path, "application/json", strings.NewReader(blueprint), http.StatusForbidden)
+	bad := request(t, master, server.URL, "PUT", path, "application/json", strings.NewReader(`{"ops":[{"op":"set","at":[1,0,0],"modelId":"desconhecido"}]}`), http.StatusBadRequest)
+	if !bytes.Contains(bad, []byte(`desconhecido`)) {
+		t.Fatalf("erro de blueprint deveria indicar o modelo inválido: %s", bad)
+	}
+
+	replaced := request(t, master, server.URL, "PUT", path, "application/json", strings.NewReader(blueprint), http.StatusOK)
+	if !bytes.Contains(replaced, []byte(`"x":0,"y":1,"z":0,"modelId":"escada","rotation":{"x":0,"y":4,"z":0}`)) {
+		t.Fatalf("cenário importado não retornou a escada: %s", replaced)
+	}
+	// Outra mesa não pode ser afetada.
+	if isolated := decodeBoard3D(t, request(t, other, server.URL, "GET", path, "", nil, http.StatusOK)); len(isolated.Cells) != 64 {
+		t.Fatalf("importação vazou para outra mesa: %d células", len(isolated.Cells))
+	}
+
+	// Sobrevive ao reinício do servidor e permite edição incremental posterior.
+	server.Close()
+	server = serveTestRegistry(t, registry)
+	master = testClient(t, server)
+	login(t, master, server.URL, masterCode, "", http.StatusNoContent)
+	saved := request(t, master, server.URL, "GET", path, "", nil, http.StatusOK)
+	if !bytes.Contains(saved, []byte(`"x":0,"y":1,"z":0,"modelId":"escada","rotation":{"x":0,"y":4,"z":0}`)) {
+		t.Fatalf("cenário importado não sobreviveu ao reinício: %s", saved)
+	}
+	request(t, master, server.URL, "POST", path, "application/json", strings.NewReader(`{"action":"add","origin":{"x":1,"y":0,"z":1},"face":{"x":0,"y":1,"z":0}}`), http.StatusOK)
+}
+
 type board3DTestCell struct {
 	X, Y, Z int
 }

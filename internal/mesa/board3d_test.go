@@ -89,3 +89,111 @@ func TestBoard3DLibraryAddsSideWallWithoutMovingExistingModels(t *testing.T) {
 		t.Fatalf("biblioteca antiga após incluir a parede lateral: %+v", library.Models)
 	}
 }
+
+func TestBoard3DReplaceBlueprintAndRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mesa.json")
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := store.ReplaceBoard3D(RolePlayer, []byte(`{"ops":[]}`)); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("jogador deveria receber ErrForbidden: %v", err)
+	}
+
+	const blueprint = `{
+		"ops": [
+			{"op": "fill", "from": [2, 0, 2], "to": [-2, 0, -2]},
+			{"op": "walls", "from": [-2, 1, -2], "to": [2, 2, 2]},
+			{"op": "clear", "from": [0, 1, 2], "to": [0, 2, 2]},
+			{"op": "set", "at": [0, 1, -1], "modelId": "escada", "rotation": [0, 4, 0]},
+			{"op": "set", "at": [1, 1, 0], "modelId": "laje", "rotation": {"x": 0, "y": 0, "z": 0}},
+			{"op": "clear", "from": [-1, 0, -1], "to": [1, 0, 1]}
+		]
+	}`
+
+	board, err := store.ReplaceBoard3D(RoleMaster, []byte(blueprint))
+	if err != nil {
+		t.Fatalf("importar blueprint válido: %v", err)
+	}
+
+	// Origem (0,0,0) precisa estar garantida como cubo fundamental mesmo após o clear.
+	anchorIdx := board.blockIndex(Board3DCell{})
+	if anchorIdx < 0 || board.Cells[anchorIdx].ModelID != "" || board.Cells[anchorIdx].Rotation != nil {
+		t.Fatalf("origem não foi preservada como cubo fundamental: %+v", board.Cells)
+	}
+	// Porta em (0, 1..2, 2) deve estar vazia.
+	if board.blockIndex(Board3DCell{X: 0, Y: 1, Z: 2}) >= 0 || board.blockIndex(Board3DCell{X: 0, Y: 2, Z: 2}) >= 0 {
+		t.Fatal("clear deveria ter aberto a porta na parede")
+	}
+	// Interior das paredes (0, 1, 0) deve estar vazio.
+	if board.blockIndex(Board3DCell{X: 0, Y: 1, Z: 0}) >= 0 {
+		t.Fatal("walls não deveria preencher o miolo")
+	}
+	// Escada com rotação [0, 4, 0] e laje com rotação zero omitida.
+	stairsIdx := board.blockIndex(Board3DCell{X: 0, Y: 1, Z: -1})
+	if stairsIdx < 0 || board.Cells[stairsIdx].ModelID != "escada" ||
+		board.Cells[stairsIdx].Rotation == nil || *board.Cells[stairsIdx].Rotation != (Board3DRotation{Y: 4}) {
+		t.Fatalf("escada inesperada: %+v", board.Cells[stairsIdx])
+	}
+	slabIdx := board.blockIndex(Board3DCell{X: 1, Y: 1, Z: 0})
+	if slabIdx < 0 || board.Cells[slabIdx].ModelID != "laje" || board.Cells[slabIdx].Rotation != nil {
+		t.Fatalf("laje deveria omitir rotação zero: %+v", board.Cells[slabIdx])
+	}
+
+	// Round-trip: importar a lista crua de células e o formato {anchor, cells} exportado.
+	rawBoard, err := os.ReadFile(store.board3DPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := store.ReplaceBoard3D(RoleMaster, rawBoard)
+	if err != nil {
+		t.Fatalf("reimportar array cru de células: %v", err)
+	}
+	if len(reloaded.Cells) != len(board.Cells) {
+		t.Fatalf("esperava %d células após reimportar, obteve %d", len(board.Cells), len(reloaded.Cells))
+	}
+	// Origem substituída por modelo na entrada também é normalizada para cubo fundamental.
+	normalized, err := store.ReplaceBoard3D(RoleMaster, []byte(`{"cells":[{"x":0,"y":0,"z":0,"modelId":"escada"}]}`))
+	if err != nil {
+		t.Fatalf("importar cells substituindo origem: %v", err)
+	}
+	if len(normalized.Cells) != 1 || normalized.Cells[0] != (Board3DBlock{}) {
+		t.Fatalf("origem deveria voltar a cubo fundamental: %+v", normalized.Cells)
+	}
+}
+
+func TestBoard3DReplaceRejectsInvalidBlueprintsAtomically(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "mesa.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := store.ReplaceBoard3D(RoleMaster, []byte(`{"ops":[{"op":"set","at":[1,0,0]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name string
+		json string
+	}{
+		{"vazio", ``},
+		{"sem ops nem cells", `{}`},
+		{"op desconhecida", `{"ops":[{"op":"sphere","at":[1,0,0]}]}`},
+		{"modelo inexistente", `{"ops":[{"op":"set","at":[1,0,0],"modelId":"inexistente"}]}`},
+		{"rotação sem modelo", `{"ops":[{"op":"set","at":[1,0,0],"rotation":[0,2,0]}]}`},
+		{"rotação fora da faixa", `{"ops":[{"op":"set","at":[1,0,0],"modelId":"escada","rotation":[0,8,0]}]}`},
+		{"excede limite de blocos", `{"ops":[{"op":"fill","from":[0,0,0],"to":[30,30,30]}]}`},
+		{"fill sem to", `{"ops":[{"op":"fill","from":[0,0,0]}]}`},
+	}
+	for _, tc := range cases {
+		if _, err := store.ReplaceBoard3D(RoleMaster, []byte(tc.json)); !errors.Is(err, ErrBoard3DBlueprint) {
+			t.Errorf("%s: esperava ErrBoard3DBlueprint, obteve %v", tc.name, err)
+		}
+	}
+
+	after, err := store.ViewBoard3D(RoleMaster)
+	if err != nil || len(after.Cells) != len(initial.Cells) {
+		t.Fatalf("cenário anterior deveria permanecer intacto após erros: %+v, %v", after, err)
+	}
+}

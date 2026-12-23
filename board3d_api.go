@@ -30,6 +30,19 @@ func (a *api) editBoard3D(w http.ResponseWriter, r *http.Request, session sessio
 	return nil
 }
 
+func (a *api) replaceBoard3D(w http.ResponseWriter, r *http.Request, session session) error {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, mesa.MaxBoard3DImportBytes))
+	if err != nil {
+		return err
+	}
+	board, err := session.store.ReplaceBoard3D(session.Role, raw)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, board)
+	return nil
+}
+
 func viewBoard3DLibrary(w http.ResponseWriter, _ *http.Request, session session) error {
 	library, err := session.store.ViewBoard3DLibrary(session.Role)
 	if err != nil {

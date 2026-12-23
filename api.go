@@ -42,6 +42,7 @@ func newAPI(registry *mesa.Registry) http.Handler {
 	mux.HandleFunc("GET /api/mesa", a.authorized(false, a.view))
 	mux.HandleFunc("GET /api/mesa-3d", a.authorized(true, a.viewBoard3D))
 	mux.HandleFunc("POST /api/mesa-3d", a.authorized(true, a.editBoard3D))
+	mux.HandleFunc("PUT /api/mesa-3d", a.authorized(true, a.replaceBoard3D))
 	mux.HandleFunc("GET /api/mesa-3d/biblioteca", a.authorized(true, viewBoard3DLibrary))
 	mux.HandleFunc("POST /api/mesa-3d/pastas", a.authorized(true, changeBoard3DFolder))
 	mux.HandleFunc("PATCH /api/mesa-3d/pastas/{id}", a.authorized(true, changeBoard3DFolder))
@@ -465,6 +466,8 @@ func fail(w http.ResponseWriter, err error) {
 		jsonError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, mesa.ErrSheetInvalid):
 		jsonError(w, http.StatusBadRequest, strings.TrimSuffix(err.Error(), ": "+mesa.ErrSheetInvalid.Error()))
+	case errors.Is(err, mesa.ErrBoard3DBlueprint):
+		jsonError(w, http.StatusBadRequest, strings.TrimSuffix(err.Error(), ": "+mesa.ErrBoard3DBlueprint.Error()))
 	case errors.Is(err, mesa.ErrInvalid):
 		// Decode errors may quote arbitrary client input. Only expose domain messages.
 		jsonError(w, http.StatusBadRequest, "dados inválidos; confira os campos ou o formato e tamanho da imagem")

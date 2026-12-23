@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import { errorText, request, sendJSON } from './api'
   import Board3DLibrary from './Board3DLibrary.svelte'
+  import Board3DMapJSON from './Board3DMapJSON.svelte'
   import type Board3DRotationGizmo from './Board3DRotationGizmo.svelte'
   import { applyBoard3DEdit, hasBoard3DRotation, sameBoard3DCell } from './board3d-blocks'
   import type { Board3D, Board3DBlock, Board3DEdit } from './board3d-blocks'
@@ -26,10 +27,12 @@
   let viewport: HTMLDivElement
   let scene = $state.raw<Board3DScene>()
   let libraryOpen = $state(false)
+  let mapJsonOpen = $state(false)
   let selected = $state('')
   let saving = $state(false)
   let error = $state('')
   let graphicsStatus = $state('')
+  let replaceBoard: ((board: Board3D) => void) | undefined
   let editor = $state.raw<Board3DEditorState>({
     tool: 'build',
     axis: 'y',
@@ -64,11 +67,21 @@
     let confirmedCells: Board3DBlock[] = []
     const pendingEdits: Board3DEdit[] = []
     let inFlight = false
+    let boardRevision = 0
 
     function renderOptimistic() {
       let cells = confirmedCells
       for (const edit of pendingEdits) cells = applyBoard3DEdit(cells, edit)
       scene?.setCells(cells)
+    }
+
+    replaceBoard = (nextBoard: Board3D) => {
+      if (signal.aborted) return
+      boardRevision++
+      pendingEdits.length = 0
+      confirmedCells = nextBoard.cells
+      error = ''
+      scene?.setCells(confirmedCells)
     }
 
     async function flushEdits() {
@@ -78,16 +91,17 @@
       try {
         while (pendingEdits.length && !signal.aborted) {
           const current = pendingEdits[0]
+          const revision = boardRevision
           error = ''
           try {
             const response = await sendJSON('/mesa-3d', current, 'POST', activeMarker)
             const nextBoard: Board3D = await response.json()
-            if (signal.aborted) return
+            if (signal.aborted || revision !== boardRevision) return
             confirmedCells = nextBoard.cells
             pendingEdits.shift()
             renderOptimistic()
           } catch (cause) {
-            if (signal.aborted) return
+            if (signal.aborted || revision !== boardRevision) return
             pendingEdits.shift()
             error = errorText(cause)
             renderOptimistic()
@@ -149,6 +163,7 @@
     }
     void setup()
     return () => {
+      replaceBoard = undefined
       lifecycle.abort()
       scene?.dispose()
     }
@@ -179,10 +194,16 @@
     {/if}
   </div>
   {#if scene}
-    <details class="library" bind:open={libraryOpen}>
-      <summary>Biblioteca 3D</summary>
-      <Board3DLibrary {marker} {selected} onselect={id => { selected = id }} />
-    </details>
+    <div class="left-panels">
+      <details class="library" bind:open={libraryOpen}>
+        <summary>Biblioteca 3D</summary>
+        <Board3DLibrary {marker} {selected} onselect={id => { selected = id }} />
+      </details>
+      <details class="library map-json-panel" bind:open={mapJsonOpen}>
+        <summary>Mapa JSON</summary>
+        <Board3DMapJSON {marker} disabled={saving} onapplied={board => replaceBoard?.(board)} />
+      </details>
+    </div>
     <div class="hud-bottom">
       <div class="toolbar" role="toolbar" aria-label="Controles da Mesa 3D">
         <div class="group" role="group" aria-label="Ferramenta">
@@ -259,11 +280,20 @@
     inset: 0;
     background: var(--board3d-background);
   }
-  .library {
+  .left-panels {
     position: absolute;
     inset: 4.35rem auto auto .85rem;
     z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .45rem;
+    max-width: calc(100% - 1.7rem);
     max-height: calc(100% - 9.5rem);
+    pointer-events: none;
+  }
+  .library {
+    max-height: calc(100dvh - 12rem);
     overflow: auto;
     overscroll-behavior: contain;
     background: var(--hud-bg);
@@ -271,8 +301,10 @@
     border: 1px solid var(--hud-border);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-lifted);
+    pointer-events: auto;
   }
-  .library[open] { width: min(20rem, calc(100% - 1.7rem)); }
+  .library[open] { width: min(21rem, calc(100vw - 1.7rem)); }
+  .map-json-panel[open] { width: min(25rem, calc(100vw - 1.7rem)); }
   .library > summary {
     position: sticky;
     top: 0;
